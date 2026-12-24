@@ -1,7 +1,7 @@
 import { hookSecret, same } from './tg.js';
 import { cron } from './engine.js';
 import { ensureSetup, onUpdate, botInfo, meta } from './bot.js';
-import { api, userbot } from './api.js';
+import { api } from './api.js';
 export { Userbot } from './userbot.js';
 
 /* Лишние пробелы и переносы при вставке токена не должны ломать бота */
@@ -18,7 +18,6 @@ export default {
         return new Response('ok');
       }
       if (url.pathname.startsWith('/api/')) return await api(env, req, url);
-      if (url.pathname.startsWith('/ub/')) return await userbot(env, req, url);
       if (url.pathname === '/health') {
         let error = null;
         if (env.BOT_TOKEN && !(await meta(env, 'setup'))) { const r = await ensureSetup(env); if (r !== true) error = r || 'неизвестная ошибка'; }

@@ -1,12 +1,25 @@
-import { hmac, say, days } from './tg.js';
+import { hmac, say, days, once } from './tg.js';
 import * as E from './engine.js';
 import { botInfo, inviteUrl } from './bot.js';
 import { socketClass } from './sock.js';
 import bigInt from 'big-integer';
 
-const BEAT = 45e3, SYNC = 10 * 6e4;
+/* Владелец на постоянной связи (работают команды в чате), остальные — короткими заходами раз в 15 минут:
+   постоянное соединение стоит около 4 $ в месяц за человека, заходы — в десятки раз меньше */
+const BEAT = 45e3, SYNC = 10 * 6e4, VISIT = 15 * 6e4;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-export const ubAllowed = (env, uid) => !!env.USERBOT && String(env.UB_USERS || env.ADMIN_ID).split(',').map(s => s.trim()).includes(String(uid));
+export const isOwner = (env, uid) => String(uid) === String(env.ADMIN_ID);
+/* api_id и api_hash приложения: владелец вводит один раз, дальше они общие для всех */
+const boxKey = async env => crypto.subtle.importKey('raw', await hmac(env.BOT_TOKEN, 'flamiq-userbot-v1'), 'AES-GCM', false, ['encrypt', 'decrypt']);
+const b64 = u => btoa(String.fromCharCode(...u)), unb64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+export async function saveApi(env, api) {
+  const iv = crypto.getRandomValues(new Uint8Array(12)), d = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await boxKey(env), new TextEncoder().encode(JSON.stringify(api))));
+  await env.DB.prepare("INSERT INTO meta(k,v) VALUES('api',?1) ON CONFLICT(k) DO UPDATE SET v=?1").bind(b64(iv) + '.' + b64(d)).run();
+}
+export async function getApi(env) {
+  const r = await env.DB.prepare("SELECT v FROM meta WHERE k='api'").first(); if (!r) return null;
+  try { const [iv, d] = r.v.split('.').map(unb64); return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, await boxKey(env), d))); } catch { return null; }
+}
 export const ubCall = async (env, uid, op, data = {}) => (await env.USERBOT.get(env.USERBOT.idFromName(String(uid))).fetch('https://ub/', { method: 'POST', body: JSON.stringify({ uid, op, ...data }) })).json();
 
 export async function loadLib() {
@@ -25,7 +38,10 @@ export class Userbot {
   constructor(state, env) { this.st = state.storage; this.env = env.BOT_TOKEN ? Object.create(env, { BOT_TOKEN: { value: env.BOT_TOKEN.trim() } }) : env; this.lib = null; this.peers = new Map(); this.seen = new Set(); this.lastSync = 0; this.load = loadLib; this.pause = 3000; }
 
   /* Сессия лежит только в зашифрованном виде (AES-GCM, ключ выводится из токена бота) */
-  async key() { return this._k ||= await crypto.subtle.importKey('raw', await hmac(this.env.BOT_TOKEN, 'flamiq-userbot-v1'), 'AES-GCM', false, ['encrypt', 'decrypt']); }
+  async key() { return this._k ||= await boxKey(this.env); }
+  live() { return isOwner(this.env, this.d.uid); }
+  /* Соединение закрывается, как только им никто не пользуется */
+  async using(f) { this.busy = (this.busy || 0) + 1; try { return await f(); } finally { if (!--this.busy && !(this.live() && this.d.stage === 'on')) await this.drop(); } }
   async save() {
     const iv = crypto.getRandomValues(new Uint8Array(12));
     await this.st.put('box', { iv, data: new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await this.key(), new TextEncoder().encode(JSON.stringify(this.d)))) });
@@ -36,7 +52,7 @@ export class Userbot {
     if (b) try { this.d = JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b.iv }, await this.key(), b.data))); } catch { this.d.error = 'Токен бота сменился, войдите заново.'; }
     return this.d;
   }
-  view() { const d = this.d; return { stage: d.stage, phone: d.phone ? d.phone.slice(0, 2) + ' ••• ' + d.phone.slice(-2) : null, via_app: d.viaApp, seen: d.seen || null, tagged: d.tagged || 0, skipped: d.skipped || [], online: !!this.c?.connected, error: d.error || null }; }
+  view() { const d = this.d; return { stage: d.stage, phone: d.phone ? d.phone.slice(0, 2) + ' ••• ' + d.phone.slice(-2) : null, via_app: d.viaApp, seen: d.seen || null, tagged: d.tagged || 0, skipped: d.skipped || [], live: this.live(), error: d.error || null }; }
 
   async fetch(req) {
     const b = await req.json();
@@ -44,7 +60,7 @@ export class Userbot {
     const run = async () => {
       await this.open(); this.d.uid = b.uid;
       try {
-        const r = await this[{ status: 'opStatus', start: 'opStart', code: 'opCode', password: 'opPassword', sync: 'opSync', name: 'opName', logout: 'opLogout' }[b.op]](b);
+        const r = b.op === 'status' ? null : await this.using(() => this[{ start: 'opStart', code: 'opCode', password: 'opPassword', sync: 'opSync', name: 'opName', logout: 'opLogout' }[b.op]](b));
         return Response.json({ ...this.view(), ...r });
       } catch (e) { console.warn('userbot', b.op, e?.errorMessage || e?.message); return Response.json({ ...this.view(), fail: human(e) }); }
     };
@@ -61,21 +77,30 @@ export class Userbot {
       const c = new L.TelegramClient(new L.StringSession(this.d.session || ''), this.d.apiId, this.d.apiHash, { networkSocket: L.Socket, useWSS: false, connectionRetries: 3, requestRetries: 3, timeout: 15, autoReconnect: true, floodSleepThreshold: 20, deviceModel: 'Flamiq', systemVersion: 'Cloudflare', appVersion: '1.0', langCode: 'ru', systemLangCode: 'ru', baseLogger: L.logger });
       if (!await c.connect()) throw new Error('Нет соединения с Telegram');
       this.c = c;
-      if (this.d.stage === 'on') { c.addEventHandler(e => this.onMessage(e.message).catch(x => console.warn('userbot msg', x?.message)), new L.NewMessage({})); await c.getMe(); }
+      if (this.d.stage === 'on' && this.live()) { c.addEventHandler(e => this.onMessage(e.message).catch(x => console.warn('userbot msg', x?.message)), new L.NewMessage({})); await c.getMe(); }
       return c;
     })().finally(() => { this.opening = null; });
   }
   async drop() { const c = this.c; this.c = null; try { await c?.destroy(); } catch {} }
 
   /* ---- вход ---- */
-  async opStatus() {}
   async opStart(b) {
     if (this.d.stage === 'on') return;
-    const phone = '+' + String(b.phone || '').replace(/\D/g, ''), apiId = Number(b.api_id), apiHash = String(b.api_hash || '').trim();
+    const phone = '+' + String(b.phone || '').replace(/\D/g, ''), own = this.live() && b.api_id;
+    const api = own ? { apiId: Number(b.api_id), apiHash: String(b.api_hash || '').trim() } : await getApi(this.env);
+    if (!api) return { fail: 'Вход пока не открыт: владелец ещё не настроил его.' };
+    const { apiId, apiHash } = api;
     if (!Number.isInteger(apiId) || apiId <= 0 || !/^[a-f0-9]{32}$/i.test(apiHash)) return { fail: ERR.API_ID_INVALID };
     if (phone.length < 9) return { fail: ERR.PHONE_NUMBER_INVALID };
+    if (!this.live()) {
+      const n = (await this.env.DB.prepare('SELECT COUNT(*) n FROM users WHERE ub_on=1').first()).n;
+      if (n >= Number(this.env.UB_LIMIT || 100)) return { fail: 'Все места заняты. Попробуйте позже.' };
+      let free = false; const h = Math.floor(Date.now() / 36e5); for (let i = 0; i < 3 && !free; i++) free = await once(this.env, b.uid, `login:${h}:${i}`);
+      if (!free) return { fail: 'Слишком много попыток. Попробуйте через час.' };
+    }
     await this.drop(); this.d = { uid: b.uid, stage: 'none', apiId, apiHash, phone };
     const c = await this.client(), r = await c.sendCode({ apiId, apiHash }, phone);
+    if (own) await saveApi(this.env, { apiId, apiHash }); /* Telegram принял ключи — открываем вход всем */
     Object.assign(this.d, { stage: 'code', hash: r.phoneCodeHash, viaApp: !!r.isCodeViaApp, session: c.session.save() }); await this.save(); await this.st.setAlarm(Date.now() + 15 * 6e4);
   }
   async opCode(b) {
@@ -110,10 +135,14 @@ export class Userbot {
   async alarm() {
     await this.open();
     if (this.d.stage !== 'on') { if (this.d.stage !== 'none') await this.wipe(); return; } /* незаконченный вход стираем через 15 минут */
-    await this.st.setAlarm(Date.now() + BEAT);
+    await this.st.setAlarm(Date.now() + (this.live() ? BEAT : VISIT + Math.random() * 6e4));
+    await this.using(() => this.work());
+  }
+  async work() {
     try {
       const c = await this.client(); await this.loadPeers();
-      if (Date.now() - this.lastSync > SYNC) { this.lastSync = Date.now(); await this.count(c); await this.tagAll(c); this.d.seen = Date.now(); delete this.d.error; this.d.session = c.session.save(); await this.save(); }
+      if (this.live() && this.d.apiId && !this.shared) { this.shared = true; if (!await getApi(this.env)) await saveApi(this.env, { apiId: this.d.apiId, apiHash: this.d.apiHash }); }
+      if (!this.live() || Date.now() - this.lastSync > SYNC) { this.lastSync = Date.now(); await this.count(c); await this.tagAll(c); this.d.seen = Date.now(); delete this.d.error; this.d.session = c.session.save(); await this.save(); }
     } catch (e) {
       const m = String(e?.errorMessage || e?.message);
       console.warn('userbot alarm', m);

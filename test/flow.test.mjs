@@ -1,6 +1,6 @@
 import test from 'node:test'; import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite'; import { readFileSync } from 'node:fs';
-import worker from '../src/index.js'; import * as E from '../src/engine.js'; import { hmac, hex, hookSecret } from '../src/tg.js'; import { ensureSetup } from '../src/bot.js'; import { Userbot } from '../src/userbot.js';
+import worker from '../src/index.js'; import * as E from '../src/engine.js'; import { hmac, hex, hookSecret } from '../src/tg.js'; import { ensureSetup } from '../src/bot.js'; import { Userbot, saveApi } from '../src/userbot.js';
 
 function d1() {
   const db = new DatabaseSync(':memory:'); for (const f of ['0001_init', '0002_userbot']) db.exec(readFileSync(new URL(`../migrations/${f}.sql`, import.meta.url), 'utf8'));
@@ -79,12 +79,6 @@ test('команды, кнопки, inline, повтор события', async 
   await t.hook({ callback_query: { id: 'q', from: { id: 2, first_name: 'Б' }, data: 'ac:' + tok, message: { message_id: 5, chat: { id: 2 } } } }); assert.ok(await E.pairFlame(t.env, 1, 2));
   await t.hook({ inline_query: { id: 'i', from: { id: 1, first_name: 'А' }, query: '' } }); assert.equal(t.calls.at(-1)[1].results.length, 2);
 });
-test('userbot: ключ видит только свои огоньки и отмечает только себя', async () => {
-  at('2026-12-25T10:00:00Z'); const t = mk(); const id = await t.pair(); const { key } = await t.api(1, 'ubkey', {}); at('2026-12-26T10:00:00Z');
-  const ub = (p, body, k = key) => worker.fetch(new Request('https://x.test/ub/' + p, { method: body ? 'POST' : 'GET', headers: { authorization: 'Bearer ' + k }, body: body && JSON.stringify(body) }), t.env);
-  assert.equal((await ub('flames', null, 'flq_x')).status, 401); assert.deepEqual((await (await ub('flames')).json()).flames, [{ peer: 2, streak: 1 }]);
-  await ub('sent', { peer: 2, date: clock / 1000 }); assert.equal((await t.f(id)).streak, 1); await t.api(2, 'checkin', { id }); assert.equal((await t.f(id)).streak, 2);
-});
 function ubMk(t, o = {}) {
   const log = [], contacts = [{ id: 2n, firstName: 'Боря', lastName: '', phone: '79' }, { id: 7n, firstName: 'Чужой', lastName: '🔥5' }, { id: 8n, firstName: 'Мама', lastName: 'Ивановна' }], cls = n => class { constructor(a) { Object.assign(this, a); this.n = n; } };
   const Api = { auth: { SignIn: cls('SignIn'), CheckPassword: cls('CheckPassword'), LogOut: cls('LogOut') }, account: { GetPassword: cls('GetPassword'), UpdateProfile: cls('UpdateProfile') }, contacts: { GetContacts: cls('GetContacts'), AddContact: cls('AddContact') } }, me = { id: BigInt(o.id || 1), firstName: 'Аня', lastName: 'Ким' };
@@ -97,7 +91,7 @@ function ubMk(t, o = {}) {
 const START = { op: 'start', api_id: '123', api_hash: 'a'.repeat(32), phone: '+7 900 111-22-33' };
 test('серверный userbot: вход, шифрование, имена, учёт, команда, выход', async () => {
   at('2026-12-25T10:00:00Z'); const t = mk(); const id = await t.pair(), x = ubMk(t, { pass: true });
-  assert.equal((await t.api(2, 'ub', START)).s, 403); assert.equal((await t.api(1, 'ub', { ...START, api_hash: 'z' })).s, 400);
+  assert.match((await t.api(2, 'ub', { op: 'start', phone: '+79001112233' })).error, /не открыт/); assert.equal((await t.api(2, 'me')).me.ub_ready, false); assert.equal((await t.api(1, 'ub', { ...START, api_hash: 'z' })).s, 400);
   assert.equal((await t.api(1, 'ub', START)).stage, 'code'); assert.match((await t.api(1, 'ub', { op: 'code', code: '1' })).error, /не подошёл/); assert.equal((await t.api(1, 'ub', { op: 'code', code: '12 345' })).stage, 'password');
   assert.match((await t.api(1, 'ub', { op: 'password', password: 'no' })).error, /Пароль/); const on = await t.api(1, 'ub', { op: 'password', password: 'ok' }); assert.equal(on.stage, 'on'); assert.ok(!JSON.stringify(on).includes('SECRET'));
   assert.ok(!Buffer.from(x.m.get('box').data).includes('SECRET')); await x.u.alarm(); assert.deepEqual(x.contacts.map(c => c.lastName), ['🔥1', '', 'Ивановна']);
@@ -105,11 +99,20 @@ test('серверный userbot: вход, шифрование, имена, у
   await x.log.handler(msg(true, 'привет', { offline: true })); await x.log.handler(msg(true, 'привет')); assert.equal((await t.f(id)).streak, 1); await x.log.handler(msg(false, 'и тебе')); assert.equal((await t.f(id)).streak, 2);
   await x.log.handler(msg(true, '.огонь')); assert.match(x.log.at(-1)[1].text, /2 дня/); await t.api(1, 'ub', { op: 'sync' }); assert.equal(x.contacts[0].lastName, '🔥2');
   assert.equal((await t.api(1, 'settings', { show_name: true })).warn, undefined); assert.equal(x.me.lastName, 'Ким 🔥2');
+  assert.equal(x.u.c?.connected, true); assert.equal((await t.api(2, 'me')).me.ub_ready, true);
   await t.api(1, 'ub', { op: 'logout' }); assert.deepEqual([x.contacts[0].lastName, x.me.lastName, x.m.size], ['', 'Ким', 0]); assert.equal((await t.api(1, 'me')).me.ub_on, false);
 });
 test('серверный userbot: чужой аккаунт не принимается, пропущенные сообщения добираются', async () => {
   at('2026-12-25T10:00:00Z'); const t = mk(); const id = await t.pair(); let x = ubMk(t, { id: 99 }); await t.api(1, 'ub', START); assert.match((await t.api(1, 'ub', { op: 'code', code: '12345' })).error, /другой аккаунт/); assert.equal(x.m.size, 0);
   at('2026-12-26T10:00:00Z'); x = ubMk(t, { history: [{ out: true, date: clock / 1000 - 60 }, { out: false, date: clock / 1000 - 50 }] }); await t.api(1, 'ub', START); await t.api(1, 'ub', { op: 'code', code: '12345' }); await x.u.alarm(); assert.equal((await t.f(id)).streak, 2);
+});
+test('userbot для всех: только номер и код, без ключей; соединение закрывается, попытки ограничены', async () => {
+  at('2026-12-25T10:00:00Z'); const t = mk(); const id = await t.pair(); await saveApi(t.env, { apiId: 5, apiHash: 'b'.repeat(32) }); assert.ok(!t.env.DB.raw.prepare("SELECT v FROM meta WHERE k='api'").get().v.includes('bbb'));
+  const x = ubMk(t, { id: 2, history: [{ out: true, date: clock / 1000 }] }); x.contacts[0].id = 1n; const go = () => t.api(2, 'ub', { op: 'start', phone: '79001112233' });
+  assert.equal((await go()).stage, 'code'); assert.ok(!x.u.c); const on = await t.api(2, 'ub', { op: 'code', code: '12345' }); assert.deepEqual([on.stage, on.live], ['on', false]);
+  await x.u.alarm(); assert.equal(x.contacts[0].lastName, '🔥1'); assert.ok(!x.u.c); assert.ok(x.m.alarm - clock >= 15 * 6e4);
+  await t.api(2, 'ub', { op: 'logout' }); await go(); await t.api(2, 'ub', { op: 'logout' }); await go(); await t.api(2, 'ub', { op: 'logout' }); assert.match((await go()).error, /много попыток/);
+  t.env.UB_LIMIT = '0'; assert.match((await go()).error, /заняты/); assert.equal((await t.f(id)).streak, 1);
 });
 test('удаление аккаунта стирает всё', async () => {
   at('2026-12-25T10:00:00Z'); const t = mk(); await t.pair(); await t.api(1, 'delete', {});

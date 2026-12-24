@@ -1,6 +1,5 @@
 import { tg, say, once, esc, days, app, sha, hookSecret } from './tg.js';
 import * as E from './engine.js';
-import { ubAllowed } from './userbot.js';
 
 export const inviteUrl = (bot, u) => `https://t.me/${bot}?start=i_${u.link}`;
 export const shareUrl = (bot, u) => 'https://t.me/share/url?url=' + encodeURIComponent(inviteUrl(bot, u)) + '&text=' + encodeURIComponent('Давай держать огонёк 🔥 Каждый день без пропусков');
@@ -47,6 +46,7 @@ export async function onUpdate(env, up) {
 
 async function onMessage(env, m) {
   if (m.chat.type !== 'private' || !m.from || m.from.is_bot) return;
+  if (m.contact) return; /* номер пришёл из входа в приложении */
   const me = await E.touchUser(env, m.from, true), bot = (await botInfo(env)).username;
   const [cmd, arg] = (m.text || '').trim().split(/\s+/), c = cmd.split('@')[0];
   if (c === '/start' && arg?.startsWith('i_')) return showInvite(env, me, arg.slice(2));
@@ -57,9 +57,8 @@ async function onMessage(env, m) {
     return say(env, me.id, '<b>Ваши огоньки</b>\n\n' + l.map(f => `${esc(f.pname)}: ${days(f.streak)}`).join('\n'), [...l.slice(0, 8).map(f => [{ text: '🔥 Отметиться: ' + f.pname, callback_data: 'ck:' + f.id }]), [app(env, 'Открыть Flamiq')]]);
   }
   if (c === '/business') return say(env, me.id, `<b>Автоматический учёт</b>\n\nПодключите бота к аккаунту, и серия будет расти от обычной переписки. Отмечаться руками не придётся. Ещё бот сможет показывать огонёк рядом с вашим именем.\n\n1. Настройки Telegram → «Автоматизация чатов» (в старых версиях «Telegram для бизнеса» → «Чат-боты»).\n2. Вставьте <code>@${bot}</code>.\n3. Выберите чаты с теми, с кем держите огонёк.\n4. Для огонька в имени разрешите менять имя. Остальные права не нужны.\n\nТекст сообщений бот не сохраняет, только факт: кто и в какой день писал.`, [[{ text: 'Скопировать имя бота', copy_text: { text: '@' + bot } }], [app(env, 'Проверить подключение', '?tab=me')]]);
-  if (c === '/userbot' && ubAllowed(env, me.id)) return say(env, me.id, `<b>Огонёк у имён друзей</b>\n\nUserbot входит в ваш аккаунт, подписывает контакты («Аня 🔥12») и сам засчитывает переписку. Работает на сервере, компьютер не нужен.\n\nКод входа вводите только в приложении. В чат его не присылайте, даже этому боту.`, [[app(env, 'Войти в аккаунт', '?tab=me')]]);
-  if (c === '/userbot') return say(env, me.id, `<b>Огонёк у имён друзей</b>\n\nUserbot — программа, которая входит в ваш аккаунт на вашем компьютере и подписывает контакты: «Аня 🔥12». Видите это только вы.\n\nКлюч для неё создаётся в профиле. Код входа Telegram вводится только в самой программе. Никогда не присылайте его в чат, даже этому боту.`, [[app(env, 'Получить ключ', '?tab=me')]]);
-  if (c === '/privacy') return say(env, me.id, '<b>Что хранится</b>\n\nИмя, username, часовой пояс, ваши огоньки и дни, когда вы отмечались. При подключении к аккаунту бот видит новые сообщения в выбранных вами чатах, но запоминает только дату и автора, и только для людей с общим огоньком.\n\nУдалить всё можно в профиле, кнопка «Удалить аккаунт».', [[app(env, 'Открыть профиль', '?tab=me')]]);
+  if (c === '/userbot') return say(env, me.id, `<b>Огонёк у имён друзей</b>\n\nUserbot входит в ваш аккаунт, подписывает контакты («Аня 🔥12») и сам засчитывает переписку. Работает на сервере, компьютер не нужен.\n\nКод входа вводите только в приложении. В чат его не присылайте, даже этому боту. Выйти можно в любой момент.`, [[app(env, 'Войти в аккаунт', '?tab=me')]]);
+  if (c === '/privacy') return say(env, me.id, '<b>Что хранится</b>\n\nИмя, username, часовой пояс, ваши огоньки и дни, когда вы отмечались. При подключении к аккаунту бот видит новые сообщения в выбранных вами чатах, но запоминает только дату и автора, и только для людей с общим огоньком.\n\nЕсли вы вошли в userbot, на сервере в зашифрованном виде лежит сессия вашего аккаунта. Она удаляется при выходе.\n\nУдалить всё можно в профиле, кнопка «Удалить аккаунт».', [[app(env, 'Открыть профиль', '?tab=me')]]);
   if (c === '/stats' && String(me.id) === env.ADMIN_ID) {
     const q = async (s, ...a) => (await env.DB.prepare(s).bind(...a).first()).n, d = Date.now();
     const [u, un, f, av, ac, bz, b] = [await q('SELECT COUNT(*) n FROM users'), await q('SELECT COUNT(*) n FROM users WHERE created>?', d - 864e5), await q("SELECT COUNT(*) n FROM flames WHERE status='active' AND streak>0"), await q("SELECT ROUND(AVG(streak),1) n FROM flames WHERE status='active' AND streak>0"), await q('SELECT COUNT(DISTINCT uid) n FROM activity WHERE ts>?', d - 864e5), await q('SELECT COUNT(DISTINCT uid) n FROM biz WHERE enabled=1'), await botInfo(env)];

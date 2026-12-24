@@ -1,6 +1,6 @@
-import { checkInit, sha, rid, once, say, esc, days, tg } from './tg.js';
+import { checkInit, once, say, esc, days, tg } from './tg.js';
 import * as E from './engine.js';
-import { ubAllowed, ubCall } from './userbot.js';
+import { getApi, isOwner, ubCall } from './userbot.js';
 import { botInfo, inviteUrl, shareUrl, checkin } from './bot.js';
 
 const json = (d, s = 200) => new Response(JSON.stringify(d), { status: s, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
@@ -22,7 +22,7 @@ async function state(env, me) {
   const awards = (await env.DB.prepare('SELECT n, ts FROM awards WHERE uid=?').bind(me.id).all()).results;
   return {
     bot: b.username, flames, awards, link: inviteUrl(b.username, me), share: shareUrl(b.username, me),
-    me: { name: me.first_name, tz: me.tz, tz_set: !!me.tz_set, remind: !!me.remind, remind_hour: me.remind_hour, notify: !!me.notify, show_name: !!me.show_name, name_tag: me.name_tag, ub: !!me.ub_hash, ub_server: ubAllowed(env, me.id), ub_on: !!me.ub_on, ub_seen: me.ub_seen },
+    me: { name: me.first_name, tz: me.tz, tz_set: !!me.tz_set, remind: !!me.remind, remind_hour: me.remind_hour, notify: !!me.notify, show_name: !!me.show_name, name_tag: me.name_tag, ub_on: !!me.ub_on, ub_ready: !!await getApi(env), owner: isOwner(env, me.id) },
     biz: { available: !!b.biz, on: !!c, can_name: !!rights.can_edit_name, seen: c?.seen || null }
   };
 }
@@ -96,16 +96,9 @@ export async function api(env, req, url) {
       return json(await state(env, me));
     }
     case 'ub': {
-      if (!ubAllowed(env, me.id)) return bad('Вход через сервер открыт только владельцу.', 403);
       if (!['status', 'start', 'code', 'password', 'sync', 'logout'].includes(body.op)) return bad('Неизвестное действие.');
       const r = await ubCall(env, me.id, body.op, { api_id: body.api_id, api_hash: body.api_hash, phone: body.phone, code: body.code, password: body.password });
       return r.fail ? bad(r.fail) : json(r);
-    }
-    case 'ubkey': {
-      if (body.off) { await env.DB.prepare('UPDATE users SET ub_hash=NULL, ub_seen=NULL WHERE id=?').bind(me.id).run(); return json({ ok: true }); }
-      const key = 'flq_' + rid(40);
-      await env.DB.prepare('UPDATE users SET ub_hash=?, ub_seen=NULL WHERE id=?').bind(await sha(key), me.id).run();
-      return json({ key });
     }
     case 'delete': {
       if (me.ub_on) await ubCall(env, me.id, 'logout');
@@ -118,26 +111,6 @@ export async function api(env, req, url) {
       await env.DB.batch(['DELETE FROM awards WHERE uid=?', 'DELETE FROM biz WHERE uid=?', 'DELETE FROM sent WHERE uid=?', 'DELETE FROM users WHERE id=?'].map(s => env.DB.prepare(s).bind(me.id)));
       return json({ ok: true });
     }
-  }
-  return bad('Нет такого адреса.', 404);
-}
-
-/* Для userbot на компьютере пользователя: только его собственные огоньки и только его собственная активность */
-export async function userbot(env, req, url) {
-  const key = (req.headers.get('authorization') || '').replace(/^Bearer /, '');
-  const me = /^flq_[A-Za-z0-9]{40}$/.test(key) ? await env.DB.prepare('SELECT * FROM users WHERE ub_hash=?').bind(await sha(key)).first() : null;
-  if (!me) return bad('Ключ не подходит. Создайте новый в профиле.', 401);
-  if (url.pathname === '/ub/flames' && req.method === 'GET') {
-    await env.DB.prepare('UPDATE users SET ub_seen=? WHERE id=?').bind(Date.now(), me.id).run();
-    const l = (await env.DB.prepare("SELECT * FROM flames WHERE (a=?1 OR b=?1) AND status='active'").bind(me.id).all()).results;
-    return json({ uid: me.id, flames: l.map(f => ({ peer: E.other(f, me.id), streak: f.last_day >= E.local(Date.now(), f.tz).day - 1 ? f.streak : 0 })) });
-  }
-  if (url.pathname === '/ub/sent' && req.method === 'POST') {
-    const b = await req.json().catch(() => ({}));
-    if (!Number.isSafeInteger(b.peer) || !Number.isSafeInteger(b.date)) return bad('Неверные данные.');
-    const f = await E.pairFlame(env, me.id, b.peer);
-    if (f) await E.mark(env, f, me.id, b.date * 1000, 'userbot');
-    return json({ ok: true });
   }
   return bad('Нет такого адреса.', 404);
 }
