@@ -68,6 +68,8 @@ async function chain(env, tries) {
   let j; for (const [method, body] of tries) {
     if (off[method] > Date.now()) continue;
     j = await tg(env, method, body); if (j.ok) return { ...j, via: method };
+    /* Почему карточка не ушла: видно в базе, без текста и получателя */
+    if (method === 'sendWidget') await env.DB.prepare("INSERT INTO meta(k,v) VALUES('widgeterr',?1) ON CONFLICT(k) DO UPDATE SET v=?1").bind(`${new Date().toISOString()} ${j.error_code} ${j.description}`).run();
     if (missing(j)) off[method] = Date.now() + 36e5;
     /* Пробуем проще, только если Telegram не принял оформление. Связь, лимиты и блокировка от этого не лечатся */
     else if (j.error_code !== 400 || /chat not found|deactivated|not modified/i.test(j.description || '')) break;
