@@ -2,6 +2,7 @@ import { hookSecret, same } from './tg.js';
 import { cron } from './engine.js';
 import { ensureSetup, onUpdate, botInfo, meta } from './bot.js';
 import { api, userbot } from './api.js';
+export { Userbot } from './userbot.js';
 
 /* Лишние пробелы и переносы при вставке токена не должны ломать бота */
 const clean = env => env.BOT_TOKEN ? Object.create(env, { BOT_TOKEN: { value: env.BOT_TOKEN.trim() } }) : env;
@@ -17,6 +18,7 @@ export default {
         return new Response('ok');
       }
       if (url.pathname.startsWith('/api/')) return await api(env, req, url);
+      if (url.pathname === '/ub/selftest') return env.USERBOT.get(env.USERBOT.idFromName('selftest')).fetch('https://ub/', { method: 'POST', body: '{"uid":0,"op":"selftest"}' });
       if (url.pathname.startsWith('/ub/')) return await userbot(env, req, url);
       if (url.pathname === '/health') {
         let error = null;

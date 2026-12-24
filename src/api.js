@@ -1,5 +1,6 @@
 import { checkInit, sha, rid, once, say, esc, days, tg } from './tg.js';
 import * as E from './engine.js';
+import { ubAllowed, ubCall } from './userbot.js';
 import { botInfo, inviteUrl, shareUrl, checkin } from './bot.js';
 
 const json = (d, s = 200) => new Response(JSON.stringify(d), { status: s, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
@@ -21,7 +22,7 @@ async function state(env, me) {
   const awards = (await env.DB.prepare('SELECT n, ts FROM awards WHERE uid=?').bind(me.id).all()).results;
   return {
     bot: b.username, flames, awards, link: inviteUrl(b.username, me), share: shareUrl(b.username, me),
-    me: { name: me.first_name, tz: me.tz, tz_set: !!me.tz_set, remind: !!me.remind, remind_hour: me.remind_hour, notify: !!me.notify, show_name: !!me.show_name, name_tag: me.name_tag, ub: !!me.ub_hash, ub_seen: me.ub_seen },
+    me: { name: me.first_name, tz: me.tz, tz_set: !!me.tz_set, remind: !!me.remind, remind_hour: me.remind_hour, notify: !!me.notify, show_name: !!me.show_name, name_tag: me.name_tag, ub: !!me.ub_hash, ub_server: ubAllowed(env, me.id), ub_on: !!me.ub_on, ub_seen: me.ub_seen },
     biz: { available: !!b.biz, on: !!c, can_name: !!rights.can_edit_name, seen: c?.seen || null }
   };
 }
@@ -82,7 +83,7 @@ export async function api(env, req, url) {
         if (name !== 'ok') await env.DB.prepare('UPDATE users SET show_name=? WHERE id=?').bind(me.show_name, me.id).run();
       }
       const st = await state(env, await E.getUser(env, me.id));
-      if (name && name !== 'ok') st.warn = { noconn: 'Сначала подключите бота к аккаунту.', noright: 'Разрешите боту менять имя в настройках автоматизации чатов.', fail: 'Telegram не дал сменить имя. Попробуйте позже.' }[name];
+      if (name && name !== 'ok') st.warn = { noconn: 'Сначала подключите аккаунт или войдите в userbot.', noright: 'Разрешите боту менять имя в настройках автоматизации чатов.', fail: 'Telegram не дал сменить имя. Попробуйте позже.' }[name];
       return json(st);
     }
     case 'bizcheck': {
@@ -94,6 +95,12 @@ export async function api(env, req, url) {
       }
       return json(await state(env, me));
     }
+    case 'ub': {
+      if (!ubAllowed(env, me.id)) return bad('Вход через сервер открыт только владельцу.', 403);
+      if (!['status', 'start', 'code', 'password', 'sync', 'logout'].includes(body.op)) return bad('Неизвестное действие.');
+      const r = await ubCall(env, me.id, body.op, { api_id: body.api_id, api_hash: body.api_hash, phone: body.phone, code: body.code, password: body.password });
+      return r.fail ? bad(r.fail) : json(r);
+    }
     case 'ubkey': {
       if (body.off) { await env.DB.prepare('UPDATE users SET ub_hash=NULL, ub_seen=NULL WHERE id=?').bind(me.id).run(); return json({ ok: true }); }
       const key = 'flq_' + rid(40);
@@ -101,6 +108,7 @@ export async function api(env, req, url) {
       return json({ key });
     }
     case 'delete': {
+      if (me.ub_on) await ubCall(env, me.id, 'logout');
       if (me.name_tag) { await env.DB.prepare('UPDATE users SET show_name=0 WHERE id=?').bind(me.id).run(); await E.syncName(env, me.id, true); }
       const fs = (await env.DB.prepare('SELECT * FROM flames WHERE a=?1 OR b=?1').bind(me.id).all()).results;
       for (const f of fs) {

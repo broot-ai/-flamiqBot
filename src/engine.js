@@ -121,6 +121,7 @@ export async function endFlame(env, f, uid) {
 /* ---- огонёк рядом с именем ---- */
 export const stripTag = s => String(s || '').replace(/\s*🔥\s?\d+\s*$/u, '').trim();
 export const bizOf = (env, uid) => env.DB.prepare('SELECT * FROM biz WHERE uid=? AND enabled=1 ORDER BY updated DESC LIMIT 1').bind(uid).first();
+export const withTag = (last, tag) => tag ? (last ? [...last].slice(0, 56).join('') + ' ' + tag : tag) : last;
 /* 'ok' | 'off' | 'noconn' | 'noright' | 'fail' */
 export async function syncName(env, uid, force) {
   const me = await getUser(env, uid);
@@ -129,14 +130,19 @@ export async function syncName(env, uid, force) {
   const tag = me.show_name && top?.n > 0 ? '🔥' + top.n : '';
   if ((me.name_tag || '') === tag && !force) return 'ok';
   const c = await bizOf(env, uid);
-  if (!c) return 'noconn';
+  const viaUserbot = async () => {
+    const r = await (await import('./userbot.js')).ubCall(env, uid, 'name', { tag });
+    if (!r.done) return 'fail';
+    await env.DB.prepare('UPDATE users SET name_tag=? WHERE id=?').bind(tag || null, uid).run(); return 'ok';
+  };
+  if (!c) return me.ub_on ? viaUserbot() : 'noconn';
   const cur = await tg(env, 'getBusinessConnection', { business_connection_id: c.id });
   if (!cur.ok) return 'fail';
-  if (!cur.result.rights?.can_edit_name) return 'noright';
+  if (!cur.result.rights?.can_edit_name) return me.ub_on ? viaUserbot() : 'noright';
   const u = cur.result.user, first = u.first_name || '', last = u.last_name || '';
   const cf = stripTag(first) || 'Flamiq', cl = stripTag(last);
   /* Огонёк стоит в конце имени: после фамилии, а если её нет — на её месте */
-  const nl = tag ? (cl ? [...cl].slice(0, 56).join('') + ' ' + tag : tag) : cl;
+  const nl = withTag(cl, tag);
   if (first !== cf || last !== nl) {
     const r = await tg(env, 'setBusinessAccountName', { business_connection_id: c.id, first_name: cf, last_name: nl });
     if (!r.ok) return 'fail';

@@ -1,0 +1,184 @@
+import { hmac, say, days } from './tg.js';
+import * as E from './engine.js';
+import { botInfo, inviteUrl } from './bot.js';
+import { socketClass } from './sock.js';
+import bigInt from 'big-integer';
+
+const BEAT = 45e3, SYNC = 10 * 6e4;
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+export const ubAllowed = (env, uid) => !!env.USERBOT && String(env.UB_USERS || env.ADMIN_ID).split(',').map(s => s.trim()).includes(String(uid));
+export const ubCall = async (env, uid, op, data = {}) => (await env.USERBOT.get(env.USERBOT.idFromName(String(uid))).fetch('https://ub/', { method: 'POST', body: JSON.stringify({ uid, op, ...data }) })).json();
+
+export async function loadLib() {
+  const [{ TelegramClient, Api }, { StringSession }, { NewMessage }, { computeCheck }, { Logger, LogLevel }] = await Promise.all([import('telegram'), import('telegram/sessions/StringSession.js'), import('telegram/events/index.js'), import('telegram/Password.js'), import('telegram/extensions/Logger.js')]);
+  return { TelegramClient, Api, StringSession, NewMessage, computeCheck, logger: new Logger(LogLevel.NONE), Socket: await socketClass() };
+}
+const ERR = {
+  API_ID_INVALID: 'Неверный api_id или api_hash. Проверьте их на my.telegram.org.', PHONE_NUMBER_INVALID: 'Неверный номер. Введите его с кодом страны, например +7…', PHONE_NUMBER_BANNED: 'Этот номер заблокирован в Telegram.',
+  PHONE_NUMBER_FLOOD: 'Слишком много попыток входа. Подождите сутки.', PHONE_CODE_INVALID: 'Код не подошёл. Проверьте цифры.', PHONE_CODE_EMPTY: 'Введите код.', PHONE_CODE_EXPIRED: 'Код устарел. Начните вход заново.', PASSWORD_HASH_INVALID: 'Пароль не подошёл.', PHONE_NUMBER_UNOCCUPIED: 'На этот номер нет аккаунта Telegram.'
+};
+const human = e => { const m = String(e?.errorMessage || e?.message || e); return ERR[m] || (e?.seconds ? `Telegram просит подождать ${Math.ceil(e.seconds / 60)} мин.` : 'Telegram ответил ошибкой: ' + m.slice(0, 120)); };
+const DEAD = /AUTH_KEY|SESSION_REVOKED|SESSION_EXPIRED|USER_DEACTIVATED/;
+
+/* Один объект на аккаунт: держит соединение с Telegram и просыпается раз в 45 секунд */
+export class Userbot {
+  constructor(state, env) { this.st = state.storage; this.env = env.BOT_TOKEN ? Object.create(env, { BOT_TOKEN: { value: env.BOT_TOKEN.trim() } }) : env; this.lib = null; this.peers = new Map(); this.seen = new Set(); this.lastSync = 0; this.load = loadLib; this.pause = 3000; }
+
+  /* Сессия лежит только в зашифрованном виде (AES-GCM, ключ выводится из токена бота) */
+  async key() { return this._k ||= await crypto.subtle.importKey('raw', await hmac(this.env.BOT_TOKEN, 'flamiq-userbot-v1'), 'AES-GCM', false, ['encrypt', 'decrypt']); }
+  async save() {
+    const iv = crypto.getRandomValues(new Uint8Array(12));
+    await this.st.put('box', { iv, data: new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await this.key(), new TextEncoder().encode(JSON.stringify(this.d)))) });
+  }
+  async open() {
+    if (this.d) return this.d;
+    const b = await this.st.get('box'); this.d = { stage: 'none' };
+    if (b) try { this.d = JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b.iv }, await this.key(), b.data))); } catch { this.d.error = 'Токен бота сменился, войдите заново.'; }
+    return this.d;
+  }
+  view() { const d = this.d; return { stage: d.stage, phone: d.phone ? d.phone.slice(0, 2) + ' ••• ' + d.phone.slice(-2) : null, via_app: d.viaApp, seen: d.seen || null, tagged: d.tagged || 0, skipped: d.skipped || [], online: !!this.c?.connected, error: d.error || null }; }
+
+  async fetch(req) {
+    const b = await req.json();
+    /* Команды идут строго по очереди */
+    const run = async () => {
+      await this.open(); this.d.uid = b.uid;
+      try {
+        const r = await this[{ status: 'opStatus', start: 'opStart', code: 'opCode', password: 'opPassword', sync: 'opSync', selftest: 'opSelftest', name: 'opName', logout: 'opLogout' }[b.op]](b);
+        return Response.json({ ...this.view(), ...r });
+      } catch (e) { console.warn('userbot', b.op, e?.errorMessage || e?.message); return Response.json({ ...this.view(), fail: human(e) }); }
+    };
+    if (b.op === 'name' || b.op === 'status') return run();
+    const p = (this.q || Promise.resolve()).then(run); this.q = p.catch(() => {}); return p;
+  }
+
+  async client() {
+    if (this.c?.connected) return this.c;
+    if (this.opening) return this.opening;
+    return this.opening = (async () => {
+      const L = this.lib ||= await this.load();
+      try { this.c?.destroy?.().catch(() => {}); } catch {}
+      const c = new L.TelegramClient(new L.StringSession(this.d.session || ''), this.d.apiId, this.d.apiHash, { networkSocket: L.Socket, useWSS: false, connectionRetries: 3, requestRetries: 3, timeout: 15, autoReconnect: true, floodSleepThreshold: 20, deviceModel: 'Flamiq', systemVersion: 'Cloudflare', appVersion: '1.0', langCode: 'ru', systemLangCode: 'ru', baseLogger: L.logger });
+      if (!await c.connect()) throw new Error('Нет соединения с Telegram');
+      this.c = c;
+      if (this.d.stage === 'on') { c.addEventHandler(e => this.onMessage(e.message).catch(x => console.warn('userbot msg', x?.message)), new L.NewMessage({})); await c.getMe(); }
+      return c;
+    })().finally(() => { this.opening = null; });
+  }
+  async drop() { const c = this.c; this.c = null; try { await c?.destroy(); } catch {} }
+
+  /* ---- вход ---- */
+  async opStatus() {}
+  async opSelftest() { /* временно */
+    this.d = { uid: 0, stage: 'none', apiId: 1, apiHash: '0'.repeat(32) }; const t = Date.now(); let step = 'load';
+    try { const L = this.lib ||= await this.load(); step = 'socket'; const s = new L.Socket(); await s.connect(80, '149.154.167.91'); await s.close(); step = 'handshake'; await this.client(); step = 'connected'; const r = await this.c.invoke(new L.Api.help.GetNearestDc()); return { step: 'ok', dc: r.nearestDc, ms: Date.now() - t }; }
+    catch (e) { return { step, err: String(e?.stack || e).slice(0, 600), key: !!this.c?.session?.authKey?.getKey?.() }; } finally { await this.drop(); }
+  }
+  async opStart(b) {
+    if (this.d.stage === 'on') return;
+    const phone = '+' + String(b.phone || '').replace(/\D/g, ''), apiId = Number(b.api_id), apiHash = String(b.api_hash || '').trim();
+    if (!Number.isInteger(apiId) || apiId <= 0 || !/^[a-f0-9]{32}$/i.test(apiHash)) return { fail: ERR.API_ID_INVALID };
+    if (phone.length < 9) return { fail: ERR.PHONE_NUMBER_INVALID };
+    await this.drop(); this.d = { uid: b.uid, stage: 'none', apiId, apiHash, phone };
+    const c = await this.client(), r = await c.sendCode({ apiId, apiHash }, phone);
+    Object.assign(this.d, { stage: 'code', hash: r.phoneCodeHash, viaApp: !!r.isCodeViaApp, session: c.session.save() }); await this.save(); await this.st.setAlarm(Date.now() + 15 * 6e4);
+  }
+  async opCode(b) {
+    if (this.d.stage !== 'code') return { fail: 'Начните вход заново.' };
+    const c = await this.client(), { Api } = this.lib;
+    try {
+      const r = await c.invoke(new Api.auth.SignIn({ phoneNumber: this.d.phone, phoneCodeHash: this.d.hash, phoneCode: String(b.code || '').replace(/\D/g, '') }));
+      if (!r.user) return { fail: ERR.PHONE_NUMBER_UNOCCUPIED };
+    } catch (e) { if (e?.errorMessage !== 'SESSION_PASSWORD_NEEDED') throw e; this.d.stage = 'password'; this.d.session = c.session.save(); await this.save(); return; }
+    return this.signedIn();
+  }
+  async opPassword(b) {
+    if (this.d.stage !== 'password') return { fail: 'Начните вход заново.' };
+    const c = await this.client(), { Api, computeCheck } = this.lib;
+    await c.invoke(new Api.auth.CheckPassword({ password: await computeCheck(await c.invoke(new Api.account.GetPassword()), String(b.password || '')) }));
+    return this.signedIn();
+  }
+  async signedIn() {
+    const c = this.c, { Api } = this.lib, me = await c.getMe();
+    if (Number(me.id) !== this.d.uid) { await c.invoke(new Api.auth.LogOut()).catch(() => {}); await this.wipe(); return { fail: 'Это другой аккаунт. Входите в тот, из которого открыли бота.' }; }
+    this.d = { uid: this.d.uid, stage: 'on', apiId: this.d.apiId, apiHash: this.d.apiHash, phone: this.d.phone, session: c.session.save(), seen: Date.now() }; await this.save();
+    await this.env.DB.prepare('UPDATE users SET ub_on=1 WHERE id=?').bind(this.d.uid).run();
+    await this.drop(); this.lastSync = 0; await this.st.setAlarm(Date.now() + 500);
+  }
+  async wipe(error) { await this.drop(); const uid = this.d.uid; this.d = { uid, stage: 'none', error }; await this.st.deleteAll(); await this.st.deleteAlarm(); await this.env.DB.prepare('UPDATE users SET ub_on=0 WHERE id=?').bind(uid).run(); }
+  async opLogout() {
+    if (this.d.stage === 'on') try { const c = await this.client(); await this.tagAll(c, true); const m = await E.getUser(this.env, this.d.uid); if (m?.show_name && !await E.bizOf(this.env, this.d.uid)) { await this.opName({ tag: '' }); await this.env.DB.prepare('UPDATE users SET show_name=0, name_tag=NULL WHERE id=?').bind(this.d.uid).run(); } await c.invoke(new this.lib.Api.auth.LogOut()); } catch (e) { console.warn('userbot logout', e?.message); }
+    await this.wipe();
+  }
+
+  /* ---- работа ---- */
+  async alarm() {
+    await this.open();
+    if (this.d.stage !== 'on') { if (this.d.stage !== 'none') await this.wipe(); return; } /* незаконченный вход стираем через 15 минут */
+    await this.st.setAlarm(Date.now() + BEAT);
+    try {
+      const c = await this.client(); await this.loadPeers();
+      if (Date.now() - this.lastSync > SYNC) { this.lastSync = Date.now(); await this.count(c); await this.tagAll(c); this.d.seen = Date.now(); delete this.d.error; this.d.session = c.session.save(); await this.save(); }
+    } catch (e) {
+      const m = String(e?.errorMessage || e?.message);
+      console.warn('userbot alarm', m);
+      if (DEAD.test(m)) { const uid = this.d.uid; await this.wipe('Telegram завершил сеанс. Войдите заново.'); await say(this.env, uid, 'Userbot отключён: Telegram завершил сеанс. Войти снова можно в профиле.'); }
+      else { this.d.error = human(e); await this.drop(); this.lastSync = Date.now() - SYNC + 2 * 6e4; }
+    }
+  }
+  async opSync() { if (this.d.stage !== 'on') return { fail: 'Сначала войдите.' }; const c = await this.client(); await this.loadPeers(); await this.count(c); await this.tagAll(c); this.lastSync = this.d.seen = Date.now(); await this.save(); }
+  async loadPeers() {
+    const l = (await this.env.DB.prepare("SELECT * FROM flames WHERE (a=?1 OR b=?1) AND status='active'").bind(this.d.uid).all()).results;
+    this.peers = new Map(l.map(f => [E.other(f, this.d.uid), f])); if (this.seen.size > 500) this.seen.clear();
+  }
+  /* Засчитывает только факт: кто и когда. Текст никуда не пишется */
+  async mark(peer, out, date) {
+    const f = this.peers.get(peer); if (!f) return;
+    const k = peer + (out ? '>' : '<') + E.local(date * 1000, f.tz).day; if (this.seen.has(k)) return;
+    const r = await E.mark(this.env, f, out ? this.d.uid : peer, date * 1000, 'userbot'); this.seen.add(k);
+    if (r.completed) { await this.loadPeers(); this.lastSync = Math.min(this.lastSync, Date.now() - SYNC + 5000); }
+  }
+  async onMessage(m) {
+    const peer = m.peerId?.userId && Number(m.peerId.userId);
+    if (m.out && /^\.(огонь|пинг)$/i.test(m.message || '')) return this.command(m, peer);
+    if (peer && !m.offline && !m.viaBusinessBotId) await this.mark(peer, !!m.out, m.date);
+  }
+  async command(m, peer) {
+    let t = '🔥 Userbot работает';
+    if (/огонь/i.test(m.message)) {
+      await this.loadPeers(); let f = this.peers.get(peer);
+      if (f) { f = (await E.mark(this.env, f, this.d.uid, m.date * 1000, 'userbot')).flame; t = `🔥 Наш огонёк: ${days(f.streak)}\n` + (f.last_day >= E.local(Date.now(), f.tz).day ? 'Сегодня уже засчитано.' : 'Сегодня ещё не засчитано: нужно сообщение от обоих.'); }
+      else t = peer && peer !== this.d.uid ? '🔥 Давай держать огонёк: ' + inviteUrl((await botInfo(this.env)).username, await E.getUser(this.env, this.d.uid)) : '🔥 Напишите .огонь в личном чате с другом';
+    }
+    await this.c.editMessage(m.peerId, { message: m.id, text: t, linkPreview: false });
+  }
+  /* Подстраховка: добираем сегодняшние сообщения, если соединение прерывалось */
+  async count(c) {
+    for (const [peer, f] of this.peers) {
+      const today = E.local(Date.now(), f.tz).day; if (f.last_day >= today) continue;
+      try { for (const m of await c.getMessages(await c.getInputEntity(peer), { limit: 40 })) if (m.date && !m.offline && !m.viaBusinessBotId && E.local(m.date * 1000, f.tz).day === today) await this.mark(peer, !!m.out, m.date); } catch (e) { if (DEAD.test(String(e?.errorMessage))) throw e; }
+      await sleep(this.pause / 6);
+    }
+  }
+  /* «Аня» -> «Аня 🔥12» у контактов. Видит только владелец аккаунта */
+  async tagAll(c, clear) {
+    await this.loadPeers(); const { Api } = this.lib, r = await c.invoke(new Api.contacts.GetContacts({ hash: bigInt.zero })), have = new Set(); let tagged = 0;
+    for (const u of r.users || []) {
+      const id = Number(u.id), f = this.peers.get(id); if (f) have.add(id);
+      const n = clear || !f ? 0 : f.last_day >= E.local(Date.now(), f.tz).day - 1 ? f.streak : 0; if (n) tagged++;
+      const first = u.firstName || '', last = u.lastName || '', cf = E.stripTag(first) || 'Друг', cl = E.stripTag(last);
+      const nl = E.withTag(cl, n ? '🔥' + n : '');
+      if ((first === cf && last === nl) || id === this.d.uid) continue;
+      await c.invoke(new Api.contacts.AddContact({ id: u, firstName: cf, lastName: nl, phone: u.phone || '', addPhonePrivacyException: false })); await sleep(this.pause);
+    }
+    const names = []; for (const id of this.peers.keys()) if (!have.has(id)) names.push((await E.getUser(this.env, id))?.first_name || 'Без имени');
+    this.d.tagged = tagged; this.d.skipped = names.slice(0, 10);
+  }
+  /* Огонёк рядом с собственным именем, если Business Mode не подключён */
+  async opName(b) {
+    if (this.d.stage !== 'on') return { fail: 'Сначала войдите.' };
+    const c = await this.client(), me = await c.getMe(), cf = E.stripTag(me.firstName) || 'Flamiq', nl = E.withTag(E.stripTag(me.lastName), b.tag || '');
+    if (me.firstName !== cf || (me.lastName || '') !== nl) await c.invoke(new this.lib.Api.account.UpdateProfile({ firstName: cf, lastName: nl }));
+    return { done: true };
+  }
+}

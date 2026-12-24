@@ -1,9 +1,9 @@
 import test from 'node:test'; import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite'; import { readFileSync } from 'node:fs';
-import worker from '../src/index.js'; import * as E from '../src/engine.js'; import { hmac, hex, hookSecret } from '../src/tg.js'; import { ensureSetup } from '../src/bot.js';
+import worker from '../src/index.js'; import * as E from '../src/engine.js'; import { hmac, hex, hookSecret } from '../src/tg.js'; import { ensureSetup } from '../src/bot.js'; import { Userbot } from '../src/userbot.js';
 
 function d1() {
-  const db = new DatabaseSync(':memory:'); db.exec(readFileSync(new URL('../migrations/0001_init.sql', import.meta.url), 'utf8'));
+  const db = new DatabaseSync(':memory:'); for (const f of ['0001_init', '0002_userbot']) db.exec(readFileSync(new URL(`../migrations/${f}.sql`, import.meta.url), 'utf8'));
   const st = (sql, a = []) => ({ bind: (...x) => st(sql, x), first: async () => db.prepare(sql).get(...a) ?? null, all: async () => ({ results: db.prepare(sql).all(...a) }), run: async () => ({ meta: { changes: Number(db.prepare(sql).run(...a).changes) } }) });
   return { prepare: s => st(s), batch: async l => { const r = []; for (const x of l) r.push(await x.run()); return r; }, raw: db };
 }
@@ -84,6 +84,32 @@ test('userbot: ключ видит только свои огоньки и от�
   const ub = (p, body, k = key) => worker.fetch(new Request('https://x.test/ub/' + p, { method: body ? 'POST' : 'GET', headers: { authorization: 'Bearer ' + k }, body: body && JSON.stringify(body) }), t.env);
   assert.equal((await ub('flames', null, 'flq_x')).status, 401); assert.deepEqual((await (await ub('flames')).json()).flames, [{ peer: 2, streak: 1 }]);
   await ub('sent', { peer: 2, date: clock / 1000 }); assert.equal((await t.f(id)).streak, 1); await t.api(2, 'checkin', { id }); assert.equal((await t.f(id)).streak, 2);
+});
+function ubMk(t, o = {}) {
+  const log = [], contacts = [{ id: 2n, firstName: 'Боря', lastName: '', phone: '79' }, { id: 7n, firstName: 'Чужой', lastName: '🔥5' }, { id: 8n, firstName: 'Мама', lastName: 'Ивановна' }], cls = n => class { constructor(a) { Object.assign(this, a); this.n = n; } };
+  const Api = { auth: { SignIn: cls('SignIn'), CheckPassword: cls('CheckPassword'), LogOut: cls('LogOut') }, account: { GetPassword: cls('GetPassword'), UpdateProfile: cls('UpdateProfile') }, contacts: { GetContacts: cls('GetContacts'), AddContact: cls('AddContact') } }, me = { id: BigInt(o.id || 1), firstName: 'Аня', lastName: 'Ким' };
+  class TelegramClient { constructor(s) { this.session = s; } async connect() { return this.connected = true; } async destroy() { this.connected = false; } addEventHandler(f) { log.handler = f; } async sendCode() { return { phoneCodeHash: 'h', isCodeViaApp: true }; } async getMe() { return me; } async getInputEntity(x) { return x; } async getMessages() { return o.history || []; } async editMessage(p, m) { log.push(['edit', m]); }
+    async invoke(r) { log.push([r.n, r]); if (r.n === 'SignIn') { if (r.phoneCode !== '12345') throw { errorMessage: 'PHONE_CODE_INVALID' }; if (o.pass) throw { errorMessage: 'SESSION_PASSWORD_NEEDED' }; return { user: me }; } if (r.n === 'CheckPassword' && r.password !== 'ok') throw { errorMessage: 'PASSWORD_HASH_INVALID' }; if (r.n === 'GetContacts') return { users: contacts }; if (r.n === 'AddContact') { r.id.firstName = r.firstName; r.id.lastName = r.lastName; } if (r.n === 'UpdateProfile') Object.assign(me, { firstName: r.firstName, lastName: r.lastName }); return {}; } }
+  const m = new Map(), storage = { get: async k => m.get(k), put: async (k, v) => { m.set(k, v); }, deleteAll: async () => m.clear(), setAlarm: async x => { m.alarm = x; }, deleteAlarm: async () => { m.alarm = null; } };
+  const u = new Userbot({ storage }, t.env); u.pause = 0; u.load = async () => ({ TelegramClient, Api, NewMessage: class {}, Socket: class {}, StringSession: class { save() { return 'SECRET-SESSION'; } }, computeCheck: async (_, p) => p });
+  t.env.USERBOT = { idFromName: x => x, get: () => ({ fetch: (_, i) => u.fetch(new Request('https://ub/', i)) }) }; return { u, log, contacts, m, me };
+}
+const START = { op: 'start', api_id: '123', api_hash: 'a'.repeat(32), phone: '+7 900 111-22-33' };
+test('серверный userbot: вход, шифрование, имена, учёт, команда, выход', async () => {
+  at('2026-12-25T10:00:00Z'); const t = mk(); const id = await t.pair(), x = ubMk(t, { pass: true });
+  assert.equal((await t.api(2, 'ub', START)).s, 403); assert.equal((await t.api(1, 'ub', { ...START, api_hash: 'z' })).s, 400);
+  assert.equal((await t.api(1, 'ub', START)).stage, 'code'); assert.match((await t.api(1, 'ub', { op: 'code', code: '1' })).error, /не подошёл/); assert.equal((await t.api(1, 'ub', { op: 'code', code: '12 345' })).stage, 'password');
+  assert.match((await t.api(1, 'ub', { op: 'password', password: 'no' })).error, /Пароль/); const on = await t.api(1, 'ub', { op: 'password', password: 'ok' }); assert.equal(on.stage, 'on'); assert.ok(!JSON.stringify(on).includes('SECRET'));
+  assert.ok(!Buffer.from(x.m.get('box').data).includes('SECRET')); await x.u.alarm(); assert.deepEqual(x.contacts.map(c => c.lastName), ['🔥1', '', 'Ивановна']);
+  at('2026-12-26T10:00:00Z'); const msg = (out, message, o = {}) => ({ message: { id: 9, out, message, date: clock / 1000, peerId: { userId: 2n }, ...o } });
+  await x.log.handler(msg(true, 'привет', { offline: true })); await x.log.handler(msg(true, 'привет')); assert.equal((await t.f(id)).streak, 1); await x.log.handler(msg(false, 'и тебе')); assert.equal((await t.f(id)).streak, 2);
+  await x.log.handler(msg(true, '.огонь')); assert.match(x.log.at(-1)[1].text, /2 дня/); await t.api(1, 'ub', { op: 'sync' }); assert.equal(x.contacts[0].lastName, '🔥2');
+  assert.equal((await t.api(1, 'settings', { show_name: true })).warn, undefined); assert.equal(x.me.lastName, 'Ким 🔥2');
+  await t.api(1, 'ub', { op: 'logout' }); assert.deepEqual([x.contacts[0].lastName, x.me.lastName, x.m.size], ['', 'Ким', 0]); assert.equal((await t.api(1, 'me')).me.ub_on, false);
+});
+test('серверный userbot: чужой аккаунт не принимается, пропущенные сообщения добираются', async () => {
+  at('2026-12-25T10:00:00Z'); const t = mk(); const id = await t.pair(); let x = ubMk(t, { id: 99 }); await t.api(1, 'ub', START); assert.match((await t.api(1, 'ub', { op: 'code', code: '12345' })).error, /другой аккаунт/); assert.equal(x.m.size, 0);
+  at('2026-12-26T10:00:00Z'); x = ubMk(t, { history: [{ out: true, date: clock / 1000 - 60 }, { out: false, date: clock / 1000 - 50 }] }); await t.api(1, 'ub', START); await t.api(1, 'ub', { op: 'code', code: '12345' }); await x.u.alarm(); assert.equal((await t.f(id)).streak, 2);
 });
 test('удаление аккаунта стирает всё', async () => {
   at('2026-12-25T10:00:00Z'); const t = mk(); await t.pair(); await t.api(1, 'delete', {});
