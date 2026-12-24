@@ -1,4 +1,4 @@
-import { fire, icon, stage } from './fire.js';
+import { flame, icon, NAMES } from './fire.js';
 const tg = window.Telegram?.WebApp, $ = s => document.querySelector(s), root = $('#app'), nav = $('#nav');
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const days = (n, only) => { const a = n % 10, b = n % 100, w = a === 1 && b !== 11 ? 'день' : a > 1 && a < 5 && (b < 12 || b > 14) ? 'дня' : 'дней'; return only ? w : n + ' ' + w; };
@@ -27,20 +27,20 @@ function back() { try { open || !$('#sheet').hidden ? tg.BackButton.show() : tg.
 const goBack = () => { if (!$('#sheet').hidden) return closeSheet(); open = null; render(); };
 
 const status = f => f.me && f.peer ? 'День засчитан' : f.me ? `Ждём: ${f.name}` : f.peer ? `${f.name} уже здесь, очередь за вами` : 'Сегодня ещё никто не отметился';
-const hero = f => `<div class="stage"><canvas aria-hidden="true"></canvas></div>
+const hero = f => `<div class="stage"></div>
   <div class="who small"><div><b>Вы</b><span class="dim">${f.me ? 'отметились' : 'ещё нет'}</span></div><div><b>${esc(f.name)}</b><span class="dim">${f.peer ? 'на месте' : 'ещё нет'}</span></div></div>
   <div class="count"><b>${f.streak}</b>${days(f.streak, 1)} подряд<div class="dim small">${esc(status(f))}${f.me && f.peer ? '' : `<br>До конца дня ${left(f.left)}`}</div></div>
   ${!f.me ? `<button class="btn" data-a="check" data-id="${f.id}">Отметиться</button>` : !f.peer ? `<button class="btn" data-a="nudge" data-id="${f.id}">Напомнить другу</button>` : ''}`;
-function light(f) { document.documentElement.style.setProperty('--heat', stage(f ? f.streak : 1)[3]); F?.stop(); F = null; const c = $('.stage canvas'); if (c) { F = fire(c); F.set(f ? f.streak : 7, f ? f.me : 0, f ? f.peer : 0); } }
+function light(f) { const c = $('.stage'); if (c) F = flame(c, f ? f.me : 1, f ? f.peer : 0); }
 
 function home() {
   if (!S.flames.length) {
-    root.innerHTML = `<div class="empty"><div class="stage"><canvas aria-hidden="true"></canvas></div><h1>Чтобы зажечь огонёк, нужны двое</h1><p class="dim">Позовите человека, с которым общаетесь каждый день. Его половина уже ждёт рядом с вашей.</p><button class="btn" data-a="share">Позвать друга</button><button class="btn alt" data-a="copylink">Скопировать ссылку</button></div>`;
+    root.innerHTML = `<div class="empty"><div class="stage"></div><h1>Чтобы зажечь огонёк, нужны двое</h1><p class="dim">Позовите человека, с которым общаетесь каждый день. Когда он согласится, пламя разгорится в полную силу.</p><button class="btn" data-a="share">Позвать друга</button><button class="btn alt" data-a="copylink">Скопировать ссылку</button></div>`;
     return light(null);
   }
   const [f, ...rest] = S.flames;
   root.innerHTML = hero(f) + `<button class="btn alt" data-a="open" data-id="${f.id}">Календарь серии</button>` +
-    (rest.length ? '<h2>Остальные огоньки</h2>' + rest.map(x => `<button class="row" data-a="open" data-id="${x.id}">${icon(x.streak)}<span class="t"><b>${esc(x.name)}</b><span class="dim small">${esc(status(x))}</span></span><span class="n">${x.streak}</span></button>`).join('') : '') +
+    (rest.length ? '<h2>Остальные огоньки</h2>' + rest.map(x => `<button class="row" data-a="open" data-id="${x.id}">${icon()}<span class="t"><b>${esc(x.name)}</b><span class="dim small">${esc(status(x))}</span></span><span class="n">${x.streak}</span></button>`).join('') : '') +
     `<h2>Ещё один огонёк</h2><button class="btn alt" data-a="share">Позвать друга</button>`;
   light(f);
 }
@@ -64,7 +64,7 @@ async function flamePage() {
 }
 function awards() {
   const have = new Map(S.awards.map(a => [a.n, a.ts]));
-  root.innerHTML = `<h1>Чем дольше горит, тем горячее цвет</h1><div class="aw">` + [3, 7, 14, 30, 50, 100, 200, 365].map(n => `<div class="${have.has(n) ? '' : 'no'}">${icon(n, '')}<b>${stage(n)[1]}</b><span class="dim small">${have.has(n) ? 'Получено ' + new Date(have.get(n)).toLocaleDateString('ru', { day: 'numeric', month: 'long' }) : days(n) + ' подряд'}</span></div>`).join('') + '</div>';
+  root.innerHTML = `<h1>Чем дольше горит, тем горячее цвет</h1><div class="aw">` + [3, 7, 14, 30, 50, 100, 200, 365].map(n => `<div class="${have.has(n) ? '' : 'no'}">${icon('big', n)}<b>${NAMES[n]}</b><span class="dim small">${have.has(n) ? 'Получено ' + new Date(have.get(n)).toLocaleDateString('ru', { day: 'numeric', month: 'long' }) : days(n) + ' подряд'}</span></div>`).join('') + '</div>';
 }
 const sw = (k, on, t, sub = '') => `<button class="row" role="switch" aria-checked="${!!on}" data-a="set" data-k="${k}"><span class="t">${t}${sub && `<span class="dim small" style="display:block">${sub}</span>`}</span><span class="sw"></span></button>`;
 function profile() {
@@ -82,7 +82,7 @@ function profile() {
   <button class="link red" data-a="del">Удалить аккаунт</button>`;
 }
 function render() {
-  F?.stop(); F = null; back(); nav.hidden = !!open;
+  back(); nav.hidden = !!open;
   nav.innerHTML = [['home', 'Огоньки'], ['awards', 'Награды'], ['me', 'Профиль']].map(([k, t]) => `<button data-a="tab" data-k="${k}"${k === tab ? ' aria-current="page"' : ''}>${t}</button>`).join('');
   if (open) return flamePage(); ({ home, awards, me: profile }[tab] || home)();
 }
@@ -92,7 +92,7 @@ const acts = {
   tab: b => { hap(); tab = b.dataset.k; open = null; scrollTo(0, 0); render(); },
   open: b => { hap(); open = b.dataset.id; scrollTo(0, 0); render(); },
   share, copylink: () => copy(S.link, 'Ссылка скопирована'), close: closeSheet,
-  check: b => run(b, async () => { hap('medium'); const f = await call('checkin', { id: b.dataset.id }); hap('ok'); F?.set(f.streak, f.me, f.peer); toast(f.done ? `День засчитан. Серия: ${days(f.streak)}` : `Вы отметились. Ждём: ${f.name}`); await new Promise(r => setTimeout(r, 1500)); await refresh(); }),
+  check: b => run(b, async () => { hap('medium'); const f = await call('checkin', { id: b.dataset.id }); hap('ok'); F?.set(f.me, f.peer); F?.kick(); toast(f.done ? `День засчитан. Серия: ${days(f.streak)}` : `Вы отметились. Ждём: ${f.name}`); await new Promise(r => setTimeout(r, 1500)); await refresh(); }),
   nudge: b => run(b, async () => { await call('nudge', { id: b.dataset.id }); hap('ok'); toast('Напоминание отправлено'); }),
   end: async b => { if (await ask(`Завершить огонёк? Серия с ${b.dataset.n} пропадёт у обоих.`)) run(b, async () => { S = await call('end', { id: b.dataset.id }); open = null; render(); toast('Огонёк завершён'); }); },
   set: b => run(b, async () => { hap(); S = await call('settings', { [b.dataset.k]: b.getAttribute('aria-checked') !== 'true' }); render(); if (S.warn) toast(S.warn); }),
@@ -114,11 +114,11 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && S 
 
 async function boot() {
   root.innerHTML = '<div class="sk"></div>';
-  try { tg.ready(); tg.expand(); tg.setHeaderColor('#171315'); tg.setBackgroundColor('#171315'); tg.setBottomBarColor?.('#171315'); tg.BackButton.onClick(goBack); } catch {}
+  try { tg.ready(); tg.expand(); tg.disableVerticalSwipes?.(); tg.setHeaderColor('#171315'); tg.setBackgroundColor('#171315'); tg.setBottomBarColor?.('#171315'); tg.BackButton.onClick(goBack); } catch {}
   if (!tg?.initData) {
     const h = await fetch('/health').then(r => r.json()).catch(() => ({}));
-    root.innerHTML = `<div class="empty"><div class="stage"><canvas aria-hidden="true"></canvas></div><h1>Огонёк на двоих</h1><p class="dim">Отмечайтесь оба каждый день, и серия растёт. Работает внутри Telegram.</p>${h.bot ? `<a class="btn" style="text-decoration:none" href="https://t.me/${esc(h.bot)}">Открыть в Telegram</a>` : '<p>Бот ещё настраивается.</p>'}</div>`;
-    return light({ streak: 14, me: 1, peer: 1 });
+    root.innerHTML = `<div class="empty"><div class="stage"></div><h1>Огонёк на двоих</h1><p class="dim">Отмечайтесь оба каждый день, и серия растёт. Работает внутри Telegram.</p>${h.bot ? `<a class="btn" style="text-decoration:none" href="https://t.me/${esc(h.bot)}">Открыть в Telegram</a>` : '<p>Бот ещё настраивается.</p>'}</div>`;
+    return light({ me: 1, peer: 1 });
   }
   try {
     S = await call('me');

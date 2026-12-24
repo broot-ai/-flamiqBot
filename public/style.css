@@ -7,8 +7,9 @@ button,input,select{font:inherit;color:inherit}button{border:0;background:none;p
 :focus-visible{outline:2px solid var(--heat);outline-offset:3px}
 h1{font-size:28px;line-height:1.15;margin:8px 0 16px;letter-spacing:-.02em;text-wrap:balance}
 h2{font-size:20px;margin:32px 0 10px;letter-spacing:-.01em}p{margin:0 0 12px}.dim{color:var(--smoke)}.small{font-size:15px}
-.stage{position:relative;height:300px;margin:0 -16px;display:block;width:calc(100% + 32px)}
-.stage canvas{position:absolute;inset:0;width:100%;height:100%}
+.stage{display:grid;place-items:center;height:min(86vw,350px);margin:-8px 0 4px}
+.flame{position:relative;width:min(86vw,350px);aspect-ratio:1;touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;border-radius:32px}.flame:active{cursor:grabbing}
+.flame canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}.flame .still{width:100%;height:100%;object-fit:contain}
 .who{display:flex;justify-content:space-between;margin:-6px 0 0}
 .who div{width:42%}.who div:last-child{text-align:right}.who b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .count{text-align:center;margin:6px 0 18px}.count b{display:block;font:800 76px/1 ui-rounded,"SF Pro Rounded",system-ui,Roboto,sans-serif;letter-spacing:-.04em;font-variant-numeric:tabular-nums}
@@ -18,7 +19,7 @@ h2{font-size:20px;margin:32px 0 10px;letter-spacing:-.01em}p{margin:0 0 12px}.di
 .row{display:flex;align-items:center;gap:14px;width:100%;min-height:64px;padding:8px 0;border-bottom:1px solid var(--ash2)}
 .row:last-child{border:0}.row .t{flex:1;min-width:0}.row .t b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .row .n{font:800 26px/1 ui-rounded,"SF Pro Rounded",system-ui,Roboto,sans-serif;font-variant-numeric:tabular-nums}
-.fl{width:34px;height:42px;flex:none}
+.fl{width:62px;height:62px;flex:none;margin:-6px -12px}
 .box{background:var(--ash);border-radius:var(--r);padding:4px 16px;margin-bottom:12px}.box.pad{padding:16px}
 .sw{width:51px;height:31px;border-radius:16px;background:var(--ash2);position:relative;flex:none;transition:background .2s}.sw::after{content:"";position:absolute;width:27px;height:27px;left:2px;top:2px;border-radius:50%;background:#fff;transition:transform .2s}
 [aria-checked=true] .sw{background:var(--heat)}[aria-checked=true] .sw::after{transform:translateX(20px)}
@@ -27,7 +28,9 @@ select{background:var(--ash2);border:0;border-radius:10px;padding:8px 10px;min-h
 .cal i{aspect-ratio:1;border-radius:9px;background:var(--ash);display:block;position:relative;overflow:hidden;font:600 13px/1 system-ui;font-style:normal;color:var(--smoke);display:grid;place-items:center}
 .cal i.l::before,.cal i.r::after{content:"";position:absolute;top:0;bottom:0;width:50%;background:var(--heat);opacity:.4}.cal i.l::before{left:0}.cal i.r::after{right:0}
 .cal i.done{background:var(--heat);color:var(--ink)}.cal i.ice{background:#7fb8d8;color:#0d2430}.cal i.out{opacity:.35}.cal i.now{box-shadow:0 0 0 2px var(--bone)}
-.aw{display:grid;grid-template-columns:repeat(2,1fr);gap:28px 12px;text-align:center}.aw svg{width:96px;height:118px;display:block;margin:0 auto 8px}.aw .no{opacity:.4}.aw .no svg{filter:grayscale(1)}
+.aw{display:grid;grid-template-columns:repeat(2,1fr);gap:28px 12px;text-align:center}.aw img{width:138px;height:138px;display:block;margin:0 auto}
+.a14{filter:hue-rotate(12deg) brightness(1.1)}.a30{filter:hue-rotate(26deg) brightness(1.2)}.a50{filter:saturate(.35) brightness(1.55)}.a100{filter:hue-rotate(196deg) brightness(1.25)}.a200{filter:hue-rotate(128deg) brightness(1.1)}.a365{filter:hue-rotate(248deg) brightness(1.15)}
+.aw .no{opacity:.45}.aw .no img{filter:grayscale(1)}
 .aw b{display:block}
 nav{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(14px + var(--safe));display:flex;background:rgba(50,41,43,.88);-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);border-radius:30px;padding:5px;z-index:5}nav[hidden]{display:none}
 nav button{min-width:96px;min-height:48px;border-radius:25px;text-align:center;font-size:15px;font-weight:600;color:var(--smoke)}nav button[aria-current=page]{background:var(--bone);color:var(--soot)}
