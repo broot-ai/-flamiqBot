@@ -1,0 +1,180 @@
+import { rid, say, once, esc, days, app, tg } from './tg.js';
+
+export const MILESTONES = [3, 7, 14, 30, 50, 100, 200, 365];
+export const MAX_FREEZES = 2, MAX_FLAMES = 50;
+const LINK_LIFE = 30 * 864e5;
+
+const fmts = new Map();
+export function validTz(tz) { try { new Intl.DateTimeFormat('en', { timeZone: tz }); return typeof tz === 'string' && tz.length < 64; } catch { return false; } }
+/* Номер календарного дня и минута суток в нужном часовом поясе */
+export function local(ts, tz) {
+  let f = fmts.get(tz);
+  if (!f) fmts.set(tz, f = new Intl.DateTimeFormat('en-US', { timeZone: tz, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric' }));
+  const p = {}; for (const x of f.formatToParts(ts)) p[x.type] = +x.value;
+  return { day: Date.UTC(p.year, p.month - 1, p.day) / 864e5, min: p.hour * 60 + p.minute };
+}
+
+export const getUser = (env, id) => env.DB.prepare('SELECT * FROM users WHERE id=?').bind(id).first();
+export async function touchUser(env, u, alive) {
+  const now = Date.now();
+  await env.DB.prepare(`INSERT INTO users(id,first_name,username,link,link_exp,created) VALUES(?1,?2,?3,?4,?5,?6)
+    ON CONFLICT(id) DO UPDATE SET first_name=?2, username=?3${alive ? ', blocked=0' : ''}`)
+    .bind(u.id, stripTag(u.first_name).slice(0, 64), u.username || null, rid(16), now + LINK_LIFE, now).run();
+  let me = await getUser(env, u.id);
+  if (me.link_exp < now) me = await newLink(env, u.id);
+  return me;
+}
+export async function newLink(env, uid) {
+  await env.DB.prepare('UPDATE users SET link=?, link_exp=? WHERE id=?').bind(rid(16), Date.now() + LINK_LIFE, uid).run();
+  return getUser(env, uid);
+}
+export const byLink = (env, t) => /^[A-Za-z0-9]{16}$/.test(t || '') ? env.DB.prepare('SELECT * FROM users WHERE link=? AND link_exp>?').bind(t, Date.now()).first() : null;
+
+export const getFlame = (env, id) => env.DB.prepare('SELECT * FROM flames WHERE id=?').bind(id).first();
+export async function myFlame(env, id, uid) {
+  const f = await getFlame(env, id);
+  return f && f.status === 'active' && (f.a === uid || f.b === uid) ? f : null;
+}
+export const pairFlame = (env, x, y) => env.DB.prepare("SELECT * FROM flames WHERE a=? AND b=? AND status='active'").bind(Math.min(x, y), Math.max(x, y)).first();
+export const other = (f, uid) => f.a === uid ? f.b : f.a;
+
+/* last_day — последний закрытый день: засчитанный, замороженный или потерянный.
+   Поэтому засчитать день D можно только из состояния last_day = D-1, и ровно один раз. */
+export async function settle(env, f, today) {
+  const miss = today - 1 - f.last_day;
+  if (miss <= 0) return f;
+  const saved = f.streak > 0 && f.freezes >= miss, lost = f.streak > 0 && !saved;
+  const r = await env.DB.prepare('UPDATE flames SET last_day=?, streak=?, freezes=? WHERE id=? AND last_day=?')
+    .bind(today - 1, saved ? f.streak : 0, saved ? f.freezes - miss : f.freezes, f.id, f.last_day).run();
+  if (r.meta.changes) {
+    const ins = env.DB.prepare('INSERT OR IGNORE INTO events(flame,day,kind,n,ts) VALUES(?,?,?,?,?)');
+    if (saved) await env.DB.batch(Array.from({ length: miss }, (_, i) => ins.bind(f.id, f.last_day + 1 + i, 'frozen', f.streak, Date.now())));
+    if (lost) await ins.bind(f.id, today - 1, 'lost', f.streak, Date.now()).run();
+    if (saved || lost) for (const uid of [f.a, f.b]) {
+      const me = await getUser(env, uid), p = await getUser(env, other(f, uid));
+      if (me && !me.blocked && me.notify) await say(env, uid, saved
+        ? `❄️ <b>Серия спасена заморозкой</b>\n\nВчера вы с ${esc(p?.first_name)} не отметились оба. ${days(f.streak)} сохранены, заморозок осталось: ${f.freezes - miss}.`
+        : `💨 <b>Огонёк с ${esc(p?.first_name)} погас</b>\n\nСерия была ${days(f.streak)}. Отметьтесь сегодня оба, и начнётся новая.`,
+        [[{ text: '🔥 Отметиться', callback_data: 'ck:' + f.id }], [app(env, 'Открыть огонёк', '?f=' + f.id)]]);
+      if (lost) await syncName(env, uid);
+    }
+  }
+  return getFlame(env, f.id);
+}
+
+/* Возвращает {ok, first, completed, flame}. Повторный вызов безопасен. */
+export async function mark(env, f, uid, ts, src) {
+  const today = local(Date.now(), f.tz).day, day = local(ts, f.tz).day;
+  if (day > today || day < today - 1) return { ok: false, flame: f };
+  if (day === today) f = await settle(env, f, today);
+  if (day <= f.last_day) return { ok: day === today, first: false, completed: false, flame: f };
+  const ins = await env.DB.prepare('INSERT OR IGNORE INTO activity(flame,day,uid,src,ts) VALUES(?,?,?,?,?)').bind(f.id, day, uid, src, ts).run();
+  const up = await env.DB.prepare(`UPDATE flames SET streak=streak+1, best=MAX(best,streak+1), last_day=?1,
+      freezes=CASE WHEN (streak+1)%7=0 THEN MIN(${MAX_FREEZES},freezes+1) ELSE freezes END
+    WHERE id=?2 AND status='active' AND last_day=?1-1 AND (SELECT COUNT(*) FROM activity WHERE flame=?2 AND day=?1)=2`).bind(day, f.id).run();
+  const completed = up.meta.changes === 1;
+  if (completed) { f = await getFlame(env, f.id); await onDay(env, f, day); }
+  return { ok: true, first: ins.meta.changes === 1, completed, flame: f };
+}
+
+async function onDay(env, f, day) {
+  await env.DB.prepare('INSERT OR IGNORE INTO events(flame,day,kind,n,ts) VALUES(?,?,?,?,?)').bind(f.id, day, 'day', f.streak, Date.now()).run();
+  if (MILESTONES.includes(f.streak)) {
+    const ins = env.DB.prepare('INSERT OR IGNORE INTO awards(uid,n,flame,ts) VALUES(?,?,?,?)');
+    await env.DB.batch([f.a, f.b].map(u => ins.bind(u, f.streak, f.id, Date.now())));
+    for (const uid of [f.a, f.b]) {
+      const me = await getUser(env, uid), p = await getUser(env, other(f, uid));
+      if (me && !me.blocked && await once(env, uid, `ms:${f.id}:${day}`))
+        await say(env, uid, `🏆 <b>${days(f.streak)} вместе с ${esc(p?.first_name)}</b>\n\nОгонёк вырос, а награда уже в коллекции.`, [[app(env, 'Посмотреть награду', '?tab=awards')]]);
+    }
+  }
+  for (const uid of [f.a, f.b]) await syncName(env, uid);
+}
+
+export async function accept(env, me, owner) {
+  if (owner.id === me.id) return { error: 'Это ваша собственная ссылка. Отправьте её другу.' };
+  const old = await pairFlame(env, me.id, owner.id);
+  if (old) return { flame: old, dup: true };
+  for (const id of [me.id, owner.id]) {
+    const c = await env.DB.prepare("SELECT COUNT(*) c FROM flames WHERE (a=?1 OR b=?1) AND status='active'").bind(id).first();
+    if (c.c >= MAX_FLAMES) return { error: `Больше ${MAX_FLAMES} огоньков одновременно вести нельзя.` };
+  }
+  const id = rid(12), now = Date.now(), today = local(now, owner.tz).day;
+  const r = await env.DB.prepare('INSERT OR IGNORE INTO flames(id,a,b,tz,last_day,created) VALUES(?,?,?,?,?,?)')
+    .bind(id, Math.min(me.id, owner.id), Math.max(me.id, owner.id), owner.tz, today - 1, now).run();
+  let f = await pairFlame(env, me.id, owner.id);
+  if (!r.meta.changes) return { flame: f, dup: true };
+  /* Приглашение и согласие — взаимное действие, это первый день серии */
+  await mark(env, f, owner.id, now, 'start');
+  f = (await mark(env, f, me.id, now, 'start')).flame;
+  await say(env, owner.id, `🔥 <b>${esc(me.first_name)} теперь держит с вами огонёк</b>\n\nСерия: 1 день. Завтра отметьтесь оба, и будет 2.`, [[app(env, 'Открыть огонёк', '?f=' + f.id)]]);
+  return { flame: f };
+}
+export async function endFlame(env, f, uid) {
+  const r = await env.DB.prepare("UPDATE flames SET status='ended', ended=? WHERE id=? AND status='active'").bind(Date.now(), f.id).run();
+  if (!r.meta.changes) return;
+  const me = await getUser(env, uid), p = await getUser(env, other(f, uid));
+  if (p && !p.blocked) await say(env, p.id, `${esc(me?.first_name)} завершил(а) ваш огонёк. Лучшая серия: ${days(f.best)}.`);
+  await syncName(env, f.a); await syncName(env, f.b);
+}
+
+/* ---- огонёк рядом с именем ---- */
+export const stripTag = s => String(s || '').replace(/\s*🔥\s?\d+\s*$/u, '').trim();
+export const bizOf = (env, uid) => env.DB.prepare('SELECT * FROM biz WHERE uid=? AND enabled=1 ORDER BY updated DESC LIMIT 1').bind(uid).first();
+/* 'ok' | 'off' | 'noconn' | 'noright' | 'fail' */
+export async function syncName(env, uid, force) {
+  const me = await getUser(env, uid);
+  if (!me || (!me.show_name && !me.name_tag && !force)) return 'off';
+  const top = await env.DB.prepare("SELECT MAX(streak) n FROM flames WHERE (a=?1 OR b=?1) AND status='active'").bind(uid).first();
+  const tag = me.show_name && top?.n > 0 ? '🔥' + top.n : '';
+  if ((me.name_tag || '') === tag && !force) return 'ok';
+  const c = await bizOf(env, uid);
+  if (!c) return 'noconn';
+  const cur = await tg(env, 'getBusinessConnection', { business_connection_id: c.id });
+  if (!cur.ok) return 'fail';
+  if (!cur.result.rights?.can_edit_name) return 'noright';
+  const u = cur.result.user, first = u.first_name || '', last = u.last_name || '';
+  const cf = stripTag(first) || 'Flamiq', cl = stripTag(last);
+  /* Огонёк стоит в конце имени: после фамилии, а если её нет — на её месте */
+  const nl = tag ? (cl ? [...cl].slice(0, 56).join('') + ' ' + tag : tag) : cl;
+  if (first !== cf || last !== nl) {
+    const r = await tg(env, 'setBusinessAccountName', { business_connection_id: c.id, first_name: cf, last_name: nl });
+    if (!r.ok) return 'fail';
+  }
+  await env.DB.prepare('UPDATE users SET name_tag=? WHERE id=?').bind(tag || null, uid).run();
+  return 'ok';
+}
+
+/* ---- по расписанию ---- */
+export async function cron(env) {
+  const now = Date.now(), db = env.DB;
+  const tzs = (await db.prepare("SELECT DISTINCT tz FROM flames WHERE status='active' AND streak>0").all()).results;
+  for (const { tz } of tzs) {
+    const t = local(now, tz);
+    if (t.min < 10) continue; /* 10 минут на опоздавшие события */
+    const due = (await db.prepare("SELECT * FROM flames WHERE status='active' AND tz=? AND last_day<? AND streak>0 LIMIT 200").bind(tz, t.day - 1).all()).results;
+    for (const f of due) try { await settle(env, f, t.day); } catch (e) { console.error('settle', f.id, e.message); }
+  }
+  const utz = (await db.prepare('SELECT DISTINCT tz FROM users WHERE remind=1 AND blocked=0').all()).results;
+  for (const { tz } of utz) {
+    const h = Math.floor(local(now, tz).min / 60);
+    const rows = (await db.prepare(`SELECT f.*, u.id uid, p.first_name pname FROM users u JOIN flames f ON (f.a=u.id OR f.b=u.id) AND f.status='active' AND f.streak>0
+      JOIN users p ON p.id=CASE WHEN f.a=u.id THEN f.b ELSE f.a END WHERE u.tz=? AND u.remind=1 AND u.blocked=0 AND u.remind_hour=? LIMIT 2000`).bind(tz, h).all()).results;
+    const per = new Map();
+    for (const r of rows) {
+      const t = local(now, r.tz);
+      if (r.last_day >= t.day) continue;
+      if (await db.prepare('SELECT 1 x FROM activity WHERE flame=? AND day=? AND uid=?').bind(r.id, t.day, r.uid).first()) continue;
+      if (!per.has(r.uid)) per.set(r.uid, []);
+      per.get(r.uid).push({ ...r, left: 1440 - t.min, day: t.day });
+    }
+    for (const [uid, l] of per) {
+      if (!await once(env, uid, 'rem:' + local(now, tz).day)) continue;
+      l.sort((x, y) => y.streak - x.streak);
+      const top = l.slice(0, 8), hrs = Math.floor(l[0].left / 60), m = l[0].left % 60;
+      await say(env, uid, `⏳ <b>Огонёк ждёт вас сегодня</b>\n\n` + top.map(r => `${esc(r.pname)}: ${days(r.streak)}`).join('\n') + (l.length > 8 ? `\nи ещё ${l.length - 8}` : '') + `\n\nДо конца дня ${hrs ? hrs + ' ч ' : ''}${m} мин.`,
+        [...top.map(r => [{ text: `🔥 Отметиться: ${r.pname}`, callback_data: 'ck:' + r.id }]), [app(env, 'Открыть Flamiq')]]);
+    }
+  }
+  await db.batch([db.prepare('DELETE FROM updates WHERE ts<?').bind(now - 3 * 864e5), db.prepare('DELETE FROM sent WHERE ts<?').bind(now - 14 * 864e5)]);
+}

@@ -1,0 +1,8 @@
+node_modules/
+.wrangler/
+.dev.vars
+*.session
+*.session-journal
+userbot/config.json
+__pycache__/
+venv/
