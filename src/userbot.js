@@ -52,7 +52,7 @@ export class Userbot {
     if (b) try { this.d = JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b.iv }, await this.key(), b.data))); } catch { this.d.error = 'Токен бота сменился, войдите заново.'; }
     return this.d;
   }
-  view() { const d = this.d; return { stage: d.stage, phone: d.phone ? d.phone.slice(0, 2) + ' ••• ' + d.phone.slice(-2) : null, via_app: d.viaApp, seen: d.seen || null, tagged: d.tagged || 0, skipped: d.skipped || [], live: this.live(), error: d.error || null }; }
+  view() { const d = this.d; return { stage: d.stage, phone: d.phone ? d.phone.slice(0, 2) + ' ••• ' + d.phone.slice(-2) : null, via: d.via || (d.viaApp ? 'app' : 'sms'), len: d.len || 0, seen: d.seen || null, tagged: d.tagged || 0, skipped: d.skipped || [], live: this.live(), error: d.error || null }; }
 
   async fetch(req) {
     const b = await req.json();
@@ -99,9 +99,13 @@ export class Userbot {
       if (!free) return { fail: 'Слишком много попыток. Попробуйте через час.' };
     }
     await this.drop(); this.d = { uid: b.uid, stage: 'none', apiId, apiHash, phone };
-    const c = await this.client(), r = await c.sendCode({ apiId, apiHash }, phone);
+    const c = await this.client(), { Api } = this.lib, ask = () => c.invoke(new Api.auth.SendCode({ phoneNumber: phone, apiId, apiHash, settings: new Api.CodeSettings({}) }));
+    const r = await ask().catch(e => { if (e?.errorMessage === 'AUTH_RESTART') return ask(); throw e; });
+    if (!r.phoneCodeHash) return { fail: 'Telegram не прислал код. Попробуйте позже.' };
+    /* Длину кода Telegram сообщает сам: бывает 5 и 6 цифр */
+    const kind = String(r.type?.className || '');
     if (own) await saveApi(this.env, { apiId, apiHash }); /* Telegram принял ключи — открываем вход всем */
-    Object.assign(this.d, { stage: 'code', hash: r.phoneCodeHash, viaApp: !!r.isCodeViaApp, session: c.session.save() }); await this.save(); await this.st.setAlarm(Date.now() + 15 * 6e4);
+    Object.assign(this.d, { stage: 'code', hash: r.phoneCodeHash, via: /App$/.test(kind) ? 'app' : /Email/.test(kind) ? 'email' : /Call/.test(kind) ? 'call' : 'sms', len: Number(r.type?.length) || 0, session: c.session.save() }); await this.save(); await this.st.setAlarm(Date.now() + 15 * 6e4);
   }
   async opCode(b) {
     if (this.d.stage !== 'code') return { fail: 'Начните вход заново.' };
