@@ -182,5 +182,9 @@ export async function cron(env) {
         [...top.map(r => [{ text: `🔥 Отметиться: ${r.pname}`, callback_data: 'ck:' + r.id }]), [app(env, 'Открыть Flamiq')]]);
     }
   }
+  if (env.USERBOT) {
+    const late = (await db.prepare('SELECT id FROM users WHERE ub_on=1 AND COALESCE(ub_seen,0)<? LIMIT 50').bind(now - 40 * 6e4).all()).results;
+    if (late.length) { const { ubCall } = await import('./userbot.js'); for (const u of late) await ubCall(env, u.id, 'wake').catch(e => console.warn('wake', e.message)); }
+  }
   await db.batch([db.prepare('DELETE FROM updates WHERE ts<?').bind(now - 3 * 864e5), db.prepare('DELETE FROM sent WHERE ts<?').bind(now - 14 * 864e5)]);
 }

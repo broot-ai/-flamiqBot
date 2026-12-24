@@ -60,11 +60,11 @@ export class Userbot {
     const run = async () => {
       await this.open(); this.d.uid = b.uid;
       try {
-        const r = b.op === 'status' ? null : await this.using(() => this[{ start: 'opStart', code: 'opCode', password: 'opPassword', sync: 'opSync', name: 'opName', logout: 'opLogout' }[b.op]](b));
+        const r = b.op === 'status' ? null : b.op === 'wake' ? await this.opWake() : await this.using(() => this[{ start: 'opStart', code: 'opCode', password: 'opPassword', sync: 'opSync', wake: 'opWake', name: 'opName', logout: 'opLogout' }[b.op]](b));
         return Response.json({ ...this.view(), ...r });
       } catch (e) { console.warn('userbot', b.op, e?.errorMessage || e?.message); return Response.json({ ...this.view(), fail: human(e) }); }
     };
-    if (b.op === 'name' || b.op === 'status') return run();
+    if (['name', 'status', 'wake'].includes(b.op)) return run();
     const p = (this.q || Promise.resolve()).then(run); this.q = p.catch(() => {}); return p;
   }
 
@@ -136,16 +136,22 @@ export class Userbot {
     await this.open();
     if (this.d.stage !== 'on') { if (this.d.stage !== 'none') await this.wipe(); return; } /* незаконченный вход стираем через 15 минут */
     await this.st.setAlarm(Date.now() + (this.live() ? BEAT : VISIT + Math.random() * 6e4));
-    await this.using(() => this.work());
+    await this.shareApi(); await this.note('старт');
+    let t; const stop = new Promise((_, no) => { t = setTimeout(() => no(new Error('Проверка зависла')), 4 * 6e4); });
+    await this.using(() => Promise.race([this.work(), stop])).catch(async e => { await this.note('сбой: ' + e.message); await this.drop(); }).finally(() => clearTimeout(t));
   }
+  /* Служебная отметка о ходе проверки: без имён, номеров и ключей */
+  async note(s) { if (this.live()) await this.env.DB.prepare("INSERT INTO meta(k,v) VALUES('ubnote',?1) ON CONFLICT(k) DO UPDATE SET v=?1").bind(new Date().toISOString() + ' ' + s.slice(0, 200)).run(); }
+  async shareApi() { if (this.live() && this.d.apiId && !await getApi(this.env)) await saveApi(this.env, { apiId: this.d.apiId, apiHash: this.d.apiHash }); }
+  /* Планировщик будит тех, кто давно не проверялся */
+  async opWake() { if (this.d.stage === 'on') { const a = await this.st.getAlarm(); if (!a || a < Date.now() - 6e4) await this.st.setAlarm(Date.now() + 500); await this.shareApi(); await this.note('разбужен, будильник ' + (a ? Math.round((a - Date.now()) / 1000) + ' с' : 'не стоял')); } }
   async work() {
     try {
-      const c = await this.client(); await this.loadPeers();
-      if (this.live() && this.d.apiId && !this.shared) { this.shared = true; if (!await getApi(this.env)) await saveApi(this.env, { apiId: this.d.apiId, apiHash: this.d.apiHash }); }
-      if (!this.live() || Date.now() - this.lastSync > SYNC) { this.lastSync = Date.now(); await this.count(c); await this.tagAll(c); this.d.seen = Date.now(); delete this.d.error; this.d.session = c.session.save(); await this.save(); }
+      const c = await this.client(); await this.note('связь есть'); await this.loadPeers();
+      if (!this.live() || Date.now() - this.lastSync > SYNC) { this.lastSync = Date.now(); await this.count(c); await this.note('сообщения проверены'); await this.tagAll(c); await this.env.DB.prepare('UPDATE users SET ub_seen=? WHERE id=?').bind(Date.now(), this.d.uid).run(); await this.note('готово, имён: ' + this.d.tagged); this.d.seen = Date.now(); delete this.d.error; this.d.session = c.session.save(); await this.save(); }
     } catch (e) {
       const m = String(e?.errorMessage || e?.message);
-      console.warn('userbot alarm', m);
+      console.warn('userbot alarm', m); await this.note('ошибка: ' + m);
       if (DEAD.test(m)) { const uid = this.d.uid; await this.wipe('Telegram завершил сеанс. Войдите заново.'); await say(this.env, uid, 'Userbot отключён: Telegram завершил сеанс. Войти снова можно в профиле.'); }
       else { this.d.error = human(e); await this.drop(); this.lastSync = Date.now() - SYNC + 2 * 6e4; }
     }
