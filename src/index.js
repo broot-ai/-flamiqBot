@@ -1,6 +1,6 @@
-import { hookSecret, same } from './tg.js';
-import { cron } from './engine.js';
-import { ensureSetup, onUpdate, botInfo, meta } from './bot.js';
+import { hookSecret, same, esc } from './tg.js';
+import { cron, bySlug } from './engine.js';
+import { ensureSetup, onUpdate, botInfo, meta, profileUrl } from './bot.js';
 import { api } from './api.js';
 export { Userbot } from './userbot.js';
 
@@ -18,11 +18,23 @@ export default {
         return new Response('ok');
       }
       if (url.pathname.startsWith('/api/')) return await api(env, req, url);
+      const card = /^\/s\/([A-Za-z0-9]{20})\.jpg$/.exec(url.pathname);
+      if (card) {
+        const r = await env.DB.prepare('SELECT data FROM cards WHERE id=?').bind(card[1]).first(); if (!r) return new Response('Карточка устарела', { status: 404 });
+        return new Response(new Uint8Array(r.data), { headers: { 'content-type': 'image/jpeg', 'cache-control': 'public, max-age=86400', 'x-content-type-options': 'nosniff', 'access-control-allow-origin': 'https://web.telegram.org', ...(url.searchParams.has('dl') && { 'content-disposition': 'attachment; filename="flamiq.jpg"' }) } });
+      }
+      /* Ссылка на профиль для соцсетей: карточка с превью ведёт в Telegram */
+      const prof = /^\/u\/([A-Za-z0-9]{10})$/.exec(url.pathname);
+      if (prof) {
+        const u = await bySlug(env, prof[1]); if (!u) return new Response('Профиль не найден', { status: 404, headers: { 'content-type': 'text/plain; charset=utf-8' } });
+        const name = esc(u.first_name), to = esc(await profileUrl(env, u)), t = `${name} держит огонёк во Flamiq`, d = 'Пишите друг другу каждый день, и он не погаснет';
+        return new Response(`<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${t}</title><meta property="og:title" content="${t}"><meta property="og:description" content="${d}"><meta property="og:image" content="${env.PUBLIC_URL}/og.jpg"><meta name="twitter:card" content="summary_large_image"><link rel="stylesheet" href="/style.css"></head><body><main class="empty"><img src="/flame-big.webp" alt="" style="width:min(70vw,300px)"><h1>${t}</h1><p class="dim">${d}</p><a class="btn" style="text-decoration:none" href="${to}">Открыть в Telegram</a></main></body></html>`, { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'content-security-policy': "default-src 'self'; style-src 'self' 'unsafe-inline'" } });
+      }
       if (url.pathname === '/health') {
         let error = null;
         if (env.BOT_TOKEN && !(await meta(env, 'setup'))) { const r = await ensureSetup(env); if (r !== true) error = r || 'неизвестная ошибка'; }
         const b = await botInfo(env);
-        return Response.json({ ok: !!env.BOT_TOKEN && !!b.username, token: !!env.BOT_TOKEN, bot: b.username || null, business_mode: !!b.biz, inline_mode: !!b.inline, error });
+        return Response.json({ ok: !!env.BOT_TOKEN && !!b.username, token: !!env.BOT_TOKEN, bot: b.username || null, business_mode: !!b.biz, inline_mode: !!b.inline, main_app: !!b.app, error });
       }
       return env.ASSETS.fetch(req);
     } catch (e) {

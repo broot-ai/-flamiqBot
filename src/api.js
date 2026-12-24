@@ -1,7 +1,7 @@
-import { checkInit, once, say, esc, days, tg } from './tg.js';
+import { checkInit, rid, once, say, esc, days, tg } from './tg.js';
 import * as E from './engine.js';
 import { getApi, isOwner, ubCall } from './userbot.js';
-import { botInfo, inviteUrl, shareUrl, checkin } from './bot.js';
+import { appUrl, profileUrl, botInfo, inviteUrl, shareUrl, checkin } from './bot.js';
 
 const json = (d, s = 200) => new Response(JSON.stringify(d), { status: s, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
 const bad = (m, s = 400) => json({ error: m }, s);
@@ -17,7 +17,8 @@ async function view(env, f, uid, p) {
     const e = await env.DB.prepare("SELECT day, n FROM events WHERE flame=? AND kind='lost' ORDER BY day DESC LIMIT 1").bind(f.id).first();
     if (e) { const was = (await env.DB.prepare('SELECT uid FROM activity WHERE flame=? AND day=?').bind(f.id, e.day).all()).results.map(x => x.uid); lost = { n: e.n, days: t.day - e.day, me: was.includes(uid), peer: was.includes(p?.id) }; }
   }
-  return { id: f.id, lost, name: p?.first_name || 'Друг', username: p?.username, streak: f.streak, best: f.best, freezes: f.freezes, me: act.includes(uid), peer: act.includes(p?.id), left: 1440 - t.min, today: t.day, tz: f.tz, created: f.created };
+  const st = await E.stats(env, f);
+  return { id: f.id, lost, msgs: st.msgs, talk: st.days, name: p?.first_name || 'Друг', username: p?.username, streak: f.streak, best: f.best, freezes: f.freezes, me: act.includes(uid), peer: act.includes(p?.id), left: 1440 - t.min, today: t.day, tz: f.tz, created: f.created };
 }
 async function state(env, me) {
   const rows = (await env.DB.prepare("SELECT * FROM flames WHERE (a=?1 OR b=?1) AND status='active'").bind(me.id).all()).results;
@@ -27,7 +28,7 @@ async function state(env, me) {
   const b = await botInfo(env), c = await E.bizOf(env, me.id), rights = JSON.parse(c?.rights || '{}');
   const awards = (await env.DB.prepare('SELECT n, ts FROM awards WHERE uid=?').bind(me.id).all()).results;
   return {
-    bot: b.username, flames, awards, link: inviteUrl(b.username, me), share: shareUrl(b.username, me),
+    bot: b.username, app: appUrl(b), profile: await profileUrl(env, me), web: `${env.PUBLIC_URL}/u/${await E.slugOf(env, me)}`, flames, awards, link: inviteUrl(b.username, me), share: shareUrl(b.username, me),
     me: { name: me.first_name, tz: me.tz, tz_set: !!me.tz_set, remind: !!me.remind, remind_hour: me.remind_hour, notify: !!me.notify, show_name: !!me.show_name, name_tag: me.name_tag, ub_on: !!me.ub_on, ub_ready: !!await getApi(env), owner: isOwner(env, me.id) },
     biz: { available: !!b.biz, on: !!c, can_name: !!rights.can_edit_name, seen: c?.seen || null }
   };
@@ -53,18 +54,36 @@ export async function api(env, req, url) {
     }
     /* Фото берём у Telegram на лету и не храним. Видят его только двое участников огонька */
     if (path === 'photo') {
-      const f = await E.myFlame(env, url.searchParams.get('id'), me.id); if (!f) return bad('Огонёк не найден.', 404);
+      let who; const slug = url.searchParams.get('p');
+      if (slug) who = (await E.bySlug(env, slug))?.id;
+      else { const f = await E.myFlame(env, url.searchParams.get('id'), me.id); who = f && (url.searchParams.get('who') === 'me' ? me.id : E.other(f, me.id)); }
+      if (!who) return bad('Огонёк не найден.', 404);
       const none = () => new Response(null, { status: 204, headers: { 'cache-control': 'private, max-age=600' } });
-      const r = await tg(env, 'getUserProfilePhotos', { user_id: url.searchParams.get('who') === 'me' ? me.id : E.other(f, me.id), limit: 1 }), sizes = r.ok && r.result.photos?.[0]; if (!sizes?.length) return none();
+      const r = await tg(env, 'getUserProfilePhotos', { user_id: who, limit: 1 }), sizes = r.ok && r.result.photos?.[0]; if (!sizes?.length) return none();
       const s = sizes.find(x => x.width >= 300) || sizes.at(-1), g = await tg(env, 'getFile', { file_id: s.file_id }); if (!g.ok) return none();
       const i = await fetch(`${env.TG_API || 'https://api.telegram.org'}/file/bot${env.BOT_TOKEN}/${g.result.file_path}`); if (!i.ok) return none();
       return new Response(i.body, { headers: { 'content-type': 'image/jpeg', 'x-content-type-options': 'nosniff', 'cache-control': 'private, max-age=3600' } });
+    }
+    if (path === 'profile') {
+      const u = await E.bySlug(env, url.searchParams.get('p')); if (!u) return bad('Профиль не найден. Возможно, владелец сменил ссылку.', 404);
+      const s = await env.DB.prepare("SELECT COUNT(*) c, MAX(streak) m, MAX(best) b FROM flames WHERE (a=?1 OR b=?1) AND status='active' AND streak>0").bind(u.id).first(), mine = u.id !== me.id && await E.pairFlame(env, u.id, me.id);
+      const aw = (await env.DB.prepare('SELECT n FROM awards WHERE uid=? ORDER BY n').bind(u.id).all()).results.map(x => x.n);
+      return json({ name: u.first_name, self: u.id === me.id, flames: s.c, longest: s.m || 0, awards: aw, flame: mine?.id || null });
     }
     if (path === 'invite') {
       const o = await E.byLink(env, url.searchParams.get('t'));
       return o && o.id !== me.id ? json({ name: o.first_name }) : bad('Эта ссылка не действует.', 404);
     }
     return bad('Нет такого адреса.', 404);
+  }
+  /* Карточка для сторис: картинка живёт 7 дней по случайной ссылке */
+  if (path === 'card') {
+    const d = new Uint8Array(await req.arrayBuffer());
+    if (d.length < 1000 || d.length > 15e5 || d[0] !== 0xff || d[1] !== 0xd8 || d[2] !== 0xff) return bad('Картинка не подошла.');
+    const n = await env.DB.prepare('SELECT COUNT(*) n FROM cards WHERE uid=? AND ts>?').bind(me.id, Date.now() - 864e5).first();
+    if (n.n >= 40) return bad('Сегодня создано слишком много карточек. Попробуйте завтра.');
+    const id = rid(20); await env.DB.prepare('INSERT INTO cards(id,uid,data,ts) VALUES(?,?,?,?)').bind(id, me.id, d, Date.now()).run();
+    return json({ id, url: `${env.PUBLIC_URL}/s/${id}.jpg` });
   }
   const body = await req.json().catch(() => ({}));
   const flame = () => E.myFlame(env, String(body.id || ''), me.id);
@@ -79,6 +98,21 @@ export async function api(env, req, url) {
       await say(env, p.id, `👋 <b>${esc(me.first_name)} ждёт вас</b>\n\n${v.streak ? 'На кону ' + days(v.streak) + '.' : 'Отметьтесь, чтобы начать серию.'}`, [[{ text: '🔥 Отметиться', callback_data: 'ck:' + f.id }]]);
       return json({ ok: true });
     }
+    case 'sendcard': {
+      const c = await env.DB.prepare('SELECT id FROM cards WHERE id=? AND uid=?').bind(String(body.card || ''), me.id).first(); if (!c) return bad('Карточка устарела. Создайте её заново.', 404);
+      const u = `${env.PUBLIC_URL}/s/${c.id}.jpg`, b = await botInfo(env);
+      const r = await tg(env, 'savePreparedInlineMessage', { user_id: me.id, allow_user_chats: true, allow_group_chats: true, allow_channel_chats: true, result: { type: 'photo', id: c.id, photo_url: u, thumbnail_url: u, photo_width: 1080, photo_height: 1920, reply_markup: { inline_keyboard: [[{ text: '🔥 Зажечь свой огонёк', url: inviteUrl(b.username, me) }]] } } });
+      return r.ok ? json({ id: r.result.id }) : bad('Telegram не принял карточку. Попробуйте «Скачать».');
+    }
+    case 'ask': {
+      const u = await E.bySlug(env, body.p); if (!u || u.id === me.id) return bad('Профиль не найден.', 404);
+      if (await E.pairFlame(env, u.id, me.id)) return bad('У вас уже есть общий огонёк.');
+      if (u.blocked) return bad('Этот человек остановил бота.');
+      if (!await once(env, u.id, 'rq:' + me.id)) return bad('Вы уже отправляли запрос. Дождитесь ответа.');
+      await say(env, u.id, `🔥 <b>${esc(me.first_name)} хочет держать с вами огонёк</b>${me.username ? '\n@' + esc(me.username) : ''}\n\nЗапрос пришёл с вашего профиля.`, [[{ text: 'Зажечь огонёк', callback_data: 'rq:' + me.id }], [{ text: 'Отказаться', callback_data: 'no' }]]);
+      return json({ ok: true });
+    }
+    case 'slug': await env.DB.prepare('UPDATE users SET slug=? WHERE id=?').bind(rid(10), me.id).run(); me = await E.getUser(env, me.id); return json(await state(env, me));
     case 'end': { const f = await flame(); if (f) await E.endFlame(env, f, me.id); return json(await state(env, me)); }
     case 'accept': {
       const o = await E.byLink(env, body.t); if (!o) return bad('Эта ссылка не действует.', 404);
@@ -121,9 +155,9 @@ export async function api(env, req, url) {
       const fs = (await env.DB.prepare('SELECT * FROM flames WHERE a=?1 OR b=?1').bind(me.id).all()).results;
       for (const f of fs) {
         if (f.status === 'active') await E.endFlame(env, f, me.id);
-        await env.DB.batch(['DELETE FROM activity WHERE flame=?', 'DELETE FROM events WHERE flame=?', 'DELETE FROM flames WHERE id=?'].map(s => env.DB.prepare(s).bind(f.id)));
+        await env.DB.batch(['DELETE FROM activity WHERE flame=?', 'DELETE FROM counts WHERE flame=?', 'DELETE FROM events WHERE flame=?', 'DELETE FROM flames WHERE id=?'].map(s => env.DB.prepare(s).bind(f.id)));
       }
-      await env.DB.batch(['DELETE FROM awards WHERE uid=?', 'DELETE FROM biz WHERE uid=?', 'DELETE FROM sent WHERE uid=?', 'DELETE FROM users WHERE id=?'].map(s => env.DB.prepare(s).bind(me.id)));
+      await env.DB.batch(['DELETE FROM awards WHERE uid=?', 'DELETE FROM cards WHERE uid=?', 'DELETE FROM biz WHERE uid=?', 'DELETE FROM sent WHERE uid=?', 'DELETE FROM users WHERE id=?'].map(s => env.DB.prepare(s).bind(me.id)));
       return json({ ok: true });
     }
   }

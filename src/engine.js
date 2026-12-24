@@ -91,6 +91,19 @@ async function onDay(env, f, day) {
   for (const uid of [f.a, f.b]) await syncName(env, uid);
 }
 
+/* Сообщения считают разные наблюдатели (Business одного, Business другого), поэтому за день берём максимум, а не сумму.
+   Если вошёл userbot, Telegram сам отдаёт точное число сообщений и дату первого */
+export const seenMsg = (env, f, day, obs) => env.DB.prepare('INSERT INTO counts(flame,day,obs,n) VALUES(?,?,?,1) ON CONFLICT(flame,day,obs) DO UPDATE SET n=n+1').bind(f.id, day, obs).run();
+export async function stats(env, f) {
+  const c = await env.DB.prepare('SELECT SUM(m) n FROM (SELECT MAX(n) m FROM counts WHERE flame=? GROUP BY day)').bind(f.id).first();
+  return { msgs: f.tg_total || c?.n || 0, days: Math.max(1, Math.floor((Date.now() - (f.tg_since || f.created)) / 864e5) + 1), exact: !!f.tg_total };
+}
+export async function slugOf(env, u) {
+  if (u.slug) return u.slug; const s = rid(10);
+  await env.DB.prepare('UPDATE users SET slug=? WHERE id=? AND slug IS NULL').bind(s, u.id).run(); return (await getUser(env, u.id)).slug;
+}
+export const bySlug = (env, s) => /^[A-Za-z0-9]{10}$/.test(s || '') ? env.DB.prepare('SELECT * FROM users WHERE slug=?').bind(s).first() : null;
+
 export async function accept(env, me, owner) {
   if (owner.id === me.id) return { error: 'Это ваша собственная ссылка. Отправьте её другу.' };
   const old = await pairFlame(env, me.id, owner.id);
@@ -186,5 +199,5 @@ export async function cron(env) {
     const late = (await db.prepare('SELECT id FROM users WHERE ub_on=1 AND COALESCE(ub_seen,0)<? LIMIT 50').bind(now - 40 * 6e4).all()).results;
     if (late.length) { const { ubCall } = await import('./userbot.js'); for (const u of late) await ubCall(env, u.id, 'wake').catch(e => console.warn('wake', e.message)); }
   }
-  await db.batch([db.prepare('DELETE FROM updates WHERE ts<?').bind(now - 3 * 864e5), db.prepare('DELETE FROM sent WHERE ts<?').bind(now - 14 * 864e5)]);
+  await db.batch([db.prepare('DELETE FROM updates WHERE ts<?').bind(now - 3 * 864e5), db.prepare('DELETE FROM sent WHERE ts<?').bind(now - 14 * 864e5), db.prepare('DELETE FROM cards WHERE ts<?').bind(now - 7 * 864e5)]);
 }

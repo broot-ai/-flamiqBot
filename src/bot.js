@@ -1,25 +1,30 @@
 import { tg, say, once, esc, days, app, sha, hookSecret } from './tg.js';
 import * as E from './engine.js';
+import { LIST, claim, parse, run } from './commands.js';
 
 export const inviteUrl = (bot, u) => `https://t.me/${bot}?start=i_${u.link}`;
 export const shareUrl = (bot, u) => 'https://t.me/share/url?url=' + encodeURIComponent(inviteUrl(bot, u)) + '&text=' + encodeURIComponent('Давай держать огонёк 🔥 Каждый день без пропусков');
+
+/* Прямая ссылка на приложение работает, если в BotFather включён Main Mini App, иначе ведём через бота */
+export const appUrl = (b, p = '') => b.app ? `https://t.me/${b.username}?startapp${p ? '=' + p : ''}` : `https://t.me/${b.username}?start=${p || 'app'}`;
+export const profileUrl = async (env, u) => appUrl(await botInfo(env), 'p_' + await E.slugOf(env, u));
 
 export async function meta(env, k) { return (await env.DB.prepare('SELECT v FROM meta WHERE k=?').bind(k).first())?.v; }
 const setMeta = (env, k, v) => env.DB.prepare('INSERT INTO meta(k,v) VALUES(?1,?2) ON CONFLICT(k) DO UPDATE SET v=?2').bind(k, v).run();
 export const botInfo = async env => JSON.parse(await meta(env, 'bot') || '{}');
 
-const SETUP = '1';
+const SETUP = '2';
 /* Бот сам прописывает вебхук, команды и кнопку меню, как только появляется BOT_TOKEN */
 export async function ensureSetup(env, refresh) {
   if (!env.BOT_TOKEN) return false;
   const want = SETUP + ':' + (await sha(env.BOT_TOKEN + env.PUBLIC_URL)).slice(0, 16), done = await meta(env, 'setup') === want;
   if (done && !refresh) return true;
   const me = await tg(env, 'getMe'); if (!me.ok) return `getMe: ${me.error_code} ${me.description}`;
-  await setMeta(env, 'bot', JSON.stringify({ username: me.result.username, biz: !!me.result.can_connect_to_business, inline: !!me.result.supports_inline_queries }));
+  await setMeta(env, 'bot', JSON.stringify({ username: me.result.username, biz: !!me.result.can_connect_to_business, inline: !!me.result.supports_inline_queries, app: !!me.result.has_main_web_app }));
   if (done) return true;
   const hook = await tg(env, 'setWebhook', { url: env.PUBLIC_URL + '/tg', secret_token: await hookSecret(env), max_connections: 40, allowed_updates: ['message', 'callback_query', 'inline_query', 'my_chat_member', 'business_connection', 'business_message'] });
   if (!hook.ok) return `setWebhook: ${hook.error_code} ${hook.description}`;
-  await tg(env, 'setMyCommands', { commands: [['flames', 'Мои огоньки'], ['create', 'Позвать друга'], ['business', 'Автоматический учёт и огонёк в имени'], ['userbot', 'Огонёк у имён друзей'], ['privacy', 'Какие данные хранятся'], ['help', 'Как это работает']].map(([command, description]) => ({ command, description })) });
+  await tg(env, 'setMyCommands', { commands: [['flames', 'Мои огоньки'], ['create', 'Позвать друга'], ['business', 'Автоматический учёт и огонёк в имени'], ['userbot', 'Огонёк у имён друзей'], ['commands', 'Команды через точку в чатах'], ['privacy', 'Какие данные хранятся'], ['help', 'Как это работает']].map(([command, description]) => ({ command, description })) });
   await tg(env, 'setChatMenuButton', { menu_button: { type: 'web_app', text: 'Огоньки', web_app: { url: env.PUBLIC_URL + '/' } } });
   await tg(env, 'setMyShortDescription', { short_description: 'Огонёк на двоих: держите серию каждый день' });
   await tg(env, 'setMyDescription', { description: 'Огонёк на двоих. Отмечайтесь оба каждый день, и серия растёт. Пропустили день — огонёк гаснет.' });
@@ -50,13 +55,16 @@ async function onMessage(env, m) {
   const me = await E.touchUser(env, m.from, true), bot = (await botInfo(env)).username;
   const [cmd, arg] = (m.text || '').trim().split(/\s+/), c = cmd.split('@')[0];
   if (c === '/start' && arg?.startsWith('i_')) return showInvite(env, me, arg.slice(2));
+  if (c === '/start' && arg?.startsWith('p_')) return say(env, me.id, 'Откройте профиль в приложении.', [[app(env, 'Открыть профиль', '?p=' + encodeURIComponent(arg.slice(2)))]]);
+  if (c === '/start' && arg === 'how') return say(env, me.id, 'Огонёк горит, пока вы пишете друг другу. Посмотрите, что будет, если замолчать.', [[app(env, 'Как это работает', '?how=1')]]);
+  if (c === '/commands') return say(env, me.id, '<b>Команды через точку</b>\n\nНапишите команду в личном чате с другом, и сообщение превратится в ответ с кнопкой.\n\n' + LIST.map(([k, d]) => `<code>.${k}</code> ${d}`).join('\n') + '\n\nНужен Business Mode с правом отвечать на сообщения: /business', [[app(env, 'Подключить', '?tab=me')]]);
   if (c === '/create') return say(env, me.id, `Отправьте другу эту ссылку. Когда он согласится, загорится ваш общий огонёк.\n\n${inviteUrl(bot, me)}\n\nСсылка действует 30 дней. Сменить её можно в профиле.`, [[{ text: 'Отправить другу', url: shareUrl(bot, me) }]]);
   if (c === '/flames') {
     const l = (await env.DB.prepare("SELECT f.*, p.first_name pname FROM flames f JOIN users p ON p.id=CASE WHEN f.a=?1 THEN f.b ELSE f.a END WHERE (f.a=?1 OR f.b=?1) AND f.status='active' ORDER BY f.streak DESC LIMIT 20").bind(me.id).all()).results;
     if (!l.length) return say(env, me.id, 'Огоньков пока нет. Позовите друга, с которым общаетесь каждый день.', [[{ text: 'Отправить другу', url: shareUrl(bot, me) }]]);
     return say(env, me.id, '<b>Ваши огоньки</b>\n\n' + l.map(f => `${esc(f.pname)}: ${days(f.streak)}`).join('\n'), [...l.slice(0, 8).map(f => [{ text: '🔥 Отметиться: ' + f.pname, callback_data: 'ck:' + f.id }]), [app(env, 'Открыть Flamiq')]]);
   }
-  if (c === '/business') return say(env, me.id, `<b>Автоматический учёт</b>\n\nПодключите бота к аккаунту, и серия будет расти от обычной переписки. Отмечаться руками не придётся. Ещё бот сможет показывать огонёк рядом с вашим именем.\n\n1. Настройки Telegram → «Автоматизация чатов» (в старых версиях «Telegram для бизнеса» → «Чат-боты»).\n2. Вставьте <code>@${bot}</code>.\n3. Выберите чаты с теми, с кем держите огонёк.\n4. Для огонька в имени разрешите менять имя. Остальные права не нужны.\n\nТекст сообщений бот не сохраняет, только факт: кто и в какой день писал.`, [[{ text: 'Скопировать имя бота', copy_text: { text: '@' + bot } }], [app(env, 'Проверить подключение', '?tab=me')]]);
+  if (c === '/business') return say(env, me.id, `<b>Автоматический учёт</b>\n\nПодключите бота к аккаунту, и серия будет расти от обычной переписки. Отмечаться руками не придётся. Ещё бот сможет показывать огонёк рядом с вашим именем.\n\n1. Настройки Telegram → «Автоматизация чатов» (в старых версиях «Telegram для бизнеса» → «Чат-боты»).\n2. Вставьте <code>@${bot}</code>.\n3. Выберите чаты с теми, с кем держите огонёк.\n4. Разрешите отвечать на сообщения, чтобы работали команды через точку (/commands), и менять имя, чтобы показывать огонёк рядом с ним. Остальные права не нужны.\n\nТекст сообщений бот не сохраняет, только факт: кто и в какой день писал.`, [[{ text: 'Скопировать имя бота', copy_text: { text: '@' + bot } }], [app(env, 'Проверить подключение', '?tab=me')]]);
   if (c === '/userbot') return say(env, me.id, `<b>Огонёк у имён друзей</b>\n\nUserbot входит в ваш аккаунт, подписывает контакты («Аня 🔥12») и сам засчитывает переписку. Работает на сервере, компьютер не нужен.\n\nКод входа вводите только в приложении. В чат его не присылайте, даже этому боту. Выйти можно в любой момент.`, [[app(env, 'Войти в аккаунт', '?tab=me')]]);
   if (c === '/privacy') return say(env, me.id, '<b>Что хранится</b>\n\nИмя, username, часовой пояс, ваши огоньки и дни, когда вы отмечались. При подключении к аккаунту бот видит новые сообщения в выбранных вами чатах, но запоминает только дату и автора, и только для людей с общим огоньком.\n\nЕсли вы вошли в userbot, на сервере в зашифрованном виде лежит сессия вашего аккаунта. Она удаляется при выходе.\n\nФото профилей показываются только вам двоим и не сохраняются.\n\nУдалить всё можно в профиле, кнопка «Удалить аккаунт».', [[app(env, 'Открыть профиль', '?tab=me')]]);
   if (c === '/stats' && String(me.id) === env.ADMIN_ID) {
@@ -87,6 +95,13 @@ async function onCallback(env, q) {
     const r = await E.accept(env, me, o);
     if (r.error) return answer(r.error, true);
     await edit(`🔥 <b>Огонёк с ${esc(o.first_name)} горит</b>\n\nСерия: ${days(r.flame.streak)}.`, [[app(env, 'Открыть огонёк', '?f=' + r.flame.id)]]);
+    return answer();
+  }
+  if (d.startsWith('rq:')) {
+    const from = Number(d.slice(3)), asked = await env.DB.prepare('SELECT 1 x FROM sent WHERE uid=? AND k=?').bind(me.id, 'rq:' + from).first(), u = asked && await E.getUser(env, from);
+    if (!u) return answer('Этот запрос уже не действует.', true);
+    const r = await E.accept(env, me, u); if (r.error) return answer(r.error, true);
+    await edit(`🔥 <b>Огонёк с ${esc(u.first_name)} горит</b>\n\nСерия: ${days(r.flame.streak)}.`, [[app(env, 'Открыть огонёк', '?f=' + r.flame.id)]]);
     return answer();
   }
   if (d.startsWith('ck:')) {
@@ -138,11 +153,21 @@ async function onBizMessage(env, m) {
     const r = await tg(env, 'getBusinessConnection', { business_connection_id: m.business_connection_id });
     if (!r.ok) return;
     await E.touchUser(env, r.result.user); await saveConn(env, r.result);
-    c = { id: r.result.id, uid: r.result.user.id, enabled: r.result.is_enabled };
+    c = { id: r.result.id, uid: r.result.user.id, enabled: r.result.is_enabled, rights: JSON.stringify(r.result.rights || {}) };
   }
   if (!c.enabled || (m.from.id !== c.uid && m.from.id !== m.chat.id)) return;
+  if (m.from.id === c.uid && parse(m.text) && JSON.parse(c.rights || '{}').can_reply) await dotCommand(env, c, m);
   const f = await E.pairFlame(env, c.uid, m.chat.id);
   if (!f) return;
+  await E.seenMsg(env, f, E.local(m.date * 1000, f.tz).day, 'b' + c.uid);
   const r = await E.mark(env, f, m.from.id, m.date * 1000, 'business');
   if (r.first) await env.DB.prepare('UPDATE biz SET seen=? WHERE id=?').bind(Date.now(), c.id).run();
+}
+/* Команда превращается в ответ прямо в переписке; если изменить сообщение нельзя, ответ уходит следом */
+async function dotCommand(env, c, m) {
+  if (!await claim(env, c.uid, m.chat.id, m.date, m.text)) return;
+  const r = await run(env, c.uid, m.chat.id, m.text, m.date); if (!r) return;
+  const base = { business_connection_id: c.id, chat_id: m.chat.id, text: r.text, link_preview_options: { is_disabled: true }, reply_markup: { inline_keyboard: [[{ text: r.label, url: r.url }]] } };
+  const e = await tg(env, 'editMessageText', { ...base, message_id: m.message_id });
+  if (!e.ok) await tg(env, 'sendMessage', base);
 }

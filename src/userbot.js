@@ -1,6 +1,6 @@
-import { hmac, say, days, once } from './tg.js';
+import { hmac, say, once } from './tg.js';
 import * as E from './engine.js';
-import { botInfo, inviteUrl } from './bot.js';
+import { claim, parse, run } from './commands.js';
 import { socketClass } from './sock.js';
 import bigInt from 'big-integer';
 
@@ -148,7 +148,7 @@ export class Userbot {
   async work() {
     try {
       const c = await this.client(); await this.note('связь есть'); await this.loadPeers();
-      if (!this.live() || Date.now() - this.lastSync > SYNC) { this.lastSync = Date.now(); await this.count(c); await this.note('сообщения проверены'); await this.tagAll(c); await this.env.DB.prepare('UPDATE users SET ub_seen=? WHERE id=?').bind(Date.now(), this.d.uid).run(); await this.note('готово, имён: ' + this.d.tagged); this.d.seen = Date.now(); delete this.d.error; this.d.session = c.session.save(); await this.save(); }
+      if (!this.live() || Date.now() - this.lastSync > SYNC) { this.lastSync = Date.now(); await this.count(c); await this.totals(c); await this.note('сообщения проверены'); await this.tagAll(c); await this.env.DB.prepare('UPDATE users SET ub_seen=? WHERE id=?').bind(Date.now(), this.d.uid).run(); await this.note('готово, имён: ' + this.d.tagged); this.d.seen = Date.now(); delete this.d.error; this.d.session = c.session.save(); await this.save(); }
     } catch (e) {
       const m = String(e?.errorMessage || e?.message);
       console.warn('userbot alarm', m); await this.note('ошибка: ' + m);
@@ -170,17 +170,28 @@ export class Userbot {
   }
   async onMessage(m) {
     const peer = m.peerId?.userId && Number(m.peerId.userId);
-    if (m.out && /^\.(огонь|пинг)$/i.test(m.message || '')) return this.command(m, peer);
+    if (m.out && peer && parse(m.message)) await this.command(m, peer);
     if (peer && !m.offline && !m.viaBusinessBotId) await this.mark(peer, !!m.out, m.date);
   }
   async command(m, peer) {
-    let t = '🔥 Userbot работает';
-    if (/огонь/i.test(m.message)) {
-      await this.loadPeers(); let f = this.peers.get(peer);
-      if (f) { f = (await E.mark(this.env, f, this.d.uid, m.date * 1000, 'userbot')).flame; t = `🔥 Наш огонёк: ${days(f.streak)}\n` + (f.last_day >= E.local(Date.now(), f.tz).day ? 'Сегодня уже засчитано.' : 'Сегодня ещё не засчитано: нужно сообщение от обоих.'); }
-      else t = peer && peer !== this.d.uid ? '🔥 Давай держать огонёк: ' + inviteUrl((await botInfo(this.env)).username, await E.getUser(this.env, this.d.uid)) : '🔥 Напишите .огонь в личном чате с другом';
+    /* Если подключён и Business Mode, отвечает он: у него есть кнопки */
+    const b = await E.bizOf(this.env, this.d.uid); if (b && JSON.parse(b.rights || '{}').can_reply) return;
+    if (!await claim(this.env, this.d.uid, peer, m.date, m.message)) return;
+    const r = await run(this.env, this.d.uid, peer, m.message, m.date);
+    if (r) await this.c.editMessage(m.peerId, { message: m.id, text: `${r.text}
+
+${r.label}: ${r.url}`, linkPreview: false });
+  }
+  /* Сколько всего сообщений в чате и когда было первое: Telegram отдаёт это сам, тексты не читаем */
+  async totals(c) {
+    for (const [peer, f] of this.peers) {
+      try {
+        const e = await c.getInputEntity(peer), l = await c.getMessages(e, { limit: 1 }); let since = f.tg_since;
+        if (!since) since = ((await c.getMessages(e, { limit: 1, reverse: true }))[0]?.date || 0) * 1000 || null;
+        if (l.total && (l.total !== f.tg_total || since !== f.tg_since)) await this.env.DB.prepare('UPDATE flames SET tg_total=?, tg_since=? WHERE id=?').bind(l.total, since, f.id).run();
+      } catch (x) { if (DEAD.test(String(x?.errorMessage))) throw x; }
+      await sleep(this.pause / 6);
     }
-    await this.c.editMessage(m.peerId, { message: m.id, text: t, linkPreview: false });
   }
   /* Подстраховка: добираем сегодняшние сообщения, если соединение прерывалось */
   async count(c) {

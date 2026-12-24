@@ -7,8 +7,8 @@ button,input,select{font:inherit;color:inherit}button{border:0;background:none;p
 :focus-visible{outline:2px solid var(--heat);outline-offset:3px}
 h1{font-size:28px;line-height:1.15;margin:8px 0 16px;letter-spacing:-.02em;text-wrap:balance}
 h2{font-size:20px;margin:32px 0 10px;letter-spacing:-.01em}p{margin:0 0 12px}.dim{color:var(--smoke)}.small{font-size:15px}
-.stage{display:grid;place-items:center;height:min(86vw,350px);margin:-8px 0 4px}
-.flame{position:relative;width:min(86vw,350px);aspect-ratio:1;touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;border-radius:32px}.flame:active{cursor:grabbing}
+.stage{display:grid;place-items:center;height:min(62vw,250px);margin:0 0 6px}
+.flame{position:relative;width:min(64vw,258px);aspect-ratio:1;touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;border-radius:32px}.flame:active{cursor:grabbing}
 .flame canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}.flame .still{width:100%;height:100%;object-fit:contain}
 .count{text-align:center;margin:6px 0 18px}.count b{display:block;font:800 76px/1 ui-rounded,"SF Pro Rounded",system-ui,Roboto,sans-serif;letter-spacing:-.04em;font-variant-numeric:tabular-nums}
 .btn{display:block;width:100%;min-height:54px;padding:14px 20px;border-radius:27px;background:var(--heat);color:var(--ink);font-weight:700;text-align:center;transition:transform .12s}
@@ -52,3 +52,14 @@ code{font:14px/1.5 ui-monospace,Menlo,monospace;background:var(--soot);padding:2
 /* иней нарастает от края к центру */
 .av::after{content:"";position:absolute;inset:-1px;border-radius:50%;opacity:calc(var(--c)*1.15);background:url(/frost.webp) center/100% 100%}
 .mini{width:30px;height:30px;vertical-align:-7px;margin:0 -2px 0 0}.iced{display:grid;place-items:center;font-size:120px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}.two .btn+.btn{margin:0}.two .btn{padding:14px 8px}
+.wide{display:block;width:100%;text-align:center;margin-top:10px}.mid{text-align:center}.wrap{display:block;white-space:normal}
+.chip{background:var(--ash2);border-radius:18px;min-height:40px;padding:0 13px;font-size:15px;font-weight:600}
+.box code{cursor:pointer;line-height:2}
+.steps{display:flex;gap:6px;margin:4px 0 0}.steps button{flex:1;height:44px;display:flex;align-items:center}.steps button::before{content:"";flex:1;height:4px;border-radius:2px;background:var(--ash2)}
+.steps button{position:relative}.steps i{position:absolute;left:0;height:4px;border-radius:2px;background:var(--heat);width:0}.steps .was i,.steps .now i{width:100%}.steps .run i{animation:run 4.5s linear}@keyframes run{from{width:0}}
+.say{min-height:128px;text-align:center}.say h2{margin:4px 0 8px}
+.prev{width:min(66vw,280px);aspect-ratio:9/16;margin:0 auto 14px;border-radius:22px;overflow:hidden;background:var(--ash)}.prev canvas{width:100%;height:100%;display:block}.prev .sk{height:100%}
+.tpls{display:flex;gap:8px;overflow-x:auto;margin:0 -16px 14px;padding:0 16px;scrollbar-width:none}.tpls button{flex:none;min-height:44px;padding:0 16px;border-radius:22px;background:var(--ash);font-weight:600;font-size:15px}.tpls [aria-selected=true]{background:var(--bone);color:var(--soot)}
+.card{text-align:center;padding-top:20px}.av.huge{width:132px;height:132px}.av.huge i{font-size:54px}.aws{display:flex;flex-wrap:wrap;justify-content:center;gap:4px;margin:0 0 20px}.aws>span{width:64px}.mid img,.aws img{width:60px;height:60px;display:block;margin:auto}
+.lnk{flex-wrap:wrap;gap:8px;padding:12px 0}.lnk .t{flex:1 0 100%}.two+.dim{margin-top:14px}

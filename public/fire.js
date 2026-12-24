@@ -14,7 +14,7 @@ function make(sc) {
   const gl = cv.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: false });
   const fallback = () => { stage.innerHTML = sc.fallback; };
   let val = sc.start, want = sc.start, src = null;
-  if (!gl) { fallback(); return { el: stage, set() {}, kick() {}, picture() {} }; }
+  if (!gl) { fallback(); return { el: stage, set() {}, kick() {}, picture() {}, async snap() { return null; } }; }
   const full = Math.min(devicePixelRatio || 1, 2);
   let prog, uRes, uRot, uT, uV, low = full, scale = full, dirty = true, slow = 0, ready = false;
   const spots = sc.spots, proj = v => { const k = 1 / ((CAM - v[2]) * sc.F); return [.5 + v[0] * k * .5, .5 - (v[1] * k) * .5]; };
@@ -96,7 +96,13 @@ void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.-
   cv.addEventListener('webglcontextlost', e => { e.preventDefault(); ready = false; }); cv.addEventListener('webglcontextrestored', build);
   new ResizeObserver(size).observe(stage);
   sc.load().then(() => { build(); size(); requestAnimationFrame(t => { last = t; frame(t); }); }).catch(e => { console.error(e); fallback(); });
-  return { el: stage, set(v) { want = v; }, kick() { if (!calm) { vy = 9; idle = 0; } }, picture(c) { src = c; if (ready) { sc.upload(gl, c); dirty = true; } } };
+  return { el: stage, set(v) { want = v; }, kick() { if (!calm) { vy = 9; idle = 0; } }, picture(c) { src = c; if (ready) { sc.upload(gl, c); dirty = true; } },
+    /* Кадр для сторис: рисуем в нужном размере и сразу возвращаем экранный */
+    async snap(px, v) {
+      for (let i = 0; i < 60 && !ready; i++) await new Promise(r => setTimeout(r, 100)); if (!ready) return null;
+      const s = [yaw, pit]; yaw = sc.TURN; pit = sc.HOME; cv.width = cv.height = px; gl.viewport(0, 0, px, px); gl.uniform2f(uRes, px, px); gl.uniformMatrix3fv(uRot, true, mat()); gl.uniform1f(uV, v); gl.drawArrays(gl.TRIANGLES, 0, 3);
+      const c = document.createElement('canvas'); c.width = c.height = px; c.getContext('2d').drawImage(cv, 0, 0); [yaw, pit] = s; size(); return c;
+    } };
 }
 
 let sdf, glow;
@@ -147,4 +153,5 @@ const iceScene = {
 /* По одной сцене на приложение: при смене экрана они переезжают на новое место */
 let F, I;
 export function flame(place, heat) { F ||= make(fireScene); place.replaceChildren(F.el); F.set(heat); return F; }
+export async function snapCube(pic, px, cold) { I ||= make(iceScene); I.picture(pic); return I.snap(px, cold); }
 export function cube(place, cold, canvas) { I ||= make(iceScene); place.replaceChildren(I.el); I.set(cold); I.picture(canvas); return I; }
