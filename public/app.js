@@ -166,8 +166,8 @@ async function showStory() {
   if (story === st && tplId === id && box.isConnected) box.replaceChildren(c.canvas);
 }
 /* Картинка загружается на сервер один раз: Telegram забирает её по ссылке */
-async function card() {
-  const st = story, id = tplId; if (!st.cards[id]) await showStory(); const c = st.cards[id]; if (c.up) return c.up;
+async function card(nolink) {
+  const st = story, id = tplId, k = id + (nolink ? '-' : ''); st.cards[k] ||= { canvas: await paint(TEMPLATES.find(t => t.id === id), { ...st.d, nolink }) }; const c = st.cards[k]; if (c.up) return c.up;
   const blob = await new Promise(r => c.canvas.toBlob(r, 'image/jpeg', .9));
   let r; try { r = await fetch('/api/card', { method: 'POST', headers: { 'x-init-data': tg?.initData || '', 'content-type': 'image/jpeg' }, body: blob }); } catch { throw new Error('Нет связи. Проверьте интернет и попробуйте ещё раз.'); }
   const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || 'Не удалось подготовить картинку.'); return c.up = j;
@@ -257,7 +257,8 @@ const acts = {
   sendurl: b => { hap(); const u = 'https://t.me/share/url?url=' + encodeURIComponent(b.dataset.k); tg?.openTelegramLink ? tg.openTelegramLink(u) : window.open(u); },
   newslug: async b => { if (await ask('Старая ссылка на профиль перестанет работать, в том числе в соцсетях. Сменить?')) run(b, async () => { S = await call('slug', {}); render(); toast('Ссылка изменена'); }); },
   askflame: b => run(b, async () => { await call('ask', { p: b.dataset.k }); hap('ok'); b.textContent = 'Запрос отправлен'; b.removeAttribute('data-a'); toast('Мы сообщим, когда ответят'); }),
-  poststory: b => run(b, async () => { if (!can('7.8') || !tg.shareToStory) throw new Error('Обновите Telegram, чтобы выкладывать сторис. Пока нажмите «Скачать».'); const c = await card(), prem = tg.initDataUnsafe?.user?.is_premium; tg.shareToStory(c.url, { text: 'Держим огонёк 🔥 ' + S.app.split('?')[0], ...(prem && { widget_link: { url: S.app, name: 'Открыть Flamiq' } }) }); }),
+  poststory: b => run(b, async () => { if (!can('7.8') || !tg.shareToStory) throw new Error('Обновите Telegram, чтобы выкладывать сторис. Пока нажмите «Скачать».'); /* С Premium на место адреса встаёт кликабельный стикер, поэтому на картинке и в подписи адрес не повторяем */
+    const prem = !!tg.initDataUnsafe?.user?.is_premium, c = await card(prem); tg.shareToStory(c.url, { text: 'Держим огонёк 🔥' + (prem ? '' : ' ' + S.app.split('?')[0]), ...(prem && { widget_link: { url: S.app, name: 'Открыть Flamiq' } }) }); }),
   sendstory: b => run(b, async () => { if (!can('8.0') || !tg.shareMessage) throw new Error('Обновите Telegram, чтобы отправлять карточки. Пока нажмите «Скачать».'); const c = await card(), r = await call('sendcard', { card: c.id }); tg.shareMessage(r.id, ok => ok && toast('Отправлено')); }),
   savestory: b => run(b, async () => { const c = await card(), url = c.url + '?dl=1'; if (can('8.0') && tg.downloadFile) tg.downloadFile({ url, file_name: 'flamiq.jpg' }); else if (tg?.openLink) tg.openLink(url); else window.open(url); }),
   mytg: () => tg?.openLink ? tg.openLink('https://my.telegram.org/apps') : window.open('https://my.telegram.org/apps'),
