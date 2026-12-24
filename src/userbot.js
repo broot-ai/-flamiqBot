@@ -142,13 +142,14 @@ export class Userbot {
   }
   /* Служебная отметка о ходе проверки: без имён, номеров и ключей */
   async note(s) { if (this.live()) await this.env.DB.prepare("INSERT INTO meta(k,v) VALUES('ubnote',?1) ON CONFLICT(k) DO UPDATE SET v=?1").bind(new Date().toISOString() + ' ' + s.slice(0, 200)).run(); }
+  async report(s) { if (this.live()) await this.env.DB.prepare("INSERT INTO meta(k,v) VALUES('ubsync',?1) ON CONFLICT(k) DO UPDATE SET v=?1").bind(new Date().toISOString() + ' ' + s).run(); }
   async shareApi() { if (this.live() && this.d.apiId && !await getApi(this.env)) await saveApi(this.env, { apiId: this.d.apiId, apiHash: this.d.apiHash }); }
   /* Планировщик будит тех, кто давно не проверялся */
   async opWake() { if (this.d.stage === 'on') { const a = await this.st.getAlarm(); if (!a || a < Date.now() - 6e4) await this.st.setAlarm(Date.now() + 500); await this.shareApi(); await this.note('разбужен, будильник ' + (a ? Math.round((a - Date.now()) / 1000) + ' с' : 'не стоял')); } }
   async work() {
     try {
       const c = await this.client(); await this.note('связь есть'); await this.loadPeers();
-      if (!this.live() || Date.now() - this.lastSync > SYNC) { this.lastSync = Date.now(); await this.count(c); await this.totals(c); await this.note('сообщения проверены'); await this.tagAll(c); await this.env.DB.prepare('UPDATE users SET ub_seen=? WHERE id=?').bind(Date.now(), this.d.uid).run(); await this.note('готово, имён: ' + this.d.tagged); this.d.seen = Date.now(); delete this.d.error; this.d.session = c.session.save(); await this.save(); }
+      if (!this.live() || Date.now() - this.lastSync > SYNC) { this.lastSync = Date.now(); await this.count(c); await this.totals(c); await this.note('сообщения проверены'); await this.tagAll(c); await this.env.DB.prepare('UPDATE users SET ub_seen=? WHERE id=?').bind(Date.now(), this.d.uid).run(); await this.report('имён ' + this.d.tagged + (this.miss ? ', счётчик: ' + this.miss : '')); this.miss = null; this.d.seen = Date.now(); delete this.d.error; this.d.session = c.session.save(); await this.save(); }
     } catch (e) {
       const m = String(e?.errorMessage || e?.message);
       console.warn('userbot alarm', m); await this.note('ошибка: ' + m);
@@ -189,7 +190,7 @@ ${r.label}: ${r.url}`, linkPreview: false });
         const e = await c.getInputEntity(peer), l = await c.getMessages(e, { limit: 1 }); let since = f.tg_since;
         if (!since) since = ((await c.getMessages(e, { limit: 1, reverse: true }))[0]?.date || 0) * 1000 || null;
         if (l.total && (l.total !== f.tg_total || since !== f.tg_since)) await this.env.DB.prepare('UPDATE flames SET tg_total=?, tg_since=? WHERE id=?').bind(l.total, since, f.id).run();
-      } catch (x) { if (DEAD.test(String(x?.errorMessage))) throw x; }
+      } catch (x) { if (DEAD.test(String(x?.errorMessage))) throw x; this.miss = String(x?.errorMessage || x?.message).slice(0, 80); }
       await sleep(this.pause / 6);
     }
   }
