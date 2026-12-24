@@ -18,7 +18,6 @@ export default {
         return new Response('ok');
       }
       if (url.pathname.startsWith('/api/')) return await api(env, req, url);
-      if (url.pathname === '/ub/selftest') return env.USERBOT.get(env.USERBOT.idFromName('selftest')).fetch('https://ub/', { method: 'POST', body: '{"uid":0,"op":"selftest"}' });
       if (url.pathname.startsWith('/ub/')) return await userbot(env, req, url);
       if (url.pathname === '/health') {
         let error = null;

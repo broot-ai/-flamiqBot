@@ -44,7 +44,7 @@ export class Userbot {
     const run = async () => {
       await this.open(); this.d.uid = b.uid;
       try {
-        const r = await this[{ status: 'opStatus', start: 'opStart', code: 'opCode', password: 'opPassword', sync: 'opSync', selftest: 'opSelftest', name: 'opName', logout: 'opLogout' }[b.op]](b);
+        const r = await this[{ status: 'opStatus', start: 'opStart', code: 'opCode', password: 'opPassword', sync: 'opSync', name: 'opName', logout: 'opLogout' }[b.op]](b);
         return Response.json({ ...this.view(), ...r });
       } catch (e) { console.warn('userbot', b.op, e?.errorMessage || e?.message); return Response.json({ ...this.view(), fail: human(e) }); }
     };
@@ -69,11 +69,6 @@ export class Userbot {
 
   /* ---- вход ---- */
   async opStatus() {}
-  async opSelftest() { /* временно */
-    this.d = { uid: 0, stage: 'none', apiId: 1, apiHash: '0'.repeat(32) }; const t = Date.now(); let step = 'load';
-    try { const L = this.lib ||= await this.load(); step = 'socket'; const s = new L.Socket(); await s.connect(80, '149.154.167.91'); await s.close(); step = 'handshake'; await this.client(); step = 'connected'; const r = await this.c.invoke(new L.Api.help.GetNearestDc()); return { step: 'ok', dc: r.nearestDc, ms: Date.now() - t }; }
-    catch (e) { return { step, err: String(e?.stack || e).slice(0, 600), key: !!this.c?.session?.authKey?.getKey?.() }; } finally { await this.drop(); }
-  }
   async opStart(b) {
     if (this.d.stage === 'on') return;
     const phone = '+' + String(b.phone || '').replace(/\D/g, ''), apiId = Number(b.api_id), apiHash = String(b.api_hash || '').trim();
