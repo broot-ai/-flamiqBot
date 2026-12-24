@@ -30,7 +30,7 @@ async function state(env, me) {
   return {
     bot: b.username, app: appUrl(b), profile: await profileUrl(env, me), web: `${env.PUBLIC_URL}/u/${await E.slugOf(env, me)}`, flames, awards, link: inviteUrl(b.username, me), share: shareUrl(b.username, me),
     me: { name: me.first_name, tz: me.tz, tz_set: !!me.tz_set, remind: !!me.remind, remind_hour: me.remind_hour, notify: !!me.notify, show_name: !!me.show_name, name_tag: me.name_tag, ub_on: !!me.ub_on, ub_ready: !!await getApi(env), owner: isOwner(env, me.id) },
-    biz: { available: !!b.biz, on: !!c, can_name: !!rights.can_edit_name, seen: c?.seen || null }
+    biz: { available: !!b.biz, on: !!c, can_name: !!rights.can_edit_name, can_reply: !!rights.can_reply, seen: c?.seen || null }
   };
 }
 
@@ -132,7 +132,7 @@ export async function api(env, req, url) {
         if (name !== 'ok') await env.DB.prepare('UPDATE users SET show_name=? WHERE id=?').bind(me.show_name, me.id).run();
       }
       const st = await state(env, await E.getUser(env, me.id));
-      if (name && name !== 'ok') st.warn = { noconn: 'Сначала подключите аккаунт или войдите в userbot.', noright: 'Разрешите боту менять имя в настройках автоматизации чатов.', fail: 'Telegram не дал сменить имя. Попробуйте позже.' }[name];
+      if (name && name !== 'ok') st.warn = { noconn: 'Сначала включите «Считать переписку» или «Огонёк у имён друзей».', noright: 'Разрешите боту менять имя: Настройки Telegram, «Автоматизация чатов».', fail: 'Telegram не дал сменить имя. Попробуйте позже.' }[name];
       return json(st);
     }
     case 'bizcheck': {

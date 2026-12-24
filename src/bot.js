@@ -159,9 +159,9 @@ async function onBizMessage(env, m) {
   if (m.from.id === c.uid && parse(m.text) && JSON.parse(c.rights || '{}').can_reply) await dotCommand(env, c, m);
   const f = await E.pairFlame(env, c.uid, m.chat.id);
   if (!f) return;
+  if (!c.seen || Date.now() - c.seen > 6e5) await env.DB.prepare('UPDATE biz SET seen=? WHERE id=?').bind(Date.now(), c.id).run();
   await E.seenMsg(env, f, E.local(m.date * 1000, f.tz).day, 'b' + c.uid);
-  const r = await E.mark(env, f, m.from.id, m.date * 1000, 'business');
-  if (r.first) await env.DB.prepare('UPDATE biz SET seen=? WHERE id=?').bind(Date.now(), c.id).run();
+  await E.mark(env, f, m.from.id, m.date * 1000, 'business');
 }
 /* Команда превращается в ответ прямо в переписке; если изменить сообщение нельзя, ответ уходит следом */
 async function dotCommand(env, c, m) {
