@@ -153,11 +153,11 @@ export class Userbot {
     } catch (e) {
       const m = String(e?.errorMessage || e?.message);
       console.warn('userbot alarm', m); await this.note('ошибка: ' + m);
-      if (DEAD.test(m)) { const uid = this.d.uid; await this.wipe('Telegram завершил сеанс. Войдите заново.'); await say(this.env, uid, 'Userbot отключён: Telegram завершил сеанс. Войти снова можно в профиле.'); }
+      if (DEAD.test(m)) { const uid = this.d.uid; await this.wipe('Telegram завершил сеанс. Войдите заново.'); await say(this.env, uid, 'Огонёк у имён друзей выключился: Telegram завершил сеанс. Включить снова можно в профиле.'); }
       else { this.d.error = human(e); await this.drop(); this.lastSync = Date.now() - SYNC + 2 * 6e4; }
     }
   }
-  async opSync() { if (this.d.stage !== 'on') return { fail: 'Сначала войдите.' }; const c = await this.client(); await this.loadPeers(); await this.count(c); await this.tagAll(c); this.lastSync = this.d.seen = Date.now(); await this.save(); }
+  async opSync() { if (this.d.stage !== 'on') return { fail: 'Сначала войдите.' }; const c = await this.client(); await this.loadPeers(); await this.count(c); await this.totals(c); await this.tagAll(c); this.lastSync = this.d.seen = Date.now(); await this.save(); }
   async loadPeers() {
     const l = (await this.env.DB.prepare("SELECT * FROM flames WHERE (a=?1 OR b=?1) AND status='active'").bind(this.d.uid).all()).results;
     this.peers = new Map(l.map(f => [E.other(f, this.d.uid), f])); if (this.seen.size > 500) this.seen.clear();
@@ -198,7 +198,7 @@ ${r.label}: ${r.url}`, linkPreview: false });
   async count(c) {
     for (const [peer, f] of this.peers) {
       const today = E.local(Date.now(), f.tz).day; if (f.last_day >= today) continue;
-      try { for (const m of await c.getMessages(await c.getInputEntity(peer), { limit: 40 })) if (m.date && !m.offline && !m.viaBusinessBotId && E.local(m.date * 1000, f.tz).day === today) await this.mark(peer, !!m.out, m.date); } catch (e) { if (DEAD.test(String(e?.errorMessage))) throw e; }
+      try { for (const m of [...await c.getMessages(await c.getInputEntity(peer), { limit: 100 })].reverse()) if (m.date && !m.offline && !m.viaBusinessBotId && E.local(m.date * 1000, f.tz).day >= today - 1 && E.local(m.date * 1000, f.tz).day > f.last_day) await this.mark(peer, !!m.out, m.date); } catch (e) { if (DEAD.test(String(e?.errorMessage))) throw e; }
       await sleep(this.pause / 6);
     }
   }

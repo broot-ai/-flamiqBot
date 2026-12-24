@@ -17,9 +17,9 @@ export function local(ts, tz) {
 export const getUser = (env, id) => env.DB.prepare('SELECT * FROM users WHERE id=?').bind(id).first();
 export async function touchUser(env, u, alive) {
   const now = Date.now();
-  await env.DB.prepare(`INSERT INTO users(id,first_name,username,link,link_exp,created) VALUES(?1,?2,?3,?4,?5,?6)
-    ON CONFLICT(id) DO UPDATE SET first_name=?2, username=?3${alive ? ', blocked=0' : ''}`)
-    .bind(u.id, stripTag(u.first_name).slice(0, 64), u.username || null, rid(16), now + LINK_LIFE, now).run();
+  await env.DB.prepare(`INSERT INTO users(id,first_name,username,link,link_exp,created,seen) VALUES(?1,?2,?3,?4,?5,?6,?6)
+    ON CONFLICT(id) DO UPDATE SET first_name=?2, username=?3, seen=?6${alive ? ', blocked=0' : ''}`)
+    .bind(u.id, (stripTag(u.first_name) || u.username || 'Без имени').slice(0, 64), u.username || null, rid(16), now + LINK_LIFE, now).run();
   let me = await getUser(env, u.id);
   if (me.link_exp < now) me = await newLink(env, u.id);
   return me;
@@ -52,29 +52,39 @@ export async function settle(env, f, today) {
     if (lost) await ins.bind(f.id, today - 1, 'lost', f.streak, Date.now()).run();
     if (saved || lost) for (const uid of [f.a, f.b]) {
       const me = await getUser(env, uid), p = await getUser(env, other(f, uid));
-      if (me && !me.blocked && me.notify) await say(env, uid, saved
+      if (me && !me.blocked && (me.notify || me.remind)) await say(env, uid, saved
         ? `❄️ <b>Серия спасена заморозкой</b>\n\nВчера вы с ${esc(p?.first_name)} не отметились оба. ${days(f.streak)} сохранены, заморозок осталось: ${f.freezes - miss}.`
         : `🧊 <b>Огонёк с ${esc(p?.first_name)} погас</b>\n\nСерия была ${days(f.streak)}. Ваши профили замерзают. Напишите друг другу сегодня, и лёд растает.`,
         [[{ text: '🔥 Отметиться', callback_data: 'ck:' + f.id }], [app(env, 'Открыть огонёк', '?f=' + f.id)]]);
       if (lost) await syncName(env, uid);
     }
   }
-  return getFlame(env, f.id);
+  return advance(env, await getFlame(env, f.id), today);
 }
 
+/* Первые 30 минут после полуночи вчерашний день ещё открыт: вечерние сообщения могут прийти с задержкой */
+export const GRACE = 30;
+export const due = (f, t) => f.last_day < t.day - (t.min < GRACE ? 2 : 1);
+/* Закрывает подряд все дни, где отметились оба */
+async function advance(env, f, today) {
+  for (let day = f.last_day + 1; day <= today; day++) {
+    const up = await env.DB.prepare(`UPDATE flames SET streak=streak+1, best=MAX(best,streak+1), last_day=?1,
+        freezes=CASE WHEN (streak+1)%7=0 THEN MIN(${MAX_FREEZES},freezes+1) ELSE freezes END
+      WHERE id=?2 AND status='active' AND last_day=?1-1 AND (SELECT COUNT(*) FROM activity WHERE flame=?2 AND day=?1)=2`).bind(day, f.id).run();
+    if (!up.meta.changes) break;
+    f = await getFlame(env, f.id); await onDay(env, f, day);
+  }
+  return f;
+}
 /* Возвращает {ok, first, completed, flame}. Повторный вызов безопасен. */
 export async function mark(env, f, uid, ts, src) {
-  const today = local(Date.now(), f.tz).day, day = local(ts, f.tz).day;
+  const t = local(Date.now(), f.tz), today = t.day, day = local(ts, f.tz).day;
   if (day > today || day < today - 1) return { ok: false, flame: f };
-  if (day === today) f = await settle(env, f, today);
-  if (day <= f.last_day) return { ok: day === today, first: false, completed: false, flame: f };
-  const ins = await env.DB.prepare('INSERT OR IGNORE INTO activity(flame,day,uid,src,ts) VALUES(?,?,?,?,?)').bind(f.id, day, uid, src, ts).run();
-  const up = await env.DB.prepare(`UPDATE flames SET streak=streak+1, best=MAX(best,streak+1), last_day=?1,
-      freezes=CASE WHEN (streak+1)%7=0 THEN MIN(${MAX_FREEZES},freezes+1) ELSE freezes END
-    WHERE id=?2 AND status='active' AND last_day=?1-1 AND (SELECT COUNT(*) FROM activity WHERE flame=?2 AND day=?1)=2`).bind(day, f.id).run();
-  const completed = up.meta.changes === 1;
-  if (completed) { f = await getFlame(env, f.id); await onDay(env, f, day); }
-  return { ok: true, first: ins.meta.changes === 1, completed, flame: f };
+  f = due(f, t) ? await settle(env, f, today) : await getFlame(env, f.id);
+  if (!f || f.status !== 'active' || day <= f.last_day) return { ok: day === today, first: false, completed: false, flame: f };
+  const ins = await env.DB.prepare('INSERT OR IGNORE INTO activity(flame,day,uid,src,ts) VALUES(?,?,?,?,?)').bind(f.id, day, uid, src, ts).run(), was = f.last_day;
+  f = await advance(env, f, today);
+  return { ok: true, first: ins.meta.changes === 1, completed: was < day && f.last_day >= day, flame: f };
 }
 
 async function onDay(env, f, day) {
@@ -170,8 +180,7 @@ export async function cron(env) {
   const tzs = (await db.prepare("SELECT DISTINCT tz FROM flames WHERE status='active' AND streak>0").all()).results;
   for (const { tz } of tzs) {
     const t = local(now, tz);
-    if (t.min < 10) continue; /* 10 минут на опоздавшие события */
-    const due = (await db.prepare("SELECT * FROM flames WHERE status='active' AND tz=? AND last_day<? AND streak>0 LIMIT 200").bind(tz, t.day - 1).all()).results;
+    const due = (await db.prepare("SELECT * FROM flames WHERE status='active' AND tz=? AND last_day<? AND streak>0 LIMIT 200").bind(tz, t.day - (t.min < GRACE ? 2 : 1)).all()).results;
     for (const f of due) try { await settle(env, f, t.day); } catch (e) { console.error('settle', f.id, e.message); }
   }
   const utz = (await db.prepare('SELECT DISTINCT tz FROM users WHERE remind=1 AND blocked=0').all()).results;

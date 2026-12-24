@@ -23,7 +23,7 @@ export const days = n => { const a = n % 10, b = n % 100; return n + ' ' + (a ==
 
 export async function tg(env, method, body = {}) {
   for (let i = 0; ; i++) {
-    const r = await fetch(`${env.TG_API || 'https://api.telegram.org'}/bot${env.BOT_TOKEN}/${method}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+    let r; try { r = await fetch(`${env.TG_API || 'https://api.telegram.org'}/bot${env.BOT_TOKEN}/${method}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }); } catch (e) { console.warn('telegram', method, 'нет связи'); return { ok: false, error_code: 0, description: 'network' }; }
     const j = await r.json().catch(() => ({ ok: false, error_code: r.status, description: 'bad response' }));
     const wait = j.parameters?.retry_after;
     if (j.ok || i > 0 || !wait || wait > 5) {

@@ -24,6 +24,7 @@ export async function run(env, uid, peer, text, date) {
     f = (await E.mark(env, f, uid, date * 1000, 'command')).flame;
     const t = E.local(Date.now(), f.tz), done = f.last_day >= t.day, was = (await env.DB.prepare('SELECT uid FROM activity WHERE flame=? AND day=?').bind(f.id, t.day).all()).results.map(x => x.uid);
     if (cmd === 'огонь') return { text: f.streak ? `🔥 Наш огонёк горит ${days(f.streak)}\n${done ? 'Сегодня оба на месте.' : was.includes(peer) ? 'Ты уже здесь.' : `Жду твоё сообщение, осталось ${left(1440 - t.min)}.`}` : '🧊 Наш огонёк погас. Напиши мне, и лёд растает.', ...open };
+    if (cmd === 'лёд' && !f.streak) return { text: '🧊 Мы уже во льду. Напиши мне, и лёд растает.', ...open };
     if (cmd === 'лёд') return { text: done ? '🔥 Сегодня не замёрзнем: день засчитан.' : `🧊 До заморозки ${left(1440 - t.min)}. ${was.includes(peer) ? '' : 'Нужно твоё сообщение.'}`.trim(), ...open };
     const s = await E.stats(env, f);
     return { text: `📊 Мы и огонёк\n\n🔥 Серия: ${days(f.streak)}\n🏆 Рекорд: ${days(f.best)}${s.msgs ? '\n💬 ' + msgs(s.msgs) : ''}${s.days ? '\n📅 Общаемся ' + days(s.days) : ''}`, ...open };

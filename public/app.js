@@ -183,6 +183,7 @@ const IC = {
   link: ['#0a84ff', '<path d="M10 14a4 4 0 0 0 5.700 0l3-3A4 4 0 0 0 13 5.300l-1 1M14 10a4 4 0 0 0-5.700 0l-3 3a4 4 0 0 0 5.700 5.700l1-1" fill="none" stroke="#fff" stroke-width="2.200" stroke-linecap="round"/>'],
   dot: ['#8e6cf0', '<circle cx="5.500" cy="16.500" r="2.300"/><path d="M11 7.500h9M11 12h9M11 16.500h6" stroke="#fff" stroke-width="2.200" stroke-linecap="round"/>'],
   info: ['#5ac8fa', '<circle cx="12" cy="6.500" r="1.700"/><path d="M12 11v7.500" stroke="#fff" stroke-width="3" stroke-linecap="round"/>'],
+  shield: ['#5e5ce6', '<path d="M12 2.500 20 5.500v6c0 5-3.300 8.500-8 10-4.700-1.500-8-5-8-10v-6Z"/>'],
   globe: ['#8e8e93', '<circle cx="12" cy="12" r="8" fill="none" stroke="#fff" stroke-width="2"/><path d="M12 7.500V12l3 2" fill="none" stroke="#fff" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round"/>'] };
 const tile = k => `<span class="tile" style="background:${IC[k][0]}"><svg viewBox="0 0 24 24" fill="#fff" aria-hidden="true">${IC[k][1]}</svg></span>`;
 const ARR = '<svg class="arr" viewBox="0 0 8 14" aria-hidden="true"><path d="m1 1 6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
@@ -213,9 +214,45 @@ function profile() {
     ${nav2('link', 'links', 'Мои ссылки', 'Позвать друга, профиль для соцсетей')}
     ${nav2('dot', 'cmds', 'Команды в чатах', 'Напишите .огонь другу, и он увидит вашу серию')}
     ${nav2('info', 'how', 'Как это работает', 'Как огонёк горит, гаснет и замерзает')}</div>
+  ${m.owner ? `<h2>Для владельца</h2><div class="box">${nav2('shield', 'admin', 'Админка', 'Люди, огоньки и поиск')}</div>` : ''}
   <button class="link red" data-a="del">Удалить аккаунт</button>`;
   fillPhotos();
   if (m.ub_on) call('ub', { op: 'status' }).then(u => { const e = $('#ubn'); if (e) e.textContent = u.error || (u.tagged ? `Стоит у друзей: ${u.tagged}. Видите только вы` : 'Скоро появится. Друг должен быть в контактах'); }).catch(() => {});
+}
+/* ---- админка ---- */
+const A = { tab: 'users', sort: 'new', q: '', page: 0, n: 0 }; let aT;
+const when = t => { if (!t) return 'нет данных'; const m = (Date.now() - t) / 6e4; return m < 2 ? 'только что' : m < 60 ? Math.floor(m) + ' мин назад' : m < 1440 ? Math.floor(m / 60) + ' ч назад' : new Date(t).toLocaleDateString('ru', { day: 'numeric', month: 'short', year: 'numeric' }); };
+const who = (n, u) => esc(n || 'Удалён') + (u ? ` <span class="dim">@${esc(u)}</span>` : '');
+const face = (id, n) => `<span class="av" data-u="${id || ''}"><i>${esc(inits(n || '?'))}</i></span>`;
+/* Фото грузим по очереди и только видимые, чтобы не упереться в лимиты Telegram */
+const seenU = new Map(), eye = new IntersectionObserver(l => l.forEach(x => { if (!x.isIntersecting) return; eye.unobserve(x.target); const e = x.target, id = e.dataset.u; if (!seenU.has(id)) seenU.set(id, fetch('/api/photo?u=' + id, { headers: { 'x-init-data': tg?.initData || '' } }).then(async r => r.status === 200 ? URL.createObjectURL(await r.blob()) : null).catch(() => null)); seenU.get(id).then(u => { if (u && e.isConnected && !e.querySelector('img')) { const m = new Image(); m.src = u; m.alt = ''; e.prepend(m); } }); }));
+const watch = () => document.querySelectorAll('[data-u]:not([data-w])').forEach(e => { e.dataset.w = 1; if (e.dataset.u) eye.observe(e); });
+async function adminPage() {
+  root.innerHTML = `<h1 class="mid">Админка</h1><div class="tiles" id="as"></div><input id="aq" class="search" type="search" placeholder="@username, имя или ID" value="${esc(A.q)}" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="search" aria-label="Поиск">
+    <div class="seg" id="at"></div><div class="tpls" id="ao"></div><div id="al"></div>`;
+  $('#aq').oninput = e => { clearTimeout(aT); aT = setTimeout(() => { A.q = e.target.value; A.page = 0; adminList(true); }, 300); };
+  call('admin/stats').then(x => { const e = $('#as'); if (e) e.innerHTML = [[x.users, 'всего людей'], ['+' + x.fresh, 'новых за сутки'], [x.day, 'заходили сегодня'], [x.week, 'за неделю'], [x.burning, 'огоньков горит'], [x.frozen, 'во льду'], [x.longest, 'самая долгая серия'], [x.biz, 'считают переписку'], [x.ub, 'огонёк у имён'], [x.blocked, 'остановили бота']].map(([n, t]) => `<div><b>${n}</b><span class="dim small">${t}</span></div>`).join(''); }).catch(e => toast(e.message));
+  await adminList(true);
+}
+async function adminList(reset) {
+  const box = $('#al'); if (!box) return; const n = ++A.n; if (reset) A.page = 0;
+  $('#at').innerHTML = [['users', 'Люди'], ['flames', 'Огоньки']].map(([k, t]) => `<button data-a="atab" data-k="${k}" aria-selected="${k === A.tab}">${t}</button>`).join('');
+  $('#ao').innerHTML = A.tab === 'users' ? [['new', 'Новые'], ['seen', 'Недавно заходили'], ['top', 'Долгая серия']].map(([k, t]) => `<button data-a="asort" data-k="${k}" aria-selected="${k === A.sort}">${t}</button>`).join('') : ''; $('#ao').hidden = A.tab !== 'users';
+  let d; try { d = await call(`admin/${A.tab}?q=${encodeURIComponent(A.q)}&sort=${A.sort}&page=${A.page}`); } catch (e) { if (n === A.n) box.innerHTML = `<p class="dim mid">${esc(e.message)}</p>`; return; }
+  if (n !== A.n || !box.isConnected) return; /* пришёл ответ на старый запрос */
+  const html = d.rows.map(A.tab === 'users' ? x => `<button class="row" data-a="person" data-k="${x.id}">${face(x.id, x.name)}<span class="t"><b>${who(x.name, x.username)}</b><span class="dim small wrap">${x.flames ? `Огоньков: ${x.flames}. ` : 'Без огоньков. '}Был(а): ${when(x.seen)}${x.blocked ? '. Остановил(а) бота' : ''}</span></span><span class="n">${x.top ? icon('mini') + x.top : ''}</span></button>` : pairRowA).join('');
+  $('#amore')?.remove(); if (!A.page) box.innerHTML = '<div class="box" id="ab"></div>';
+  if (!A.page && !d.rows.length) box.innerHTML = `<p class="dim mid">${A.q ? 'Никого не нашли. Проверьте написание.' : 'Пока пусто.'}</p>`; else $('#ab').insertAdjacentHTML('beforeend', html);
+  if (d.more) box.insertAdjacentHTML('beforeend', '<button class="btn alt" id="amore" data-a="amore">Показать ещё</button>'); watch();
+}
+const pairRowA = x => `<div class="row pr"><button data-a="person" data-k="${x.aid}">${face(x.aid, x.aname)}<b>${esc(x.aname || 'Удалён')}</b><span class="dim small">${x.auser ? '@' + esc(x.auser) : '\u00a0'}</span></button><span class="mid"><span class="n">${x.streak ? icon('mini') + x.streak : '🧊'}</span><span class="dim small">рекорд ${x.best}</span></span><button data-a="person" data-k="${x.bid}">${face(x.bid, x.bname)}<b>${esc(x.bname || 'Удалён')}</b><span class="dim small">${x.buser ? '@' + esc(x.buser) : '\u00a0'}</span></button></div>`;
+async function personPage(id) {
+  root.innerHTML = '<div class="sk"></div>'; let u; try { u = await call('admin/user?id=' + encodeURIComponent(id)); } catch (e) { open = trail.pop() || null; toast(e.message); return render(); }
+  if (open !== 'u:' + id) return; const line = (t, v) => `<div class="row"><span class="t">${t}</span><span class="dim">${v}</span></div>`;
+  root.innerHTML = `<div class="card"><span class="av huge" data-u="${u.id}"><i>${esc(inits(u.name))}</i></span><h1>${esc(u.name)}</h1><p class="dim">${u.username ? '@' + esc(u.username) : 'Без username'}</p>${u.username ? `<button class="btn" data-a="tgopen" data-k="${esc(u.username)}">Написать в Telegram</button>` : ''}</div>
+    <h2>С кем держит огонёк</h2>${u.flames.length ? `<div class="box">${u.flames.map(f => { const o = f.aid === u.id ? [f.bid, f.bname, f.buser] : [f.aid, f.aname, f.auser]; return `<button class="row" ${o[0] ? `data-a="person" data-k="${o[0]}"` : ''}>${face(o[0], o[1])}<span class="t"><b>${who(o[1], o[2])}</b><span class="dim small wrap">${f.status === 'active' ? (f.streak ? 'Горит' : 'Во льду') : 'Завершён'}, рекорд ${f.best}. С ${new Date(f.created).toLocaleDateString('ru', { day: 'numeric', month: 'long', year: 'numeric' })}</span></span><span class="n">${f.status !== 'active' ? '' : f.streak ? icon('mini') + f.streak : '🧊'}</span></button>`; }).join('')}</div>` : '<p class="dim">Пока ни с кем.</p>'}
+    <h2>Данные</h2><div class="box">${line('Зашёл впервые', new Date(u.created).toLocaleString('ru', { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' }))}${line('Был(а)', when(u.seen))}${line('Переписка считается', u.biz || u.ub_on ? 'да' : 'нет')}${line('Огонёк у имён друзей', u.ub_on ? 'включён' : 'нет')}${line('Уведомления', u.blocked ? 'остановил(а) бота' : 'доходят')}${line('Часовой пояс', esc(zone(u.tz)))}${line('Награды', u.awards.length ? u.awards.join(', ') : 'нет')}<button class="row" data-a="copyid" data-k="${u.id}"><span class="t">Telegram ID</span><span class="dim">${u.id}</span></button></div>`;
+  watch();
 }
 function linksPage() {
   root.innerHTML = `<h1 class="mid">Мои ссылки</h1><div class="box">
@@ -234,7 +271,7 @@ function cmdsPage() {
 function render() {
   back(); nav.hidden = !!open; clearTimeout(demoT);
   nav.innerHTML = [['home', 'Огоньки', IC.me[1]], ['awards', 'Награды', '<path d="M7 3h10v2h3.500v2.500A4.500 4.500 0 0 1 16.500 12 5 5 0 0 1 13.200 14v3H16v3H8v-3h2.800v-3a5 5 0 0 1-3.300-2A4.500 4.500 0 0 1 3.500 7.500V5H7Zm0 4H5.500c0 1.300.6 2.200 1.600 2.600ZM17 7v2.600c1-.4 1.500-1.300 1.500-2.600Z"/>'], ['me', 'Профиль', '<circle cx="12" cy="7.500" r="4.200"/><path d="M3.800 20.500c0-4.200 3.500-7 8.200-7s8.200 2.800 8.200 7z"/>']].map(([k, t, p]) => `<button data-a="tab" data-k="${k}"${k === tab ? ' aria-current="page"' : ''}><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">${p}</svg>${t}</button>`).join('');
-  if (open === 'how') return howPage(); if (open === 'links') return linksPage(); if (open === 'cmds') return cmdsPage(); if (open?.startsWith('p:')) return profilePage(open.slice(2)); if (open?.startsWith('s:')) return storyPage(open.slice(2)); if (open) return flamePage(); ({ home, awards, me: profile }[tab] || home)();
+  if (open === 'how') return howPage(); if (open === 'links') return linksPage(); if (open === 'cmds') return cmdsPage(); if (open === 'admin') return adminPage(); if (open?.startsWith('u:')) return personPage(open.slice(2)); if (open?.startsWith('p:')) return profilePage(open.slice(2)); if (open?.startsWith('s:')) return storyPage(open.slice(2)); if (open) return flamePage(); ({ home, awards, me: profile }[tab] || home)();
 }
 const refresh = async () => { S = await call('me'); if ($('#sheet').hidden) render(); };
 
@@ -253,7 +290,7 @@ function ubSheet(u) {
 }
 
 const acts = {
-  copyurl: b => copy(b.dataset.k, 'Ссылка скопирована'), copycmd: b => copy(b.dataset.k, 'Команда скопирована'),
+  copyid: b => copy(b.dataset.k, 'ID скопирован'), copyurl: b => copy(b.dataset.k, 'Ссылка скопирована'), copycmd: b => copy(b.dataset.k, 'Команда скопирована'),
   sendurl: b => { hap(); const u = 'https://t.me/share/url?url=' + encodeURIComponent(b.dataset.k); tg?.openTelegramLink ? tg.openTelegramLink(u) : window.open(u); },
   newslug: async b => { if (await ask('Старая ссылка на профиль перестанет работать, в том числе в соцсетях. Сменить?')) run(b, async () => { S = await call('slug', {}); render(); toast('Ссылка изменена'); }); },
   askflame: b => run(b, async () => { await call('ask', { p: b.dataset.k }); hap('ok'); b.textContent = 'Запрос отправлен'; b.removeAttribute('data-a'); toast('Мы сообщим, когда ответят'); }),
@@ -264,6 +301,8 @@ const acts = {
   mytg: () => tg?.openLink ? tg.openLink('https://my.telegram.org/apps') : window.open('https://my.telegram.org/apps'),
   tab: b => { hap(); tab = b.dataset.k; open = null; trail = []; scrollTo(0, 0); render(); },
   open: b => { hap(); go(b.dataset.id); },
+  admin: () => { hap(); go('admin'); }, person: b => { hap(); go('u:' + b.dataset.k); }, atab: b => { hap(); A.tab = b.dataset.k; A.page = 0; adminList(true); }, asort: b => { hap(); A.sort = b.dataset.k; A.page = 0; adminList(true); }, amore: b => run(b, async () => { A.page++; await adminList(); }),
+  tgopen: b => { const u = 'https://t.me/' + b.dataset.k; tg?.openTelegramLink ? tg.openTelegramLink(u) : window.open(u); },
   how: () => { hap(); go('how'); }, links: () => { hap(); go('links'); }, cmds: () => { hap(); go('cmds'); },
   tz: () => { let z = []; try { z = Intl.supportedValuesOf('timeZone'); } catch {} if (!z.includes(S.me.tz)) z.unshift(S.me.tz); sheet(`<h2>Часовой пояс</h2><p class="dim">По нему приходят напоминания и заканчивается день у новых огоньков.</p><label class="row sub"><span class="t">Сейчас</span><select data-s="tz">${z.map(x => `<option value="${esc(x)}"${x === S.me.tz ? ' selected' : ''}>${esc(zone(x))}</option>`).join('')}</select></label><button class="btn" data-a="close">Готово</button>`); }, story: b => { hap(); go('s:' + b.dataset.id); }, myprofile: () => { hap(); go('p:' + S.web.split('/').pop()); },
   tpl: b => { hap(); tplId = b.dataset.k; showStory(); }, demo: b => { hap(); demoAuto = false; demoStep(+b.dataset.k); },
@@ -295,7 +334,7 @@ const acts = {
     });
   },
   ublogout: async b => { if (await ask('Выключить? Огоньки у имён друзей уберутся, вход в аккаунт удалится.')) acts.ubgo(b); },
-  accept: b => run(b, async () => { const r = await call('accept', { t: b.dataset.t }); hap('ok'); closeSheet(); open = r.id; await refresh(); }),
+  accept: b => run(b, async () => { const r = await call('accept', { t: b.dataset.t }); hap('ok'); closeSheet(); open = r.id; await refresh(); if (!tg.initDataUnsafe?.user?.allows_write_to_pm) try { tg.requestWriteAccess(); } catch {} }),
   del: async b => { if (await ask('Удалить аккаунт? Все огоньки и награды пропадут, вернуть их нельзя.')) run(b, async () => { await call('delete', {}); toast('Аккаунт удалён'); setTimeout(() => tg?.close(), 1200); }); },
   retry: () => boot()
 };
@@ -315,7 +354,7 @@ async function boot() {
     S = await call('me');
     const tz = Intl.DateTimeFormat().resolvedOptions().timeZone; if (!S.me.tz_set && tz) S = await call('settings', { tz });
     render();
-    const sp = tg.initDataUnsafe?.start_param || ''; if (sp === 'how') go('how'); else if (/^p_\w{10}$/.test(sp)) go('p:' + sp.slice(2));
+    const sp = tg.initDataUnsafe?.start_param || ''; if (sp === 'how') go('how'); else if (/^p_[A-Za-z0-9]{10}$/.test(sp)) go('p:' + sp.slice(2));
     const inv = sp.match(/^i_(\w{16})$/);
     if (inv) { const o = await call('invite?t=' + inv[1]); sheet(`<h2>${esc(o.name)} зовёт вас держать огонёк</h2><p>Отмечайтесь оба каждый день, и серия будет расти.</p><button class="btn" data-a="accept" data-t="${inv[1]}">Зажечь огонёк</button><button class="btn alt" data-a="close">Отказаться</button>`); }
   } catch (e) { if (S) return toast(e.message); root.innerHTML = `<div class="empty"><h1>Не получилось открыть</h1><p class="dim">${esc(e.message)}</p><button class="btn" data-a="retry">Попробовать ещё раз</button></div>`; }

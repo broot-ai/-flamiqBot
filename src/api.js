@@ -1,6 +1,7 @@
 import { checkInit, rid, once, say, esc, days, tg } from './tg.js';
 import * as E from './engine.js';
 import { getApi, isOwner, ubCall } from './userbot.js';
+import { admin } from './admin.js';
 import { appUrl, profileUrl, botInfo, inviteUrl, shareUrl, checkin } from './bot.js';
 
 const json = (d, s = 200) => new Response(JSON.stringify(d), { status: s, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
@@ -8,7 +9,7 @@ const bad = (m, s = 400) => json({ error: m }, s);
 
 async function view(env, f, uid, p) {
   const t = E.local(Date.now(), f.tz);
-  if (f.last_day < t.day - 1) f = await E.settle(env, f, t.day);
+  if (E.due(f, t)) f = await E.settle(env, f, t.day);
   p ||= await E.getUser(env, E.other(f, uid));
   const act = (await env.DB.prepare('SELECT uid FROM activity WHERE flame=? AND day=?').bind(f.id, t.day).all()).results.map(x => x.uid);
   /* Серия прервалась: когда, какой была и кто в тот день молчал */
@@ -37,8 +38,9 @@ async function state(env, me) {
 export async function api(env, req, url) {
   const u = await checkInit(env, req.headers.get('x-init-data'));
   if (!u) return bad('Откройте приложение заново из бота.', 401);
-  let me = await E.touchUser(env, u);
+  let me = await E.touchUser(env, u, u.allows_write_to_pm);
   const path = url.pathname.slice(5), post = req.method === 'POST';
+  if (path.startsWith('admin/')) return isOwner(env, me.id) && !post ? admin(env, path.slice(6), url.searchParams, json, bad) : bad('Нет такого адреса.', 404);
   if (!post) {
     if (path === 'me') return json(await state(env, me));
     if (path === 'flame') {
@@ -55,7 +57,8 @@ export async function api(env, req, url) {
     /* Фото берём у Telegram на лету и не храним. Видят его только двое участников огонька */
     if (path === 'photo') {
       let who; const slug = url.searchParams.get('p');
-      if (slug) who = (await E.bySlug(env, slug))?.id;
+      if (url.searchParams.get('u') && isOwner(env, me.id)) who = Number(url.searchParams.get('u'));
+      else if (slug) who = (await E.bySlug(env, slug))?.id;
       else { const f = await E.myFlame(env, url.searchParams.get('id'), me.id); who = f && (url.searchParams.get('who') === 'me' ? me.id : E.other(f, me.id)); }
       if (!who) return bad('Огонёк не найден.', 404);
       const none = () => new Response(null, { status: 204, headers: { 'cache-control': 'private, max-age=600' } });

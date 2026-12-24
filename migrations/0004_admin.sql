@@ -1,0 +1,2 @@
+ALTER TABLE users ADD COLUMN seen INTEGER;
+CREATE INDEX IF NOT EXISTS users_name ON users(username COLLATE NOCASE);

@@ -3,7 +3,7 @@ import { DatabaseSync } from 'node:sqlite'; import { readFileSync } from 'node:f
 import worker from '../src/index.js'; import * as E from '../src/engine.js'; import { hmac, hex, hookSecret } from '../src/tg.js'; import { ensureSetup } from '../src/bot.js'; import { Userbot, saveApi } from '../src/userbot.js';
 
 function d1() {
-  const db = new DatabaseSync(':memory:'); for (const f of ['0001_init', '0002_userbot', '0003_stories']) db.exec(readFileSync(new URL(`../migrations/${f}.sql`, import.meta.url), 'utf8'));
+  const db = new DatabaseSync(':memory:'); for (const f of ['0001_init', '0002_userbot', '0003_stories', '0004_admin']) db.exec(readFileSync(new URL(`../migrations/${f}.sql`, import.meta.url), 'utf8'));
   const st = (sql, a = []) => ({ bind: (...x) => st(sql, x), first: async () => db.prepare(sql).get(...a) ?? null, all: async () => ({ results: db.prepare(sql).all(...a) }), run: async () => ({ meta: { changes: Number(db.prepare(sql).run(...a).changes) } }) });
   return { prepare: s => st(s), batch: async l => { const r = []; for (const x of l) r.push(await x.run()); return r; }, raw: db };
 }
@@ -131,6 +131,23 @@ test('профиль по ссылке: огонёк только с согла�
   const cb = (id, data) => t.hook({ callback_query: { id: 'q', from: { id, first_name: 'U' }, data, message: { message_id: 1, chat: { id } } } }); await cb(1, 'rq:7'); await cb(1, 'rq:3'); assert.ok(await E.pairFlame(t.env, 1, 3));
   const w = await (await worker.fetch(new Request('https://x.test/u/' + p), t.env)).text(); assert.match(w, /og:title/); assert.equal((await t.api(1, 'card', { a: 1 })).s, 400);
   await t.env.DB.prepare('INSERT INTO cards VALUES(?,?,?,?)').bind('A'.repeat(20), 1, new Uint8Array([255, 216]), clock).run(); const r = await worker.fetch(new Request(`https://x.test/s/${'A'.repeat(20)}.jpg`), t.env); assert.equal((await r.arrayBuffer()).byteLength, 2); assert.equal((await t.api(3, 'sendcard', { card: 'A'.repeat(20) })).s, 404);
+});
+test('полночь: вечерняя переписка, замеченная после полуночи, спасает серию', async () => {
+  at('2026-12-25T10:00:00Z'); const t = mk(); const id = await t.pair(); await t.env.DB.prepare('UPDATE flames SET freezes=0').run(); const late = Date.parse('2026-12-26T20:55:00Z') / 1000;
+  await saveApi(t.env, { apiId: 5, apiHash: 'b'.repeat(32) }); const x = ubMk(t, { id: 2, history: [{ out: true, date: late }, { out: false, date: late - 60 }] }); await t.api(2, 'ub', { op: 'start', phone: '79001112233' }); await t.api(2, 'ub', { op: 'code', code: '12345' });
+  at('2026-12-26T21:05:00Z'); await t.api(1, 'checkin', { id }); await E.cron(t.env); assert.equal((await t.api(1, 'me')).flames[0].streak, 1); await t.api(2, 'checkin', { id }); assert.equal((await t.f(id)).streak, 1);
+  at('2026-12-26T21:14:00Z'); await x.u.alarm(); assert.equal((await t.f(id)).streak, 3); at('2026-12-26T21:40:00Z'); await E.cron(t.env); assert.equal((await t.f(id)).streak, 3);
+});
+test('полночь: если вчера молчали, через 30 минут серия гаснет, а сегодняшние отметки не теряются', async () => {
+  at('2026-12-25T10:00:00Z'); const t = mk(); const id = await t.pair(); await t.env.DB.prepare('UPDATE flames SET freezes=0').run(); at('2026-12-26T21:05:00Z'); await t.api(1, 'checkin', { id }); await t.api(2, 'checkin', { id }); assert.equal((await t.f(id)).streak, 1);
+  at('2026-12-26T21:35:00Z'); await E.cron(t.env); const f = await t.f(id); assert.deepEqual([f.streak, f.best], [1, 1]); assert.equal((await t.api(1, 'me')).flames[0].me, true);
+});
+test('админка: только владелец, поиск по username, имени и ID, видно пары', async () => {
+  at('2026-12-25T10:00:00Z'); const t = mk(); await t.pair(); await t.env.DB.prepare("UPDATE users SET username='Anna_Kim', first_name='Анна' WHERE id=2").run();
+  for (const p of ['stats', 'users', 'flames', 'user?id=1']) assert.equal((await t.api(3, 'admin/' + p)).s, 404); assert.equal((await t.api(3, 'photo?u=2')).s, 404);
+  const s = await t.api(1, 'admin/stats'); assert.deepEqual([s.users, s.burning], [3, 1]);
+  for (const q of ['@anna_kim', 'ANNA_K', 't.me/Anna_Kim', 'анна', 'АНН']) assert.deepEqual((await t.api(1, 'admin/users?q=' + encodeURIComponent(q))).rows.map(x => x.id), [2], q); assert.equal((await t.api(1, 'admin/users?q=' + encodeURIComponent("%' OR 1=1"))).rows.length, 0); assert.equal((await t.api(1, 'admin/users?q=annaXkim')).rows.length, 0);
+  assert.equal((await t.api(1, 'admin/flames?q=anna')).rows[0].bname, 'Анна'); const u = await t.api(1, 'admin/user?id=2'); assert.equal(u.flames[0].streak, 1); assert.ok(!('link' in u) && !JSON.stringify(u).includes('ub_hash'));
 });
 test('удаление аккаунта стирает всё', async () => {
   at('2026-12-25T10:00:00Z'); const t = mk(); await t.pair(); await t.api(1, 'delete', {});
