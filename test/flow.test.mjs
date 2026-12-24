@@ -1,9 +1,9 @@
 import test from 'node:test'; import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite'; import { readFileSync } from 'node:fs';
-import worker from '../src/index.js'; import * as E from '../src/engine.js'; import { hmac, hex, hookSecret } from '../src/tg.js'; import { ensureSetup } from '../src/bot.js'; import { Userbot, saveApi } from '../src/userbot.js';
+import worker from '../src/index.js'; import * as E from '../src/engine.js'; import { hmac, hex, hookSecret } from '../src/tg.js'; import { ensureSetup } from '../src/bot.js'; import { nice, picture } from '../src/promo.js'; import { Userbot, saveApi } from '../src/userbot.js';
 
 function d1() {
-  const db = new DatabaseSync(':memory:'); for (const f of ['0001_init', '0002_userbot', '0003_stories', '0004_admin']) db.exec(readFileSync(new URL(`../migrations/${f}.sql`, import.meta.url), 'utf8'));
+  const db = new DatabaseSync(':memory:'); for (const f of ['0001_init', '0002_userbot', '0003_stories', '0004_admin', '0005_promo']) db.exec(readFileSync(new URL(`../migrations/${f}.sql`, import.meta.url), 'utf8'));
   const st = (sql, a = []) => ({ bind: (...x) => st(sql, x), first: async () => db.prepare(sql).get(...a) ?? null, all: async () => ({ results: db.prepare(sql).all(...a) }), run: async () => ({ meta: { changes: Number(db.prepare(sql).run(...a).changes) } }) });
   return { prepare: s => st(s), batch: async l => { const r = []; for (const x of l) r.push(await x.run()); return r; }, raw: db };
 }
@@ -11,7 +11,7 @@ const real = Date.now; let clock;
 const at = s => { clock = Date.parse(s); Date.now = () => clock; };
 function mk() {
   const calls = [], conn = { id: 'C1', user: { id: 1, first_name: 'Аня', last_name: 'Ким' }, is_enabled: true, rights: { can_edit_name: true } };
-  globalThis.fetch = async (u, o) => { const m = String(u).split('/').pop(), b = JSON.parse(o.body); calls.push([m, b]);
+  globalThis.fetch = async (u, o) => { const m = String(u).split('/').pop(), b = typeof o.body === 'string' ? JSON.parse(o.body) : Object.fromEntries(o.body); calls.push([m, b]);
     let result = true; if (m === 'getMe') result = { username: 'testbot', can_connect_to_business: true }; if (m === 'getBusinessConnection') result = structuredClone(conn);
     if (m === 'setBusinessAccountName') { conn.user.first_name = b.first_name; conn.user.last_name = b.last_name; } return Response.json({ ok: true, result }); };
   const env = { DB: d1(), BOT_TOKEN: '1:T', PUBLIC_URL: 'https://x.test', ADMIN_ID: '1', APP_NAME: 'F' }; let uid = 0;
@@ -82,7 +82,7 @@ test('команды, кнопки, inline, повтор события', async 
 function ubMk(t, o = {}) {
   const log = [], contacts = [{ id: 2n, firstName: 'Боря', lastName: '', phone: '79' }, { id: 7n, firstName: 'Чужой', lastName: '🔥5' }, { id: 8n, firstName: 'Мама', lastName: 'Ивановна' }], cls = n => class { constructor(a) { Object.assign(this, a); this.n = n; } };
   const Api = { auth: { SignIn: cls('SignIn'), CheckPassword: cls('CheckPassword'), LogOut: cls('LogOut') }, account: { GetPassword: cls('GetPassword'), UpdateProfile: cls('UpdateProfile') }, contacts: { GetContacts: cls('GetContacts'), AddContact: cls('AddContact') } }, me = { id: BigInt(o.id || 1), firstName: 'Аня', lastName: 'Ким' };
-  class TelegramClient { constructor(s) { this.session = s; } async connect() { return this.connected = true; } async destroy() { this.connected = false; } addEventHandler(f) { log.handler = f; } async sendCode() { return { phoneCodeHash: 'h', isCodeViaApp: true }; } async getMe() { return me; } async getInputEntity(x) { return x; } async getMessages() { return Object.assign([...(o.history || [])], { total: o.total }); } async editMessage(p, m) { log.push(['edit', m]); }
+  class TelegramClient { constructor(s) { this.session = s; } async connect() { return this.connected = true; } async destroy() { this.connected = false; } addEventHandler(f) { log.handler = f; } async sendCode() { return { phoneCodeHash: 'h', isCodeViaApp: true }; } async getMe() { return me; } async getInputEntity(x) { return x; } async getDialogs() { log.push(['dialogs']); return []; } async getEntity(x) { return { id: BigInt(x), firstName: 'Новый' + x }; } async getMessages() { return Object.assign([...(o.history || [])], { total: o.total }); } async editMessage(p, m) { log.push(['edit', m]); }
     async invoke(r) { log.push([r.n, r]); if (r.n === 'SignIn') { if (r.phoneCode !== '12345') throw { errorMessage: 'PHONE_CODE_INVALID' }; if (o.pass) throw { errorMessage: 'SESSION_PASSWORD_NEEDED' }; return { user: me }; } if (r.n === 'CheckPassword' && r.password !== 'ok') throw { errorMessage: 'PASSWORD_HASH_INVALID' }; if (r.n === 'GetContacts') return { users: contacts }; if (r.n === 'AddContact') { r.id.firstName = r.firstName; r.id.lastName = r.lastName; } if (r.n === 'UpdateProfile') Object.assign(me, { firstName: r.firstName, lastName: r.lastName }); return {}; } }
   const m = new Map(), storage = { get: async k => m.get(k), put: async (k, v) => { m.set(k, v); }, deleteAll: async () => m.clear(), getAlarm: async () => m.alarm, setAlarm: async x => { m.alarm = x; }, deleteAlarm: async () => { m.alarm = null; } };
   const u = new Userbot({ storage }, t.env); u.pause = 0; u.load = async () => ({ TelegramClient, Api, NewMessage: class {}, Socket: class {}, StringSession: class { save() { return 'SECRET-SESSION'; } }, computeCheck: async (_, p) => p });
@@ -148,6 +148,18 @@ test('админка: только владелец, поиск по username, �
   const s = await t.api(1, 'admin/stats'); assert.deepEqual([s.users, s.burning], [3, 1]);
   for (const q of ['@anna_kim', 'ANNA_K', 't.me/Anna_Kim', 'анна', 'АНН']) assert.deepEqual((await t.api(1, 'admin/users?q=' + encodeURIComponent(q))).rows.map(x => x.id), [2], q); assert.equal((await t.api(1, 'admin/users?q=' + encodeURIComponent("%' OR 1=1"))).rows.length, 0); assert.equal((await t.api(1, 'admin/users?q=annaXkim')).rows.length, 0);
   assert.equal((await t.api(1, 'admin/flames?q=anna')).rows[0].bname, 'Анна'); const u = await t.api(1, 'admin/user?id=2'); assert.equal(u.flames[0].streak, 1); assert.ok(!('link' in u) && !JSON.stringify(u).includes('ub_hash'));
+});
+test('предложение после первого огонька: один раз, не вошедшим, с отказом', async () => {
+  at('2026-12-25T10:00:00Z'); const t = mk(); const promo = () => t.calls.filter(c => /Хотите видеть/.test(c[1].caption || c[1].text || '')).map(c => Number(c[1].chat_id));
+  await t.pair(); await new Promise(r => setTimeout(r, 50)); assert.deepEqual(promo(), []); await saveApi(t.env, { apiId: 5, apiHash: 'b'.repeat(32) });
+  const link = async n => (await t.api(n, 'me')).link.split('i_')[1]; await t.env.DB.prepare('UPDATE users SET ub_on=1 WHERE id=1').run(); await t.api(3, 'accept', { t: await link(1) }); await new Promise(r => setTimeout(r, 50)); assert.deepEqual(promo(), [3]);
+  await t.api(4, 'accept', { t: await link(3) }); await new Promise(r => setTimeout(r, 50)); assert.deepEqual(promo(), [3, 4]);
+  await t.hook({ callback_query: { id: 'q', from: { id: 4, first_name: 'U' }, data: 'nopromo', message: { message_id: 1, chat: { id: 4 } } } }); assert.equal((await t.api(4, 'me')).me.ub_skip, true);
+  assert.equal(nice('☆', 'star_ali'), 'star_ali'); assert.equal(nice('🔥', null), 'Ваш друг'); assert.ok(nice('Очень Длинное Имя Пользователя').endsWith('…')); assert.ok(picture({ name: '<&', streak: 3, fire: '' }).includes('&lt;&amp;'));
+});
+test('друга не из контактов добавляем только по кнопке', async () => {
+  at('2026-12-25T10:00:00Z'); const t = mk(); await t.pair(); const x = ubMk(t); x.contacts.splice(0, 1); await t.api(1, 'ub', START); await t.api(1, 'ub', { op: 'code', code: '12345' }); await x.u.alarm(); assert.ok(x.log.some(l => l[0] === 'dialogs')); assert.equal(x.log.filter(l => l[0] === 'AddContact' && l[1].id.id === 2n).length, 0);
+  assert.equal((await t.api(1, 'ub', { op: 'status' })).skipped.length, 1); await t.api(1, 'ub', { op: 'add' }); assert.equal(x.log.filter(l => l[0] === 'AddContact' && l[1].id.id === 2n).length, 1);
 });
 test('удаление аккаунта стирает всё', async () => {
   at('2026-12-25T10:00:00Z'); const t = mk(); await t.pair(); await t.api(1, 'delete', {});

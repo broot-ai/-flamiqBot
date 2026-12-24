@@ -1,6 +1,7 @@
 import { checkInit, rid, once, say, esc, days, tg } from './tg.js';
 import * as E from './engine.js';
 import { getApi, isOwner, ubCall } from './userbot.js';
+import { sendPromo, userPhoto } from './promo.js';
 import { admin } from './admin.js';
 import { appUrl, profileUrl, botInfo, inviteUrl, shareUrl, checkin } from './bot.js';
 
@@ -30,12 +31,14 @@ async function state(env, me) {
   const awards = (await env.DB.prepare('SELECT n, ts FROM awards WHERE uid=?').bind(me.id).all()).results;
   return {
     bot: b.username, app: appUrl(b), profile: await profileUrl(env, me), web: `${env.PUBLIC_URL}/u/${await E.slugOf(env, me)}`, flames, awards, link: inviteUrl(b.username, me), share: shareUrl(b.username, me),
-    me: { name: me.first_name, tz: me.tz, tz_set: !!me.tz_set, remind: !!me.remind, remind_hour: me.remind_hour, notify: !!me.notify, show_name: !!me.show_name, name_tag: me.name_tag, ub_on: !!me.ub_on, ub_ready: !!await getApi(env), owner: isOwner(env, me.id) },
+    me: { name: me.first_name, tz: me.tz, tz_set: !!me.tz_set, remind: !!me.remind, remind_hour: me.remind_hour, notify: !!me.notify, show_name: !!me.show_name, name_tag: me.name_tag, ub_on: !!me.ub_on, ub_skip: !!me.ub_skip, ub_ready: !!await getApi(env), owner: isOwner(env, me.id) },
     biz: { available: !!b.biz, on: !!c, can_name: !!rights.can_edit_name, can_reply: !!rights.can_reply, seen: c?.seen || null }
   };
 }
 
-export async function api(env, req, url) {
+/* Картинку рисуем после ответа, чтобы человек не ждал */
+export const both = async (env, f) => { for (const u of [f.a, f.b]) await sendPromo(env, u, f).catch(e => console.warn('promo', e.message)); };
+export async function api(env, req, url, later = p => p) {
   const u = await checkInit(env, req.headers.get('x-init-data'));
   if (!u) return bad('Откройте приложение заново из бота.', 401);
   let me = await E.touchUser(env, u, u.allows_write_to_pm);
@@ -61,11 +64,8 @@ export async function api(env, req, url) {
       else if (slug) who = (await E.bySlug(env, slug))?.id;
       else { const f = await E.myFlame(env, url.searchParams.get('id'), me.id); who = f && (url.searchParams.get('who') === 'me' ? me.id : E.other(f, me.id)); }
       if (!who) return bad('Огонёк не найден.', 404);
-      const none = () => new Response(null, { status: 204, headers: { 'cache-control': 'private, max-age=600' } });
-      const r = await tg(env, 'getUserProfilePhotos', { user_id: who, limit: 1 }), sizes = r.ok && r.result.photos?.[0]; if (!sizes?.length) return none();
-      const s = sizes.find(x => x.width >= 300) || sizes.at(-1), g = await tg(env, 'getFile', { file_id: s.file_id }); if (!g.ok) return none();
-      const i = await fetch(`${env.TG_API || 'https://api.telegram.org'}/file/bot${env.BOT_TOKEN}/${g.result.file_path}`); if (!i.ok) return none();
-      return new Response(i.body, { headers: { 'content-type': 'image/jpeg', 'x-content-type-options': 'nosniff', 'cache-control': 'private, max-age=3600' } });
+      const i = await userPhoto(env, who);
+      return i ? new Response(i.body, { headers: { 'content-type': 'image/jpeg', 'x-content-type-options': 'nosniff', 'cache-control': 'private, max-age=3600' } }) : new Response(null, { status: 204, headers: { 'cache-control': 'private, max-age=600' } });
     }
     if (path === 'profile') {
       const u = await E.bySlug(env, url.searchParams.get('p')); if (!u) return bad('Профиль не найден. Возможно, владелец сменил ссылку.', 404);
@@ -119,12 +119,13 @@ export async function api(env, req, url) {
     case 'end': { const f = await flame(); if (f) await E.endFlame(env, f, me.id); return json(await state(env, me)); }
     case 'accept': {
       const o = await E.byLink(env, body.t); if (!o) return bad('Эта ссылка не действует.', 404);
-      const r = await E.accept(env, me, o); return r.error ? bad(r.error) : json({ id: r.flame.id });
+      const r = await E.accept(env, me, o); if (r.error) return bad(r.error);
+      if (!r.dup) later(both(env, r.flame)); return json({ id: r.flame.id });
     }
     case 'link': me = await E.newLink(env, me.id); return json(await state(env, me));
     case 'settings': {
       const set = [], val = [];
-      for (const k of ['remind', 'notify', 'show_name']) if (typeof body[k] === 'boolean') { set.push(k + '=?'); val.push(body[k] ? 1 : 0); }
+      for (const k of ['remind', 'notify', 'show_name', 'ub_skip']) if (typeof body[k] === 'boolean') { set.push(k + '=?'); val.push(body[k] ? 1 : 0); }
       if (Number.isInteger(body.remind_hour) && body.remind_hour >= 0 && body.remind_hour < 24) { set.push('remind_hour=?'); val.push(body.remind_hour); }
       if (body.tz && E.validTz(body.tz)) { set.push('tz=?', 'tz_set=1'); val.push(body.tz); }
       if (!set.length) return bad('Нечего менять.');
@@ -148,7 +149,7 @@ export async function api(env, req, url) {
       return json(await state(env, me));
     }
     case 'ub': {
-      if (!['status', 'start', 'code', 'password', 'sync', 'logout'].includes(body.op)) return bad('Неизвестное действие.');
+      if (!['status', 'start', 'code', 'password', 'sync', 'add', 'logout'].includes(body.op)) return bad('Неизвестное действие.');
       const r = await ubCall(env, me.id, body.op, { api_id: body.api_id, api_hash: body.api_hash, phone: body.phone, code: body.code, password: body.password });
       return r.fail ? bad(r.fail) : json(r);
     }

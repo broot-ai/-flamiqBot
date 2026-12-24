@@ -60,7 +60,7 @@ export class Userbot {
     const run = async () => {
       await this.open(); this.d.uid = b.uid;
       try {
-        const r = b.op === 'status' ? null : b.op === 'wake' ? await this.opWake() : await this.using(() => this[{ start: 'opStart', code: 'opCode', password: 'opPassword', sync: 'opSync', wake: 'opWake', name: 'opName', logout: 'opLogout' }[b.op]](b));
+        const r = b.op === 'status' ? null : b.op === 'wake' ? await this.opWake() : await this.using(() => this[{ start: 'opStart', code: 'opCode', password: 'opPassword', sync: 'opSync', add: 'opAdd', wake: 'opWake', name: 'opName', logout: 'opLogout' }[b.op]](b));
         return Response.json({ ...this.view(), ...r });
       } catch (e) { console.warn('userbot', b.op, e?.errorMessage || e?.message); return Response.json({ ...this.view(), fail: human(e) }); }
     };
@@ -149,7 +149,7 @@ export class Userbot {
   async work() {
     try {
       const c = await this.client(); await this.note('связь есть'); await this.loadPeers();
-      if (!this.live() || Date.now() - this.lastSync > SYNC) { this.lastSync = Date.now(); await this.count(c); await this.totals(c); await this.note('сообщения проверены'); await this.tagAll(c); await this.env.DB.prepare('UPDATE users SET ub_seen=? WHERE id=?').bind(Date.now(), this.d.uid).run(); await this.report('имён ' + this.d.tagged + (this.miss ? ', счётчик: ' + this.miss : '')); this.miss = null; this.d.seen = Date.now(); delete this.d.error; this.d.session = c.session.save(); await this.save(); }
+      if (!this.live() || Date.now() - this.lastSync > SYNC) { this.lastSync = Date.now(); await this.warm(c); await this.count(c); await this.totals(c); await this.note('сообщения проверены'); await this.tagAll(c); await this.env.DB.prepare('UPDATE users SET ub_seen=? WHERE id=?').bind(Date.now(), this.d.uid).run(); await this.report('имён ' + this.d.tagged + (this.miss ? ', счётчик: ' + this.miss : '')); this.miss = null; this.d.seen = Date.now(); delete this.d.error; this.d.session = c.session.save(); await this.save(); }
     } catch (e) {
       const m = String(e?.errorMessage || e?.message);
       console.warn('userbot alarm', m); await this.note('ошибка: ' + m);
@@ -157,7 +157,16 @@ export class Userbot {
       else { this.d.error = human(e); await this.drop(); this.lastSync = Date.now() - SYNC + 2 * 6e4; }
     }
   }
-  async opSync() { if (this.d.stage !== 'on') return { fail: 'Сначала войдите.' }; const c = await this.client(); await this.loadPeers(); await this.count(c); await this.totals(c); await this.tagAll(c); this.lastSync = this.d.seen = Date.now(); await this.save(); }
+  async opSync() { if (this.d.stage !== 'on') return { fail: 'Сначала войдите.' }; const c = await this.client(); await this.loadPeers(); await this.warm(c); await this.count(c); await this.totals(c); await this.tagAll(c); this.lastSync = this.d.seen = Date.now(); await this.save(); }
+  /* После входа библиотека ещё не знает чатов: без этого друзья не из контактов не находятся */
+  async warm(c) { if (this.warmed === c) return; try { await c.getDialogs({ limit: 200 }); this.warmed = c; } catch (e) { if (DEAD.test(String(e?.errorMessage))) throw e; } }
+  /* Друзей с огоньком добавляем в контакты только по просьбе человека: иначе Telegram не даёт подписать имя */
+  async opAdd() {
+    if (this.d.stage !== 'on') return { fail: 'Сначала войдите.' };
+    const c = await this.client(); await this.loadPeers(); await this.warm(c); const { Api } = this.lib, r = await c.invoke(new Api.contacts.GetContacts({ hash: bigInt.zero })), have = new Set((r.users || []).map(u => Number(u.id))); let n = 0;
+    for (const peer of this.peers.keys()) if (!have.has(peer) && n < 10) try { const u = await c.getEntity(peer); await c.invoke(new Api.contacts.AddContact({ id: u, firstName: u.firstName || 'Друг', lastName: u.lastName || '', phone: '', addPhonePrivacyException: false })); n++; await sleep(this.pause / 3); } catch (e) { console.warn('userbot add', e?.errorMessage || e?.message); }
+    await this.tagAll(c); await this.save(); if (!n) return { fail: 'Не нашли чат с другом. Напишите ему и попробуйте ещё раз.' };
+  }
   async loadPeers() {
     const l = (await this.env.DB.prepare("SELECT * FROM flames WHERE (a=?1 OR b=?1) AND status='active'").bind(this.d.uid).all()).results;
     this.peers = new Map(l.map(f => [E.other(f, this.d.uid), f])); if (this.seen.size > 500) this.seen.clear();

@@ -276,17 +276,24 @@ function render() {
 const refresh = async () => { S = await call('me'); if ($('#sheet').hidden) render(); };
 
 const inp = (n, label, attr) => `<label class="fld"><span>${label}</span><input name="${n}" ${attr} autocapitalize="off" autocorrect="off" spellcheck="false"></label>`;
-function ubSheet(u) {
+/* Пример из списка чатов: стрелка показывает, где появится огонёк */
+const sample = on => { const f = S.flames.find(x => x.streak > 0), n = f?.name || 'Аня'; return `<div class="chats" aria-hidden="true"><div class="gh"><i></i><span><u></u><u></u></span></div><div class="hot2">${f ? `<span class="av warm" data-ph="${f.id}" data-who="peer"><i>${esc(inits(n))}</i></span>` : '<span class="av warm"><i>А</i></span>'}<span class="t"><b><span class="nm">${esc(n)}</span><em>🔥${f?.streak || 12}</em>${on ? '' : '<svg class="arrow" viewBox="0 0 84 60"><path d="M78 6C76 34 50 42 10 40M28 22 8 40l22 13" fill="none" stroke="#ffd23d" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/></svg>'}</b><span class="dim small">Сегодня вы оба на месте</span></span></div><div class="gh"><i></i><span><u></u><u></u></span></div></div>`; };
+const stepper = n => `<div class="stp" aria-label="Шаг ${n} из 3">${['Номер', 'Код', 'Готово'].map((t, i) => `<span class="${i + 1 < n ? 'was' : i + 1 === n ? 'now' : ''}">${t}</span>`).join('')}</div>`;
+let ubAuto = false;
+function ubSheet(u) { ubSheet0(u); fillPhotos(); const c = $('#sheet [name=code]'); if (c) { c.focus(); c.oninput = () => { if (c.value.replace(/\D/g, '').length === 5) $('#sheet [data-op=code]').click(); }; } }
+function ubSheet0(u) {
   const err = u.error ? `<p class="red">${esc(u.error)}</p>` : '';
-  if (u.stage === 'on') return sheet(`<h2>Огонёк у имён друзей включён</h2>${err}<ul class="chk"><li>${u.tagged ? `Стоит у друзей: ${u.tagged}` : 'Появится у друзей в течение 15 минут'}</li><li>Число обновляется само</li><li>Видите его только вы</li></ul>${u.skipped.length ? `<p class="note">Нет в ваших контактах: ${u.skipped.map(esc).join(', ')}. Добавьте в контакты Telegram, и огонёк появится.</p>` : '<p>От вас ничего не нужно.</p>'}<button class="btn" data-a="ubgo" data-op="sync">Обновить сейчас</button><button class="btn alt" data-a="ublogout" data-op="logout">Выключить и выйти</button><p class="dim small" style="margin-top:14px">Аккаунт ${esc(u.phone)}.${u.seen ? ' Проверено ' + new Date(u.seen).toLocaleString('ru', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) + '.' : ''}</p>`);
-  if (u.stage === 'code') return sheet(`<h2>Введите код</h2><p>${u.via_app ? 'Код пришёл сообщением от Telegram в самом приложении.' : 'Код пришёл в SMS.'} Вводите его только здесь: если отправить код в чат, Telegram его отменит.</p>${inp('code', 'Код', 'inputmode="numeric" autocomplete="one-time-code" maxlength="8"')}<button class="btn" data-a="ubgo" data-op="code">Войти</button><button class="btn alt" data-a="ubgo" data-op="logout">Отменить вход</button>`);
-  if (u.stage === 'password') return sheet(`<h2>Облачный пароль</h2><p>На аккаунте включена двухэтапная проверка. Пароль нужен один раз и не сохраняется.</p>${inp('password', 'Пароль', 'type="password" autocomplete="off"')}<button class="btn" data-a="ubgo" data-op="password">Войти</button><button class="btn alt" data-a="ubgo" data-op="logout">Отменить вход</button>`);
+  if (u.stage === 'on') return sheet(`${u.fresh ? stepper(3) : ''}<h2 class="mid big">${!u.tagged && u.skipped.length ? 'Остался один шаг' : u.fresh ? 'Готово! Огонёк зажигается' : 'Огонёк у имён друзей включён'}</h2>${err}${sample(true)}<ul class="chk"${!u.tagged && u.skipped.length ? ' hidden' : ''}><li>${u.tagged ? `Стоит у друзей: ${u.tagged}` : u.fresh ? 'Появится в списке чатов через минуту' : 'Появится у друзей в течение 15 минут'}</li><li>Число обновляется само</li><li>Видите его только вы</li></ul>${u.skipped.length ? `<p class="note">Нет в ваших контактах: ${u.skipped.map(esc).join(', ')}. Огонёк можно показать только у контактов.</p><button class="btn" data-a="ubgo" data-op="add" style="margin-bottom:10px">Добавить и показать огонёк</button>` : '<p>От вас ничего не нужно.</p>'}<button class="btn${u.skipped.length ? ' alt' : ''}" data-a="ubgo" data-op="sync">Обновить сейчас</button><button class="btn alt" data-a="ublogout" data-op="logout">Выключить и выйти</button><p class="dim small" style="margin-top:14px">Аккаунт ${esc(u.phone)}.${u.seen ? ' Проверено ' + new Date(u.seen).toLocaleString('ru', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) + '.' : ''}</p>`);
+  if (u.stage === 'code') return sheet(`${stepper(2)}<h2 class="mid">Введите код</h2><p class="mid dim">${u.via_app ? 'Telegram прислал его в чат «Telegram» в этом же приложении.' : 'Он пришёл в SMS.'}</p>${u.via_app ? '<button class="btn alt" data-a="codechat">Открыть чат с кодом</button>' : ''}<label class="codebox"><input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="5" placeholder="•••••" aria-label="Код из Telegram"></label><button class="btn" data-a="ubgo" data-op="code">Войти</button><p class="dim small mid" style="margin-top:12px">Вводите код только здесь. Если отправить его в чат, Telegram его отменит.</p><button class="link wide" data-a="ubgo" data-op="logout">Начать заново</button>`);
+  if (u.stage === 'password') return sheet(`${stepper(2)}<h2 class="mid">Облачный пароль</h2><p class="mid dim">Это ваш пароль двухэтапной проверки Telegram. Нужен один раз и не сохраняется.</p>${inp('password', 'Пароль', 'type="password" autocomplete="off"')}<button class="btn" data-a="ubgo" data-op="password">Войти</button><button class="link wide" data-a="ubgo" data-op="logout">Отменить вход</button>`);
   const setup = S.me.owner && !S.me.ub_ready;
   if (!setup && !S.me.ub_ready) return sheet('<h2>Скоро откроется</h2><p>Владелец ещё настраивает вход. Пока включите «Считать переписку».</p><button class="btn alt" data-a="close">Понятно</button>');
-  sheet(`<h2>${setup ? 'Открыть userbot для всех' : 'Огонёк у имён друзей'}</h2>${err}${setup ? `<p>Это настраиваете только вы и один раз. Остальные увидят просто кнопку входа.</p><ol><li>Откройте <button class="link" data-a="mytg">my.telegram.org</button> и войдите по номеру.</li><li>API development tools: впишите название Flamiq и создайте приложение.</li><li>Скопируйте сюда api_id и api_hash.</li></ol>${inp('api_id', 'api_id', 'inputmode="numeric"')}${inp('api_hash', 'api_hash', 'autocomplete="off"')}` : '<div class="demo"><div><span class="av warm"><i>А</i></span><span class="t"><b>Аня <em>🔥12</em></b><span class="dim small">Так будет в вашем списке чатов</span></span></div></div><p>Telegram разрешает менять имена контактов только из вашего аккаунта, поэтому нужно войти один раз. Это займёт минуту.</p>'}
+  sheet(`${setup ? '' : stepper(1)}<h2 class="mid big">${setup ? 'Открыть вход для всех' : 'Огонёк у имени друга'}</h2>${err}${setup ? `<p>Это настраиваете только вы и один раз. Остальные увидят просто кнопку входа.</p><ol><li>Откройте <button class="link" data-a="mytg">my.telegram.org</button> и войдите по номеру.</li><li>API development tools: впишите название Flamiq и создайте приложение.</li><li>Скопируйте сюда api_id и api_hash.</li></ol>${inp('api_id', 'api_id', 'inputmode="numeric"')}${inp('api_hash', 'api_hash', 'autocomplete="off"')}` : sample() + '<p class="mid">Так друг будет в вашем списке чатов. Видите только вы.</p>'}
   <div id="manual" hidden>${inp('phone', 'Телефон', 'type="tel" autocomplete="tel" placeholder="+7 900 000-00-00"')}<button class="btn" data-a="ubgo" data-op="start">Получить код</button></div>
-  <button class="btn" id="viatg" data-a="ubphone">Войти через Telegram</button><button class="link" id="other" data-a="ubmanual" style="width:100%;text-align:center">Ввести номер вручную</button>
-  <p class="dim small" style="margin-top:10px">При входе Flamiq получает доступ к вашему аккаунту. Он меняет только имена контактов и ваше имя, если вы это включите, а в чатах с огоньком смотрит, кто и когда писал. Текст не сохраняется. Сессия хранится зашифрованной и удаляется при выходе. Закрыть доступ можно и в Telegram: Настройки, Устройства.</p><p class="dim small">Flamiq не связан с Telegram. Telegram может ограничить аккаунт за сторонние программы.</p>`);
+  <button class="btn" id="viatg" data-a="ubphone">Войти через Telegram</button><button class="link wide" id="other" data-a="ubmanual">Ввести номер вручную</button>
+  <p class="small mid acc">Flamiq получит доступ к вашему аккаунту. Он меняет имена контактов и смотрит, кто и когда писал в чатах с огоньком.</p>
+  <details class="small dim"><summary>Подробнее о доступе и рисках</summary><p>Имена контактов может менять только сам аккаунт, поэтому нужен вход. Текст сообщений не сохраняется. Сессия хранится зашифрованной и удаляется при выходе. Закрыть доступ можно и в Telegram: Настройки, Устройства.</p><p>Flamiq не связан с Telegram. Telegram может ограничить аккаунт за сторонние программы.</p></details>
+  ${ubAuto ? '<div class="two foot"><button class="btn alt" data-a="close">Не сейчас</button><button class="btn alt" data-a="ubskip">Не интересно</button></div>' : ''}`);
 }
 
 const acts = {
@@ -316,11 +323,13 @@ const acts = {
     : sheet(`<h2>Считать переписку</h2>${S.me.ub_on ? '<p>Сообщения уже считаются через вход в аккаунт. Этот способ добавит команды в чатах.</p>' : ''}${S.biz.available ? '' : '<p>Владелец бота ещё не включил этот режим. Подключение заработает после этого.</p>'}<ol><li>Скопируйте имя бота:<br><button class="chip" data-a="copybot">@${esc(S.bot)}, скопировать</button></li><li>Telegram: Настройки, «Автоматизация чатов». Вставьте имя.</li><li>Выберите друзей, с которыми держите огонёк.</li><li>Разрешите отвечать на сообщения и менять имя.</li><li>Вернитесь сюда.</li></ol><button class="btn" data-a="bizcheck">Я подключил, проверить</button><p class="dim small" style="margin-top:14px">Текст сообщений не сохраняется: только кто и в какой день писал.</p>`),
   copybot: () => copy('@' + S.bot, 'Имя бота скопировано'),
   bizcheck: b => run(b, async () => { S = await call('bizcheck', {}); if (S.biz.on) { hap('ok'); closeSheet(); render(); toast('Готово, переписка считается сама'); } else toast('Подключения пока нет. Проверьте шаги выше.'); }),
-  ub: b => run(b, async () => ubSheet(await call('ub', { op: 'status' }))),
+  ubskip: b => run(b, async () => { S = await call('settings', { ub_skip: true }); closeSheet(); toast('Больше не предложим. Включить можно в профиле'); }),
+  codechat: () => { hap(); const u = 'https://t.me/+42777'; tg?.openTelegramLink ? tg.openTelegramLink(u) : window.open(u); },
+  ub: b => (ubAuto = false) || run(b, async () => ubSheet(await call('ub', { op: 'status' }))),
   ubgo: b => run(b, async () => {
     const o = { op: b.dataset.op }; document.querySelectorAll('#sheet input').forEach(i => { o[i.name] = i.value.trim(); });
     const t = b.textContent; b.textContent = 'Подождите…';
-    try { const r = await call('ub', o); hap('ok'); if (o.op === 'logout') { closeSheet(); toast('Вы вышли, сессия удалена'); } else { ubSheet(r); if (o.op === 'sync') toast('Готово, имена обновлены'); } if (['code', 'password', 'logout'].includes(o.op)) { const x = $('#sheet').hidden; S = await call('me'); if (x) render(); } } finally { if (b.isConnected) b.textContent = t; }
+    try { const r = await call('ub', o); hap('ok'); if (o.op === 'logout') { closeSheet(); toast('Вы вышли, сессия удалена'); } else { const nw = r.stage === 'on' && ['code', 'password'].includes(o.op); ubSheet({ ...r, fresh: nw }); if (nw) setTimeout(async () => { try { const x = await call('ub', { op: 'status' }); if (!$('#sheet').hidden && x.stage === 'on') ubSheet({ ...x, fresh: true }); } catch {} }, 25000); if (o.op === 'sync') toast('Готово, имена обновлены'); if (o.op === 'add') toast('Готово, огонёк подписан'); } if (['code', 'password', 'logout'].includes(o.op)) { const x = $('#sheet').hidden; S = await call('me'); if (x) render(); } } finally { if (b.isConnected) b.textContent = t; }
   }),
   ubmanual: () => { $('#manual').hidden = false; $('#viatg').hidden = $('#other').hidden = true; $('#manual input').focus(); },
   /* Telegram сам спрашивает разрешение и отдаёт номер, вводить его не нужно */
@@ -334,7 +343,7 @@ const acts = {
     });
   },
   ublogout: async b => { if (await ask('Выключить? Огоньки у имён друзей уберутся, вход в аккаунт удалится.')) acts.ubgo(b); },
-  accept: b => run(b, async () => { const r = await call('accept', { t: b.dataset.t }); hap('ok'); closeSheet(); open = r.id; await refresh(); if (!tg.initDataUnsafe?.user?.allows_write_to_pm) try { tg.requestWriteAccess(); } catch {} }),
+  accept: b => run(b, async () => { const r = await call('accept', { t: b.dataset.t }); hap('ok'); closeSheet(); open = r.id; await refresh(); setTimeout(() => offer().catch(() => {}), 2500); if (!tg.initDataUnsafe?.user?.allows_write_to_pm) try { tg.requestWriteAccess(); } catch {} }),
   del: async b => { if (await ask('Удалить аккаунт? Все огоньки и награды пропадут, вернуть их нельзя.')) run(b, async () => { await call('delete', {}); toast('Аккаунт удалён'); setTimeout(() => tg?.close(), 1200); }); },
   retry: () => boot()
 };
@@ -342,6 +351,11 @@ document.addEventListener('click', e => { const b = e.target.closest('[data-a]')
 document.addEventListener('change', e => { const s = e.target.dataset.s; if (s) run(null, async () => { S = await call('settings', { [s]: s === 'tz' ? e.target.value : +e.target.value }); render(); toast('Сохранено'); }); });
 document.addEventListener('visibilitychange', () => { if (!document.hidden && S && !busy) refresh().catch(() => {}); });
 
+/* Предлагаем при запуске, пока человек не вошёл и не нажал «Не интересно» */
+async function offer(force) {
+  if (S.me.ub_on || !S.me.ub_ready || !$('#sheet').hidden || (!force && (S.me.ub_skip || !S.flames.some(f => f.streak > 0)))) return;
+  const u = await call('ub', { op: 'status' }).catch(() => null); if (!u || !$('#sheet').hidden) return; ubAuto = !force || !S.me.ub_skip; ubSheet(u);
+}
 async function boot() {
   root.innerHTML = '<div class="sk"></div>';
   try { tg.ready(); tg.expand(); tg.disableVerticalSwipes?.(); if (['ios', 'android'].includes(tg.platform) && tg.isVersionAtLeast('8.0')) tg.requestFullscreen(); tg.setHeaderColor('#171315'); tg.setBackgroundColor('#171315'); tg.setBottomBarColor?.('#171315'); tg.BackButton.onClick(goBack); } catch {}
@@ -357,6 +371,8 @@ async function boot() {
     const sp = tg.initDataUnsafe?.start_param || ''; if (sp === 'how') go('how'); else if (/^p_[A-Za-z0-9]{10}$/.test(sp)) go('p:' + sp.slice(2));
     const inv = sp.match(/^i_(\w{16})$/);
     if (inv) { const o = await call('invite?t=' + inv[1]); sheet(`<h2>${esc(o.name)} зовёт вас держать огонёк</h2><p>Отмечайтесь оба каждый день, и серия будет расти.</p><button class="btn" data-a="accept" data-t="${inv[1]}">Зажечь огонёк</button><button class="btn alt" data-a="close">Отказаться</button>`); }
+    else if (q.get('ub') || sp === 'ub') { if (S.me.ub_on) ubSheet(await call('ub', { op: 'status' })); else await offer(true); }
+    else if (!open) setTimeout(() => offer().catch(() => {}), 900);
   } catch (e) { if (S) return toast(e.message); root.innerHTML = `<div class="empty"><h1>Не получилось открыть</h1><p class="dim">${esc(e.message)}</p><button class="btn" data-a="retry">Попробовать ещё раз</button></div>`; }
 }
 boot();

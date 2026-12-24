@@ -8,16 +8,17 @@ export { Userbot } from './userbot.js';
 const clean = env => env.BOT_TOKEN ? Object.create(env, { BOT_TOKEN: { value: env.BOT_TOKEN.trim() } }) : env;
 
 export default {
-  async fetch(req, env) {
+  async fetch(req, env, ctx) {
+    const later = p => ctx?.waitUntil ? ctx.waitUntil(p) : p;
     env = clean(env);
     const url = new URL(req.url);
     try {
       if (url.pathname === '/tg' && req.method === 'POST') {
         if (!env.BOT_TOKEN || !same(await hookSecret(env), req.headers.get('x-telegram-bot-api-secret-token'))) return new Response('no', { status: 403 });
-        await onUpdate(env, await req.json());
+        await onUpdate(env, await req.json(), later);
         return new Response('ok');
       }
-      if (url.pathname.startsWith('/api/')) return await api(env, req, url);
+      if (url.pathname.startsWith('/api/')) return await api(env, req, url, later);
       const card = /^\/s\/([A-Za-z0-9]{20})\.jpg$/.exec(url.pathname);
       if (card) {
         const r = await env.DB.prepare('SELECT data FROM cards WHERE id=?').bind(card[1]).first(); if (!r) return new Response('Карточка устарела', { status: 404 });

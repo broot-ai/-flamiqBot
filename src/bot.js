@@ -1,5 +1,6 @@
 import { tg, say, once, esc, days, app, sha, hookSecret } from './tg.js';
 import * as E from './engine.js';
+import { both } from './api.js';
 import { LIST, claim, parse, run } from './commands.js';
 
 export const inviteUrl = (bot, u) => `https://t.me/${bot}?start=i_${u.link}`;
@@ -32,13 +33,13 @@ export async function ensureSetup(env, refresh) {
   return true;
 }
 
-export async function onUpdate(env, up) {
+export async function onUpdate(env, up, later = p => p) {
   if (up.business_message) return onBizMessage(env, up.business_message);
   const fresh = await env.DB.prepare('INSERT OR IGNORE INTO updates(id,ts) VALUES(?,?)').bind(up.update_id, Date.now()).run();
   if (!fresh.meta.changes) return;
   try {
     if (up.message) await onMessage(env, up.message);
-    else if (up.callback_query) await onCallback(env, up.callback_query);
+    else if (up.callback_query) await onCallback(env, up.callback_query, later);
     else if (up.inline_query) await onInline(env, up.inline_query);
     else if (up.business_connection) await onBizConn(env, up.business_connection);
     else if (up.my_chat_member?.chat.type === 'private') await env.DB.prepare('UPDATE users SET blocked=? WHERE id=?').bind(up.my_chat_member.new_chat_member.status === 'kicked' ? 1 : 0, up.my_chat_member.chat.id).run();
@@ -84,16 +85,18 @@ async function showInvite(env, me, token) {
   return say(env, me.id, `🔥 <b>${esc(o.first_name)} зовёт вас держать огонёк</b>\n\nОтмечайтесь оба каждый день, и серия будет расти.`, [[{ text: 'Зажечь огонёк', callback_data: 'ac:' + token }], [{ text: 'Отказаться', callback_data: 'no' }]]);
 }
 
-async function onCallback(env, q) {
+async function onCallback(env, q, later) {
   const me = await E.touchUser(env, q.from, true), d = q.data || '', msg = q.message;
   const answer = (text, alert) => tg(env, 'answerCallbackQuery', { callback_query_id: q.id, text, show_alert: !!alert });
   const edit = (text, rows) => msg && tg(env, 'editMessageText', { chat_id: msg.chat.id, message_id: msg.message_id, text, parse_mode: 'HTML', reply_markup: { inline_keyboard: rows || [] } });
+  if (d === 'nopromo') { await env.DB.prepare('UPDATE users SET ub_skip=1 WHERE id=?').bind(me.id).run(); if (msg) await tg(env, 'deleteMessage', { chat_id: msg.chat.id, message_id: msg.message_id }); return answer('Больше не предложим. Включить можно в профиле.'); }
   if (d === 'no') { await edit('Приглашение отклонено.'); return answer(); }
   if (d.startsWith('ac:')) {
     const o = await E.byLink(env, d.slice(3));
     if (!o) return answer('Эта ссылка больше не действует.', true);
     const r = await E.accept(env, me, o);
     if (r.error) return answer(r.error, true);
+    if (!r.dup) later(both(env, r.flame));
     await edit(`🔥 <b>Огонёк с ${esc(o.first_name)} горит</b>\n\nСерия: ${days(r.flame.streak)}.`, [[app(env, 'Открыть огонёк', '?f=' + r.flame.id)]]);
     return answer();
   }
@@ -101,6 +104,7 @@ async function onCallback(env, q) {
     const from = Number(d.slice(3)), asked = await env.DB.prepare('SELECT 1 x FROM sent WHERE uid=? AND k=?').bind(me.id, 'rq:' + from).first(), u = asked && await E.getUser(env, from);
     if (!u) return answer('Этот запрос уже не действует.', true);
     const r = await E.accept(env, me, u); if (r.error) return answer(r.error, true);
+    if (!r.dup) later(both(env, r.flame));
     await edit(`🔥 <b>Огонёк с ${esc(u.first_name)} горит</b>\n\nСерия: ${days(r.flame.streak)}.`, [[app(env, 'Открыть огонёк', '?f=' + r.flame.id)]]);
     return answer();
   }
