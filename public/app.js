@@ -1,8 +1,8 @@
-import { flame, icon, NAMES } from './fire.js';
+import { flame, cube, icon, NAMES } from './fire.js';
 const tg = window.Telegram?.WebApp, $ = s => document.querySelector(s), root = $('#app'), nav = $('#nav');
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const days = (n, only) => { const a = n % 10, b = n % 100, w = a === 1 && b !== 11 ? 'день' : a > 1 && a < 5 && (b < 12 || b > 14) ? 'дня' : 'дней'; return only ? w : n + ' ' + w; };
-const left = m => (m >= 60 ? Math.floor(m / 60) + ' ч ' : '') + m % 60 + ' мин';
+const left = m => { const h = Math.floor(m / 60), r = m % 60; return [h && h + ' ч', (r || !h) && r + ' мин'].filter(Boolean).join(' '); };
 const hap = (t = 'light') => { try { t === 'ok' ? tg.HapticFeedback.notificationOccurred('success') : t === 'err' ? tg.HapticFeedback.notificationOccurred('error') : tg.HapticFeedback.impactOccurred(t); } catch {} };
 const q = new URLSearchParams(location.search);
 let S, tab = q.get('tab') || 'home', open = q.get('f'), F, busy = false, tt;
@@ -26,12 +26,45 @@ $('#sheet').onclick = e => { if (e.target.id === 'sheet') closeSheet(); };
 function back() { try { open || !$('#sheet').hidden ? tg.BackButton.show() : tg.BackButton.hide(); } catch {} }
 const goBack = () => { if (!$('#sheet').hidden) return closeSheet(); open = null; render(); };
 
-const status = f => f.me && f.peer ? 'День засчитан' : f.me ? `Ждём: ${f.name}` : f.peer ? `${f.name} уже здесь, очередь за вами` : 'Сегодня ещё никто не отметился';
+/* Тепло огонька: 1 — горит, 0 — почти погас. Первые 12 часов дня горит ровно, потом сереет к полуночи */
+const heat = f => f.lost ? 0 : f.me && f.peer ? 1 : Math.max(.04, Math.min(1, f.left / 720));
+const cold = (f, who) => f[who] ? 0 : f.lost ? 1 : 1 - heat(f);
+const ago = d => d <= 1 ? 'вчера' : days(d) + ' назад';
+const status = f => {
+  const n = f.name, h = heat(f);
+  if (f.lost) return f.me ? `Вы вернулись. Лёд растает, когда напишет ${n}` : f.peer ? `${n} уже греет лёд, дело за вами` : 'Напишите друг другу, и лёд растает';
+  if (f.me && f.peer) return 'Огонёк согревает вас обоих';
+  const end = h < 1 ? `погаснет через ${left(f.left)}` : `до конца дня ${left(f.left)}`;
+  return (f.me ? `${n} молчит` : f.peer ? 'Молчите только вы' : h < 1 ? 'Вы оба молчите' : 'Сегодня ещё никто не писал') + `, ${end}`;
+};
+const blame = f => f.lost.me === f.lost.peer ? 'Молчали оба.' : f.lost.me ? `Не хватило сообщения: ${f.name}.` : 'Не хватило вашего сообщения.';
+const mood = (f, who) => f[who] ? (f.lost ? 'греет лёд' : 'греет огонёк') : f.lost ? 'во льду' : heat(f) < 1 ? 'замерзает' : 'пока молчит';
+
+/* Фото профилей: свои и второго участника */
+const photos = new Map(), inits = n => ([...String(n).trim()][0] || '?').toUpperCase();
+function photo(id, who) {
+  const k = who === 'me' ? 'me' : id;
+  if (!photos.has(k)) photos.set(k, (async () => { const r = await fetch(`/api/photo?id=${encodeURIComponent(id)}&who=${who}`, { headers: { 'x-init-data': tg?.initData || '' } }); if (r.status !== 200) return null; const m = new Image(); m.src = URL.createObjectURL(await r.blob()); await m.decode(); return m; })().catch(() => null));
+  return photos.get(k);
+}
+const ava = (f, who, cls = '') => { const c = cold(f, who); return `<span class="av ${cls}${f[who] ? ' warm' : ''}" style="--c:${c.toFixed(2)}" data-ph="${f.id}" data-who="${who}"><i>${esc(inits(who === 'me' ? S.me.name : f.name))}</i></span>`; };
+function fillPhotos() { document.querySelectorAll('[data-ph]').forEach(async e => { const m = await photo(e.dataset.ph, e.dataset.who); if (m && e.isConnected && !e.querySelector('img')) { const x = new Image(); x.src = m.src; x.alt = ''; x.draggable = false; e.prepend(x); } }); }
+/* Картинка для кубика льда: слева ваше фото, справа второго */
+async function pair(f, done) {
+  const c = document.createElement('canvas'); c.width = 1024; c.height = 512; const g = c.getContext('2d');
+  const put = (x, name, m) => { if (m) { const s = Math.min(m.naturalWidth, m.naturalHeight); g.drawImage(m, (m.naturalWidth - s) / 2, (m.naturalHeight - s) / 2, s, s, x, 0, 512, 512); } else { const l = g.createLinearGradient(x, 0, x, 512); l.addColorStop(0, '#5f86a0'); l.addColorStop(1, '#2f4a60'); g.fillStyle = l; g.fillRect(x, 0, 512, 512); g.fillStyle = '#e9f5fc'; g.font = '700 240px system-ui'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(inits(name), x + 256, 270); } };
+  put(0, S.me.name); put(512, f.name); done(c);
+  const [a, b] = await Promise.all([photo(f.id, 'me'), photo(f.id, 'peer')]); if (a || b) { put(0, S.me.name, a); put(512, f.name, b); done(c); }
+}
 const hero = f => `<div class="stage"></div>
-  <div class="who small"><div><b>Вы</b><span class="dim">${f.me ? 'отметились' : 'ещё нет'}</span></div><div><b>${esc(f.name)}</b><span class="dim">${f.peer ? 'на месте' : 'ещё нет'}</span></div></div>
-  <div class="count"><b>${f.streak}</b>${days(f.streak, 1)} подряд<div class="dim small">${esc(status(f))}${f.me && f.peer ? '' : `<br>До конца дня ${left(f.left)}`}</div></div>
-  ${!f.me ? `<button class="btn" data-a="check" data-id="${f.id}">Отметиться</button>` : !f.peer ? `<button class="btn" data-a="nudge" data-id="${f.id}">Напомнить другу</button>` : ''}`;
-function light(f) { const c = $('.stage'); if (c) F = flame(c, f ? f.me : 1, f ? f.peer : 0); }
+  <div class="count${f.lost ? ' ice' : ''}">${f.lost ? `<b class="w">Огонёк погас ${ago(f.lost.days)}</b>Серия была ${days(f.lost.n)}. ${esc(blame(f))}` : `<b>${f.streak}</b>${days(f.streak, 1)} подряд`}<div class="dim small">${esc(status(f))}</div></div>
+  <div class="duo">${['me', 'peer'].map(w => `<div>${ava(f, w, 'big')}<b>${w === 'me' ? 'Вы' : esc(f.name)}</b><span class="small${f[w] ? ' hot' : cold(f, w) > .05 ? ' cool' : ' dim'}">${mood(f, w)}</span></div>`).join('')}</div>
+  ${!f.me ? `<button class="btn${f.lost ? ' icy' : ''}" data-a="check" data-id="${f.id}">${f.lost ? 'Растопить лёд' : 'Отметиться'}</button>` : !f.peer ? `<button class="btn" data-a="nudge" data-id="${f.id}">Напомнить другу</button>` : ''}`;
+function light(f) {
+  const p = $('.stage'); fillPhotos(); if (!p) return;
+  if (f?.lost) { const c = Math.min(1, .35 + .22 * f.lost.days) * (f.me || f.peer ? .5 : 1); F = null; return pair(f, x => { if (p.isConnected) F = cube(p, c, x); }); }
+  F = flame(p, f ? heat(f) : 1);
+}
 
 function home() {
   if (!S.flames.length) {
@@ -40,7 +73,7 @@ function home() {
   }
   const [f, ...rest] = S.flames;
   root.innerHTML = hero(f) + `<button class="btn alt" data-a="open" data-id="${f.id}">Календарь серии</button>` +
-    (rest.length ? '<h2>Остальные огоньки</h2>' + rest.map(x => `<button class="row" data-a="open" data-id="${x.id}">${icon()}<span class="t"><b>${esc(x.name)}</b><span class="dim small">${esc(status(x))}</span></span><span class="n">${x.streak}</span></button>`).join('') : '') +
+    (rest.length ? '<h2>Остальные огоньки</h2>' + rest.map(x => `<button class="row" data-a="open" data-id="${x.id}">${ava(x, 'peer')}<span class="t"><b>${esc(x.name)}</b><span class="dim small">${esc(status(x))}</span></span><span class="n">${x.lost ? '🧊' : icon('mini', 0, heat(x)) + x.streak}</span></button>`).join('') : '') +
     `<h2>Ещё один огонёк</h2><button class="btn alt" data-a="share">Позвать друга</button>`;
   light(f);
 }
@@ -48,8 +81,8 @@ function calendar(f) {
   const out = [], end = f.today, start = end - 27 - ((new Date((end) * 864e5).getUTCDay() + 6) % 7);
   for (let d = start; d <= end; d++) {
     const c = f.cal[d] || {}, dt = new Date(d * 864e5).getUTCDate();
-    const born = Math.floor(f.created / 864e5) - 1, cls = [c.day ? 'done' : c.frozen ? 'ice' : (c.me ? 'l ' : '') + (c.peer ? 'r' : ''), d < born ? 'out' : '', d === end ? 'now' : ''].join(' ');
-    out.push(`<i class="${cls}" aria-label="${dt}: ${c.day ? 'засчитан' : c.frozen ? 'заморозка' : c.me || c.peer ? 'отметился один' : 'пусто'}"><span style="position:relative;z-index:1">${c.frozen ? '❄︎' : dt}</span></i>`);
+    const born = Math.floor(f.created / 864e5) - 1, cls = [c.day ? 'done' : c.lost || c.frozen ? 'ice' : (c.me ? 'l ' : '') + (c.peer ? 'r' : ''), d < born ? 'out' : '', d === end ? 'now' : ''].join(' ');
+    out.push(`<i class="${cls}" aria-label="${dt}: ${c.day ? 'засчитан' : c.frozen ? 'заморозка' : c.me || c.peer ? 'отметился один' : 'пусто'}"><span style="position:relative;z-index:1">${c.lost ? '🧊' : c.frozen ? '❄︎' : dt}</span></i>`);
   }
   return `<div class="cal">${out.join('')}</div>`;
 }
@@ -57,7 +90,7 @@ async function flamePage() {
   root.innerHTML = '<div class="sk"></div>';
   let f; try { f = await call('flame?id=' + encodeURIComponent(open)); } catch (e) { open = null; toast(e.message); return render(); }
   if (open !== f.id) return;
-  root.innerHTML = hero(f) + `<h2>Последние недели</h2>${calendar(f)}<p class="dim small" style="margin-top:12px">Целая клетка: были оба. Половина: только один. Снежинка: день спасла заморозка.</p>
+  root.innerHTML = hero(f) + `<h2>Последние недели</h2>${calendar(f)}<p class="dim small" style="margin-top:12px">Целая клетка: были оба. Половина: только один. Снежинка: день спасла заморозка. Лёд: огонёк погас.</p>
     <div class="box"><div class="row"><span class="t">Лучшая серия</span><span class="n">${f.best}</span></div><div class="row"><span class="t">Заморозки<span class="dim small" style="display:block">Спасают пропущенный день. Новая за каждые 7 дней</span></span><span class="n">${f.freezes}</span></div><div class="row"><span class="t">День заканчивается в полночь</span><span class="dim small">${esc(f.tz.split('/').pop().replace(/_/g, ' '))}</span></div></div>
     <button class="link red" data-a="end" data-id="${f.id}" data-n="${esc(f.name)}">Завершить огонёк</button>`;
   light(f);
@@ -107,7 +140,7 @@ const acts = {
   tab: b => { hap(); tab = b.dataset.k; open = null; scrollTo(0, 0); render(); },
   open: b => { hap(); open = b.dataset.id; scrollTo(0, 0); render(); },
   share, copylink: () => copy(S.link, 'Ссылка скопирована'), close: closeSheet,
-  check: b => run(b, async () => { hap('medium'); const f = await call('checkin', { id: b.dataset.id }); hap('ok'); F?.set(f.me, f.peer); F?.kick(); toast(f.done ? `День засчитан. Серия: ${days(f.streak)}` : `Вы отметились. Ждём: ${f.name}`); await new Promise(r => setTimeout(r, 1500)); await refresh(); }),
+  check: b => run(b, async () => { hap('medium'); const f = await call('checkin', { id: b.dataset.id }); hap('ok'); if (!f.lost) F?.set(heat(f)); F?.kick(); toast(f.done ? (f.streak === 1 ? 'Лёд растаял, огонёк снова горит' : `День засчитан. Серия: ${days(f.streak)}`) : `Вы отметились. Ждём: ${f.name}`); await new Promise(r => setTimeout(r, 1500)); await refresh(); }),
   nudge: b => run(b, async () => { await call('nudge', { id: b.dataset.id }); hap('ok'); toast('Напоминание отправлено'); }),
   end: async b => { if (await ask(`Завершить огонёк? Серия с ${b.dataset.n} пропадёт у обоих.`)) run(b, async () => { S = await call('end', { id: b.dataset.id }); open = null; render(); toast('Огонёк завершён'); }); },
   set: b => run(b, async () => { hap(); S = await call('settings', { [b.dataset.k]: b.getAttribute('aria-checked') !== 'true' }); render(); if (S.warn) toast(S.warn); }),
@@ -147,7 +180,7 @@ async function boot() {
   if (!tg?.initData) {
     const h = await fetch('/health').then(r => r.json()).catch(() => ({}));
     root.innerHTML = `<div class="empty"><div class="stage"></div><h1>Огонёк на двоих</h1><p class="dim">Отмечайтесь оба каждый день, и серия растёт. Работает внутри Telegram.</p>${h.bot ? `<a class="btn" style="text-decoration:none" href="https://t.me/${esc(h.bot)}">Открыть в Telegram</a>` : '<p>Бот ещё настраивается.</p>'}</div>`;
-    return light({ me: 1, peer: 1 });
+    return light(null);
   }
   try {
     S = await call('me');

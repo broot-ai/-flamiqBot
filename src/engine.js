@@ -54,7 +54,7 @@ export async function settle(env, f, today) {
       const me = await getUser(env, uid), p = await getUser(env, other(f, uid));
       if (me && !me.blocked && me.notify) await say(env, uid, saved
         ? `❄️ <b>Серия спасена заморозкой</b>\n\nВчера вы с ${esc(p?.first_name)} не отметились оба. ${days(f.streak)} сохранены, заморозок осталось: ${f.freezes - miss}.`
-        : `💨 <b>Огонёк с ${esc(p?.first_name)} погас</b>\n\nСерия была ${days(f.streak)}. Отметьтесь сегодня оба, и начнётся новая.`,
+        : `🧊 <b>Огонёк с ${esc(p?.first_name)} погас</b>\n\nСерия была ${days(f.streak)}. Ваши профили замерзают. Напишите друг другу сегодня, и лёд растает.`,
         [[{ text: '🔥 Отметиться', callback_data: 'ck:' + f.id }], [app(env, 'Открыть огонёк', '?f=' + f.id)]]);
       if (lost) await syncName(env, uid);
     }
@@ -178,7 +178,7 @@ export async function cron(env) {
       if (!await once(env, uid, 'rem:' + local(now, tz).day)) continue;
       l.sort((x, y) => y.streak - x.streak);
       const top = l.slice(0, 8), hrs = Math.floor(l[0].left / 60), m = l[0].left % 60;
-      await say(env, uid, `⏳ <b>Огонёк ждёт вас сегодня</b>\n\n` + top.map(r => `${esc(r.pname)}: ${days(r.streak)}`).join('\n') + (l.length > 8 ? `\nи ещё ${l.length - 8}` : '') + `\n\nДо конца дня ${hrs ? hrs + ' ч ' : ''}${m} мин.`,
+      await say(env, uid, `⏳ <b>Огонёк тускнеет</b>\n\n` + top.map(r => `${esc(r.pname)}: ${days(r.streak)}`).join('\n') + (l.length > 8 ? `\nи ещё ${l.length - 8}` : '') + `\n\nДо конца дня ${hrs ? hrs + ' ч ' : ''}${m} мин.`,
         [...top.map(r => [{ text: `🔥 Отметиться: ${r.pname}`, callback_data: 'ck:' + r.id }]), [app(env, 'Открыть Flamiq')]]);
     }
   }

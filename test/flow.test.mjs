@@ -114,6 +114,12 @@ test('userbot для всех: только номер и код, без клю�
   await t.api(2, 'ub', { op: 'logout' }); await go(); await t.api(2, 'ub', { op: 'logout' }); await go(); await t.api(2, 'ub', { op: 'logout' }); assert.match((await go()).error, /много попыток/);
   t.env.UB_LIMIT = '0'; assert.match((await go()).error, /заняты/); assert.equal((await t.f(id)).streak, 1);
 });
+test('погасший огонёк: видно, кто молчал; фото доступны только паре', async () => {
+  at('2026-12-25T10:00:00Z'); const t = mk(); const id = await t.pair(); at('2026-12-27T10:00:00Z'); await E.cron(t.env); at('2026-12-28T10:00:00Z'); await t.api(1, 'checkin', { id }); at('2026-12-29T10:00:00Z');
+  const f = (await t.api(1, 'me')).flames[0]; assert.equal(f.streak, 0); assert.deepEqual(f.lost.n, 1);
+  assert.equal((await t.api(3, 'photo?id=' + id + '&who=peer')).s, 404);
+  await t.api(1, 'checkin', { id }); await t.api(2, 'checkin', { id }); assert.equal((await t.api(1, 'me')).flames[0].lost, null);
+});
 test('удаление аккаунта стирает всё', async () => {
   at('2026-12-25T10:00:00Z'); const t = mk(); await t.pair(); await t.api(1, 'delete', {});
   for (const [q] of [['SELECT * FROM users WHERE id=1'], ['SELECT * FROM flames'], ['SELECT * FROM activity'], ['SELECT * FROM awards WHERE uid=1']]) assert.equal(t.env.DB.raw.prepare(q).all().length, 0); Date.now = real;

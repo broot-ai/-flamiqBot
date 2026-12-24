@@ -11,7 +11,13 @@ async function view(env, f, uid, p) {
   if (f.last_day < t.day - 1) f = await E.settle(env, f, t.day);
   p ||= await E.getUser(env, E.other(f, uid));
   const act = (await env.DB.prepare('SELECT uid FROM activity WHERE flame=? AND day=?').bind(f.id, t.day).all()).results.map(x => x.uid);
-  return { id: f.id, name: p?.first_name || 'Друг', username: p?.username, streak: f.streak, best: f.best, freezes: f.freezes, me: act.includes(uid), peer: act.includes(p?.id), left: 1440 - t.min, today: t.day, tz: f.tz, created: f.created };
+  /* Серия прервалась: когда, какой была и кто в тот день молчал */
+  let lost = null;
+  if (!f.streak) {
+    const e = await env.DB.prepare("SELECT day, n FROM events WHERE flame=? AND kind='lost' ORDER BY day DESC LIMIT 1").bind(f.id).first();
+    if (e) { const was = (await env.DB.prepare('SELECT uid FROM activity WHERE flame=? AND day=?').bind(f.id, e.day).all()).results.map(x => x.uid); lost = { n: e.n, days: t.day - e.day, me: was.includes(uid), peer: was.includes(p?.id) }; }
+  }
+  return { id: f.id, lost, name: p?.first_name || 'Друг', username: p?.username, streak: f.streak, best: f.best, freezes: f.freezes, me: act.includes(uid), peer: act.includes(p?.id), left: 1440 - t.min, today: t.day, tz: f.tz, created: f.created };
 }
 async function state(env, me) {
   const rows = (await env.DB.prepare("SELECT * FROM flames WHERE (a=?1 OR b=?1) AND status='active'").bind(me.id).all()).results;
@@ -44,6 +50,15 @@ export async function api(env, req, url) {
       for (const a of act) (cal[a.day] ||= {})[a.uid === me.id ? 'me' : 'peer'] = 1;
       for (const e of ev) (cal[e.day] ||= {})[e.kind] = e.n;
       return json({ ...v, cal });
+    }
+    /* Фото берём у Telegram на лету и не храним. Видят его только двое участников огонька */
+    if (path === 'photo') {
+      const f = await E.myFlame(env, url.searchParams.get('id'), me.id); if (!f) return bad('Огонёк не найден.', 404);
+      const none = () => new Response(null, { status: 204, headers: { 'cache-control': 'private, max-age=600' } });
+      const r = await tg(env, 'getUserProfilePhotos', { user_id: url.searchParams.get('who') === 'me' ? me.id : E.other(f, me.id), limit: 1 }), sizes = r.ok && r.result.photos?.[0]; if (!sizes?.length) return none();
+      const s = sizes.find(x => x.width >= 300) || sizes.at(-1), g = await tg(env, 'getFile', { file_id: s.file_id }); if (!g.ok) return none();
+      const i = await fetch(`${env.TG_API || 'https://api.telegram.org'}/file/bot${env.BOT_TOKEN}/${g.result.file_path}`); if (!i.ok) return none();
+      return new Response(i.body, { headers: { 'content-type': 'image/jpeg', 'x-content-type-options': 'nosniff', 'cache-control': 'private, max-age=3600' } });
     }
     if (path === 'invite') {
       const o = await E.byLink(env, url.searchParams.get('t'));
