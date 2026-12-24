@@ -2,7 +2,7 @@ import { hookSecret, same, esc } from './tg.js';
 import { cron, bySlug } from './engine.js';
 import { ensureSetup, onUpdate, botInfo, meta, profileUrl } from './bot.js';
 import { api } from './api.js';
-import { ensurePack, probe } from './emoji.js';
+import { ensurePack } from './emoji.js';
 export { Userbot } from './userbot.js';
 
 /* Лишние пробелы и переносы при вставке токена не должны ломать бота */
@@ -49,7 +49,6 @@ export default {
     const min = Math.floor(ev.scheduledTime / 6e4);
     if (await ensureSetup(env, min % 10 === 0) !== true) return;
     await ensurePack(env).catch(e => console.warn('pack', e.message));
-    await probe(env).catch(e => console.warn('probe', e.message));
     if (min % 5 === 0) await cron(env);
   }
 };

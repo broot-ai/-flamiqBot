@@ -63,13 +63,12 @@ export function rich(text) {
 
 /* Чего этот сервер Telegram не умеет, час не пробуем */
 const off = {}; export const resetOff = () => { for (const k in off) delete off[k]; };
-const missing = j => j.error_code === 404 || /method not found|unknown method/i.test(j.description || '');
+/* С 13.11.2026 Telegram не даёт обычным ботам слать карточки (WIDGET_NOT_ALLOWED). Когда вернёт, они пойдут сами */
+const missing = j => j.error_code === 404 || /WIDGET_NOT_ALLOWED|method not found|unknown method/i.test(j.description || '');
 async function chain(env, tries) {
   let j; for (const [method, body] of tries) {
     if (off[method] > Date.now()) continue;
     j = await tg(env, method, body); if (j.ok) return { ...j, via: method };
-    /* Почему карточка не ушла: видно в базе, без текста и получателя */
-    if (method === 'sendWidget') await env.DB.prepare("INSERT INTO meta(k,v) VALUES('widgeterr',?1) ON CONFLICT(k) DO UPDATE SET v=?1").bind(`${new Date().toISOString()} ${j.error_code} ${j.description}`).run();
     if (missing(j)) off[method] = Date.now() + 36e5;
     /* Пробуем проще, только если Telegram не принял оформление. Связь, лимиты и блокировка от этого не лечатся */
     else if (j.error_code !== 400 || /chat not found|deactivated|not modified/i.test(j.description || '')) break;

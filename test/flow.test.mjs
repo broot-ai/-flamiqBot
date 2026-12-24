@@ -191,6 +191,8 @@ test('сообщения: карточка с подписью, Rich Message, п
   const { say } = await import('../src/tg.js'), sent = []; let code = 400;
   globalThis.fetch = async (u, o) => { const m = String(u).split('/').pop(), b = JSON.parse(o.body); sent.push(m); return Response.json(code === 400 && m === 'sendMessage' && !o.body.includes('tg-emoji') ? { ok: true, result: b } : { ok: false, error_code: code, description: 'Bad Request' }); };
   assert.equal((await say(t.env, 2, '🔥 <b>Привет</b>', null, { k: 'lit', n: 1 })).via, 'sendMessage'); assert.deepEqual(sent, ['sendWidget', 'sendRichMessage', 'sendRichMessage', 'sendMessage', 'sendMessage']);
+  const f0 = globalThis.fetch; globalThis.fetch = async (u, o) => String(u).endsWith('sendWidget') ? (sent.push('sendWidget'), Response.json({ ok: false, error_code: 400, description: 'Bad Request: INPUT_MEDIA_WIDGET_NOT_ALLOWED' })) : f0(u, o);
+  sent.length = 0; await say(t.env, 2, 'x', null, { k: 'lit', n: 1 }); await say(t.env, 2, 'x', null, { k: 'lit', n: 1 }); assert.equal(sent.filter(x => x === 'sendWidget').length, 1); globalThis.fetch = f0; resetOff();
   sent.length = 0; code = 403; await say(t.env, 2, 'x', null, { k: 'lit', n: 1 }); assert.equal(sent.length, 1);
 });
 test('фирменный набор: создаётся один раз и попадает в приложение; «пишите» вместо отметки, когда чат считается', async () => {

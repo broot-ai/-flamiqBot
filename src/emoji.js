@@ -30,15 +30,3 @@ export async function ensurePack(env) {
   const m = await say(env, Number(env.ADMIN_ID), '🔥 <b>Фирменный набор готов</b>\n\n8 стеклянных огоньков: их можно ставить рядом с именем и в сообщения.', [[{ text: 'Добавить набор', url: 'https://t.me/addemoji/' + name }], [app(env, '🔥 Поставить рядом с именем', '?emoji=1')]], { k: 'lit', n: 'Стеклянный огонёк', w: '8 вариантов' });
   await put(env, 'msgtest', `${m.via || ''} ${m.ok ? 'ok' : m.error_code + ' ' + m.description}`);
 }
-
-/* Проверка карточки после обновления: беззвучно шлём владельцу и сразу удаляем. Нужна один раз на версию */
-const PROBE = '1';
-export async function probe(env) {
-  if (await meta(env, 'probe') === PROBE) return; await put(env, 'probe', PROBE);
-  const { bubble } = await import('./bubble.js'), full = bubble({ k: 'lit', n: 12, w: 'дней вместе' }), out = [];
-  for (const [n, html] of [['full', full], ['nometa', full.replace(/<meta[^>]*>/, '')], ['nodoc', full.replace(/<!doctype html><meta[^>]*>/, '')], ['nojs', full.replace(/<script>.*<\/script>/, '')], ['nosvg', full.replace(/<svg.*<\/svg>/, '')], ['nocss', full.replace(/<style>.*<\/style>/, '')], ['min', '<p>Проверка</p>']]) {
-    const r = await tg(env, 'sendWidget', { chat_id: Number(env.ADMIN_ID), html, caption: 'Проверка карточки', disable_notification: true });
-    out.push(`${n}: ${r.ok ? 'ok' : r.error_code + ' ' + r.description}`); if (r.ok) { await tg(env, 'deleteMessage', { chat_id: Number(env.ADMIN_ID), message_id: r.result.message_id }); if (n === 'full') break; }
-  }
-  await put(env, 'probelog', out.join(' | '));
-}
