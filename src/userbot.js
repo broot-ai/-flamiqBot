@@ -60,7 +60,7 @@ export class Userbot {
     const run = async () => {
       await this.open(); this.d.uid = b.uid;
       try {
-        const r = b.op === 'status' ? null : b.op === 'wake' ? await this.opWake() : await this.using(() => this[{ start: 'opStart', code: 'opCode', password: 'opPassword', sync: 'opSync', add: 'opAdd', wake: 'opWake', name: 'opName', logout: 'opLogout' }[b.op]](b));
+        const r = b.op === 'status' ? null : b.op === 'wake' ? await this.opWake() : await this.using(() => this[{ start: 'opStart', code: 'opCode', password: 'opPassword', sync: 'opSync', add: 'opAdd', restyle: 'opRestyle', wake: 'opWake', name: 'opName', logout: 'opLogout' }[b.op]](b));
         return Response.json({ ...this.view(), ...r });
       } catch (e) { console.warn('userbot', b.op, e?.errorMessage || e?.message); return Response.json({ ...this.view(), fail: human(e) }); }
     };
@@ -161,6 +161,8 @@ export class Userbot {
   /* После входа библиотека ещё не знает чатов: без этого друзья не из контактов не находятся */
   async warm(c) { if (this.warmed === c) return; try { await c.getDialogs({ limit: 200 }); this.warmed = c; } catch (e) { if (DEAD.test(String(e?.errorMessage))) throw e; } }
   /* Друзей с огоньком добавляем в контакты только по просьбе человека: иначе Telegram не даёт подписать имя */
+  /* Новый вид огонька разойдётся по контактам сразу, не дожидаясь очередной проверки */
+  async opRestyle() { if (this.d.stage === 'on') { this.lastSync = 0; await this.st.setAlarm(Date.now() + 300); } }
   async opAdd() {
     if (this.d.stage !== 'on') return { fail: 'Сначала войдите.' };
     const c = await this.client(); await this.loadPeers(); await this.warm(c); const { Api } = this.lib, r = await c.invoke(new Api.contacts.GetContacts({ hash: bigInt.zero })), have = new Set((r.users || []).map(u => Number(u.id))); let n = 0;
@@ -211,16 +213,18 @@ ${r.label}: ${r.url}`, linkPreview: false });
       await sleep(this.pause / 6);
     }
   }
-  /* «Аня» -> «Аня 🔥12» у контактов. Видит только владелец аккаунта */
+  /* «Аня» -> «Аня 🔥¹²» у контактов. Видит только владелец аккаунта */
   async tagAll(c, clear) {
-    await this.loadPeers(); const { Api } = this.lib, r = await c.invoke(new Api.contacts.GetContacts({ hash: bigInt.zero })), have = new Set(); let tagged = 0;
+    await this.loadPeers(); const { Api } = this.lib, r = await c.invoke(new Api.contacts.GetContacts({ hash: bigInt.zero })), have = new Set(), me = await E.getUser(this.env, this.d.uid), mine = this.d.mine ||= {}; let tagged = 0;
     for (const u of r.users || []) {
       const id = Number(u.id), f = this.peers.get(id); if (f) have.add(id);
+      /* Чужие подписи не трогаем: снимаем огонёк только там, где ставили его сами */
+      if (id === this.d.uid || (!f && !mine[id])) continue;
       const n = clear || !f ? 0 : f.last_day >= E.local(Date.now(), f.tz).day - 1 ? f.streak : 0; if (n) tagged++;
-      const first = u.firstName || '', last = u.lastName || '', cf = E.stripTag(first) || 'Друг', cl = E.stripTag(last);
-      const nl = E.withTag(cl, n ? '🔥' + n : '');
-      if ((first === cf && last === nl) || id === this.d.uid) continue;
-      await c.invoke(new Api.contacts.AddContact({ id: u, firstName: cf, lastName: nl, phone: u.phone || '', addPhonePrivacyException: false })); await sleep(this.pause);
+      const first = u.firstName || '', last = u.lastName || '', [nf, nl] = E.compose(first, last, n ? E.tagOf(n, me?.tag_num) : '', me?.tag_pos);
+      if (n) mine[id] = 1; else delete mine[id];
+      if (first === nf && last === nl) continue;
+      await c.invoke(new Api.contacts.AddContact({ id: u, firstName: nf, lastName: nl, phone: u.phone || '', addPhonePrivacyException: false })); await sleep(this.pause);
     }
     const names = []; for (const id of this.peers.keys()) if (!have.has(id)) names.push((await E.getUser(this.env, id))?.first_name || 'Без имени');
     this.d.tagged = tagged; this.d.skipped = names.slice(0, 10);
@@ -228,8 +232,8 @@ ${r.label}: ${r.url}`, linkPreview: false });
   /* Огонёк рядом с собственным именем, если Business Mode не подключён */
   async opName(b) {
     if (this.d.stage !== 'on') return { fail: 'Сначала войдите.' };
-    const c = await this.client(), me = await c.getMe(), cf = E.stripTag(me.firstName) || 'Flamiq', nl = E.withTag(E.stripTag(me.lastName), b.tag || '');
-    if (me.firstName !== cf || (me.lastName || '') !== nl) await c.invoke(new this.lib.Api.account.UpdateProfile({ firstName: cf, lastName: nl }));
+    const c = await this.client(), me = await c.getMe(), [nf, nl] = E.compose(me.firstName, me.lastName, b.tag || '', b.pos, 'Flamiq');
+    if (me.firstName !== nf || (me.lastName || '') !== nl) await c.invoke(new this.lib.Api.account.UpdateProfile({ firstName: nf, lastName: nl }));
     return { done: true };
   }
 }

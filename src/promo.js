@@ -19,7 +19,7 @@ export function nice(name, username) {
 const b64 = b => { const u = new Uint8Array(b); let s = ''; for (let i = 0; i < u.length; i += 8192) s += String.fromCharCode(...u.subarray(i, i + 8192)); return btoa(s); };
 
 export function picture({ name, streak, photo, fire }) {
-  const x = 292, w = wide(name) * 50, fx = x + w + 44, num = String(streak), nw = wide(num) * 50, cx = fx + (46 + nw) / 2 + 2, rx = (46 + nw) / 2 + 30, ex = cx + rx + 12;
+  const x = 292, w = wide(name) * 50, fx = x + w + 44, num = String(streak), nw = wide(num) * 33, cx = fx + (46 + nw) / 2 + 2, rx = (46 + nw) / 2 + 30, ex = cx + rx + 12;
   const row = (y, a, b) => `<circle cx="205" cy="${y}" r="50" fill="#342b2d"/><rect x="292" y="${y - 34}" width="${a}" height="26" rx="13" fill="#3a3032"/><rect x="292" y="${y + 12}" width="${b}" height="20" rx="10" fill="#2f2729"/>`;
   return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 1200 900" font-family="Inter">
 <defs><radialGradient id="g" cx=".5" cy=".56" r=".62"><stop offset="0" stop-color="#7a3014"/><stop offset=".55" stop-color="#341c17"/><stop offset="1" stop-color="#171315"/></radialGradient><linearGradient id="r" x1="0" x2="1"><stop offset="0" stop-color="#6b2f17"/><stop offset="1" stop-color="#3a2320"/></linearGradient><clipPath id="c"><circle cx="205" cy="528" r="60"/></clipPath></defs>
@@ -29,7 +29,7 @@ export function picture({ name, streak, photo, fire }) {
 <rect x="90" y="262" width="1020" height="520" rx="48" fill="#211a1c"/>${row(354, 250, 430)}${row(700, 310, 520)}
 <rect x="112" y="438" width="976" height="180" rx="38" fill="url(#r)"/>
 <circle cx="205" cy="528" r="67" fill="#ff7a2f"/>${photo ? `<image x="145" y="468" width="120" height="120" clip-path="url(#c)" preserveAspectRatio="xMidYMid slice" xlink:href="data:image/jpeg;base64,${photo}"/>` : `<circle cx="205" cy="528" r="60" fill="#4a3a38"/><text x="205" y="550" font-size="62" font-weight="800" fill="#fff4ea" text-anchor="middle">${esc([...name][0].toUpperCase())}</text>`}
-<text x="${x}" y="520" font-size="50" font-weight="800" fill="#ffffff">${esc(name)}</text><image x="${fx}" y="474" width="42" height="52" xlink:href="data:image/png;base64,${fire}"/><text x="${fx + 48}" y="520" font-size="50" font-weight="800" fill="#ffb27a">${num}</text>
+<text x="${x}" y="520" font-size="50" font-weight="800" fill="#ffffff">${esc(name)}</text><image x="${fx}" y="474" width="42" height="52" xlink:href="data:image/png;base64,${fire}"/><text x="${fx + 47}" y="501" font-size="33" font-weight="800" fill="#ffb27a">${num}</text>
 <text x="${x}" y="578" font-size="34" font-weight="500" fill="#dcc3b6">Сегодня вы оба на месте</text>
 <ellipse cx="${cx}" cy="501" rx="${rx}" ry="42" fill="none" stroke="#ffd23d" stroke-width="7"/>
 <path d="M ${Math.min(1010, ex + 210)} 300 C ${Math.min(1050, ex + 250)} 420, ${ex + 130} 480, ${ex + 14} 497" fill="none" stroke="#ffd23d" stroke-width="11" stroke-linecap="round"/><path d="M ${ex + 50} 462 L ${ex + 10} 498 L ${ex + 58} 522" fill="none" stroke="#ffd23d" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/>
@@ -51,7 +51,7 @@ export async function sendPromo(env, uid, f) {
   const me = await E.getUser(env, uid), peer = await E.getUser(env, E.other(f, uid));
   if (!me || !peer || me.blocked || me.ub_on || me.ub_skip || me.promo || !await getApi(env)) return;
   if (!(await env.DB.prepare('UPDATE users SET promo=? WHERE id=? AND promo IS NULL').bind(Date.now(), uid).run()).meta.changes) return;
-  const caption = `🔥 <b>Хотите видеть огонёк рядом с именем друга?</b>\n\nВ списке чатов будет «${esc(peer.first_name)} 🔥${f.streak}», а число обновится само. Для этого нужно один раз войти в свой аккаунт в приложении.`;
+  const caption = `🔥 <b>Хотите видеть огонёк рядом с именем друга?</b>\n\nВ списке чатов будет «${esc(peer.first_name)} ${E.tagOf(f.streak, 'sup')}», а число обновится само. Для этого нужно один раз войти в свой аккаунт в приложении.`;
   const reply_markup = { inline_keyboard: [[app(env, '🔥 Включить', '?ub=1')], [{ text: 'Не интересно', callback_data: 'nopromo' }]] };
   try {
     const d = new FormData(); d.set('chat_id', String(uid)); d.set('caption', caption); d.set('parse_mode', 'HTML'); d.set('reply_markup', JSON.stringify(reply_markup)); d.set('photo', new Blob([await promoImage(env, peer, f.streak)], { type: 'image/png' }), 'flamiq.png');

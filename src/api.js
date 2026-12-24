@@ -31,7 +31,7 @@ async function state(env, me) {
   const awards = (await env.DB.prepare('SELECT n, ts FROM awards WHERE uid=?').bind(me.id).all()).results;
   return {
     bot: b.username, app: appUrl(b), profile: await profileUrl(env, me), web: `${env.PUBLIC_URL}/u/${await E.slugOf(env, me)}`, flames, awards, link: inviteUrl(b.username, me), share: shareUrl(b.username, me),
-    me: { name: me.first_name, tz: me.tz, tz_set: !!me.tz_set, remind: !!me.remind, remind_hour: me.remind_hour, notify: !!me.notify, show_name: !!me.show_name, name_tag: me.name_tag, ub_on: !!me.ub_on, ub_skip: !!me.ub_skip, ub_ready: !!await getApi(env), owner: isOwner(env, me.id) },
+    me: { name: me.first_name, tz: me.tz, tz_set: !!me.tz_set, remind: !!me.remind, remind_hour: me.remind_hour, notify: !!me.notify, show_name: !!me.show_name, name_tag: me.name_tag, tag_pos: me.tag_pos, tag_num: me.tag_num, ub_on: !!me.ub_on, ub_skip: !!me.ub_skip, ub_ready: !!await getApi(env), owner: isOwner(env, me.id) },
     biz: { available: !!b.biz, on: !!c, can_name: !!rights.can_edit_name, can_reply: !!rights.can_reply, seen: c?.seen || null }
   };
 }
@@ -128,6 +128,8 @@ export async function api(env, req, url, later = p => p) {
       for (const k of ['remind', 'notify', 'show_name', 'ub_skip']) if (typeof body[k] === 'boolean') { set.push(k + '=?'); val.push(body[k] ? 1 : 0); }
       if (Number.isInteger(body.remind_hour) && body.remind_hour >= 0 && body.remind_hour < 24) { set.push('remind_hour=?'); val.push(body.remind_hour); }
       if (body.tz && E.validTz(body.tz)) { set.push('tz=?', 'tz_set=1'); val.push(body.tz); }
+      const style = ['end', 'start'].includes(body.tag_pos) && ['sup', 'sub', 'norm'].includes(body.tag_num);
+      if (style) { set.push('tag_pos=?', 'tag_num=?'); val.push(body.tag_pos, body.tag_num); }
       if (!set.length) return bad('Нечего менять.');
       await env.DB.prepare(`UPDATE users SET ${set.join(',')} WHERE id=?`).bind(...val, me.id).run();
       let name;
@@ -135,6 +137,7 @@ export async function api(env, req, url, later = p => p) {
         name = await E.syncName(env, me.id, true);
         if (name !== 'ok') await env.DB.prepare('UPDATE users SET show_name=? WHERE id=?').bind(me.show_name, me.id).run();
       }
+      if (style) { if (me.ub_on) await ubCall(env, me.id, 'restyle').catch(() => {}); if (me.show_name) await E.syncName(env, me.id, true); }
       const st = await state(env, await E.getUser(env, me.id));
       if (name && name !== 'ok') st.warn = { noconn: 'Сначала включите «Считать переписку» или «Огонёк у имён друзей».', noright: 'Разрешите боту менять имя: Настройки Telegram, «Автоматизация чатов».', fail: 'Telegram не дал сменить имя. Попробуйте позже.' }[name];
       return json(st);

@@ -142,19 +142,27 @@ export async function endFlame(env, f, uid) {
 }
 
 /* ---- огонёк рядом с именем ---- */
-export const stripTag = s => String(s || '').replace(/\s*🔥\s?\d+\s*$/u, '').trim();
+const DIG = '[0-9⁰¹²³⁴⁵⁶⁷⁸⁹₀₁₂₃₄₅₆₇₈₉]+', TAIL = new RegExp(`\\s*🔥\\s?${DIG}\\s*$`, 'u'), HEAD = new RegExp(`^\\s*🔥\\s?${DIG}\\s*`, 'u');
+export const stripTag = s => String(s || '').replace(TAIL, '').replace(HEAD, '').trim();
+/* Вид огонька выбирает сам человек: место в имени и цифры */
+export const tagOf = (n, num) => '🔥' + String(n).replace(/\d/g, d => num === 'norm' ? d : (num === 'sub' ? '₀₁₂₃₄₅₆₇₈₉' : '⁰¹²³⁴⁵⁶⁷⁸⁹')[d]);
+const cut = (s, n) => [...s].slice(0, n).join('');
+/* Чистые имя и фамилия + огонёк -> [имя, фамилия] */
+export function compose(first, last, tag, pos, none = 'Друг') {
+  const f = stripTag(first) || none, l = stripTag(last);
+  if (!tag) return [f, l]; if (pos === 'start') return [tag + ' ' + cut(f, 52), l]; return [f, l ? cut(l, 52) + ' ' + tag : tag];
+}
 export const bizOf = (env, uid) => env.DB.prepare('SELECT * FROM biz WHERE uid=? AND enabled=1 ORDER BY updated DESC LIMIT 1').bind(uid).first();
-export const withTag = (last, tag) => tag ? (last ? [...last].slice(0, 56).join('') + ' ' + tag : tag) : last;
 /* 'ok' | 'off' | 'noconn' | 'noright' | 'fail' */
 export async function syncName(env, uid, force) {
   const me = await getUser(env, uid);
   if (!me || (!me.show_name && !me.name_tag && !force)) return 'off';
   const top = await env.DB.prepare("SELECT MAX(streak) n FROM flames WHERE (a=?1 OR b=?1) AND status='active'").bind(uid).first();
-  const tag = me.show_name && top?.n > 0 ? '🔥' + top.n : '';
+  const tag = me.show_name && top?.n > 0 ? tagOf(top.n, me.tag_num) : '';
   if ((me.name_tag || '') === tag && !force) return 'ok';
   const c = await bizOf(env, uid);
   const viaUserbot = async () => {
-    const r = await (await import('./userbot.js')).ubCall(env, uid, 'name', { tag });
+    const r = await (await import('./userbot.js')).ubCall(env, uid, 'name', { tag, pos: me.tag_pos });
     if (!r.done) return 'fail';
     await env.DB.prepare('UPDATE users SET name_tag=? WHERE id=?').bind(tag || null, uid).run(); return 'ok';
   };
@@ -162,12 +170,9 @@ export async function syncName(env, uid, force) {
   const cur = await tg(env, 'getBusinessConnection', { business_connection_id: c.id });
   if (!cur.ok) return 'fail';
   if (!cur.result.rights?.can_edit_name) return me.ub_on ? viaUserbot() : 'noright';
-  const u = cur.result.user, first = u.first_name || '', last = u.last_name || '';
-  const cf = stripTag(first) || 'Flamiq', cl = stripTag(last);
-  /* Огонёк стоит в конце имени: после фамилии, а если её нет — на её месте */
-  const nl = withTag(cl, tag);
-  if (first !== cf || last !== nl) {
-    const r = await tg(env, 'setBusinessAccountName', { business_connection_id: c.id, first_name: cf, last_name: nl });
+  const u = cur.result.user, first = u.first_name || '', last = u.last_name || '', [nf, nl] = compose(first, last, tag, me.tag_pos, 'Flamiq');
+  if (first !== nf || last !== nl) {
+    const r = await tg(env, 'setBusinessAccountName', { business_connection_id: c.id, first_name: nf, last_name: nl });
     if (!r.ok) return 'fail';
   }
   await env.DB.prepare('UPDATE users SET name_tag=? WHERE id=?').bind(tag || null, uid).run();
