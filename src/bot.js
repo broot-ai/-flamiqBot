@@ -14,11 +14,11 @@ export async function ensureSetup(env, refresh) {
   if (!env.BOT_TOKEN) return false;
   const want = SETUP + ':' + (await sha(env.BOT_TOKEN + env.PUBLIC_URL)).slice(0, 16), done = await meta(env, 'setup') === want;
   if (done && !refresh) return true;
-  const me = await tg(env, 'getMe'); if (!me.ok) return false;
+  const me = await tg(env, 'getMe'); if (!me.ok) return `getMe: ${me.error_code} ${me.description}`;
   await setMeta(env, 'bot', JSON.stringify({ username: me.result.username, biz: !!me.result.can_connect_to_business, inline: !!me.result.supports_inline_queries }));
   if (done) return true;
   const hook = await tg(env, 'setWebhook', { url: env.PUBLIC_URL + '/tg', secret_token: await hookSecret(env), max_connections: 40, allowed_updates: ['message', 'callback_query', 'inline_query', 'my_chat_member', 'business_connection', 'business_message'] });
-  if (!hook.ok) return false;
+  if (!hook.ok) return `setWebhook: ${hook.error_code} ${hook.description}`;
   await tg(env, 'setMyCommands', { commands: [['flames', 'Мои огоньки'], ['create', 'Позвать друга'], ['business', 'Автоматический учёт и огонёк в имени'], ['userbot', 'Огонёк у имён друзей'], ['privacy', 'Какие данные хранятся'], ['help', 'Как это работает']].map(([command, description]) => ({ command, description })) });
   await tg(env, 'setChatMenuButton', { menu_button: { type: 'web_app', text: 'Огоньки', web_app: { url: env.PUBLIC_URL + '/' } } });
   await tg(env, 'setMyShortDescription', { short_description: 'Огонёк на двоих: держите серию каждый день' });
