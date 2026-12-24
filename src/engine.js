@@ -55,7 +55,8 @@ export async function settle(env, f, today) {
       if (me && !me.blocked && (me.notify || me.remind)) await say(env, uid, saved
         ? `❄️ <b>Серия спасена заморозкой</b>\n\nВчера вы с ${esc(p?.first_name)} не отметились оба. ${days(f.streak)} сохранены, заморозок осталось: ${f.freezes - miss}.`
         : `🧊 <b>Огонёк с ${esc(p?.first_name)} погас</b>\n\nСерия была ${days(f.streak)}. Ваши профили замерзают. Напишите друг другу сегодня, и лёд растает.`,
-        [[{ text: '🔥 Отметиться', callback_data: 'ck:' + f.id }], [app(env, 'Открыть огонёк', '?f=' + f.id)]]);
+        [[{ text: '🔥 Отметиться', callback_data: 'ck:' + f.id }], [app(env, 'Открыть огонёк', '?f=' + f.id)]],
+        lost && { k: 'ice', n: f.streak, w: days(f.streak).replace(/^\d+ /, '') + ', и огонёк погас' });
       if (lost) await syncName(env, uid);
     }
   }
@@ -95,7 +96,7 @@ async function onDay(env, f, day) {
     for (const uid of [f.a, f.b]) {
       const me = await getUser(env, uid), p = await getUser(env, other(f, uid));
       if (me && !me.blocked && await once(env, uid, `ms:${f.id}:${day}`))
-        await say(env, uid, `🏆 <b>${days(f.streak)} вместе с ${esc(p?.first_name)}</b>\n\nОгонёк вырос, а награда уже в коллекции.`, [[app(env, 'Посмотреть награду', '?tab=awards')]]);
+        await say(env, uid, `🏆 <b>${days(f.streak)} вместе с ${esc(p?.first_name)}</b>\n\nОгонёк вырос, а награда уже в коллекции.`, [[app(env, 'Посмотреть награду', '?tab=awards')]], { k: 'cup', n: f.streak, w: days(f.streak).replace(/^\d+ /, '') + ' вместе' });
     }
   }
   for (const uid of [f.a, f.b]) await syncName(env, uid);
@@ -130,7 +131,7 @@ export async function accept(env, me, owner) {
   /* Приглашение и согласие — взаимное действие, это первый день серии */
   await mark(env, f, owner.id, now, 'start');
   f = (await mark(env, f, me.id, now, 'start')).flame;
-  await say(env, owner.id, `🔥 <b>${esc(me.first_name)} теперь держит с вами огонёк</b>\n\nСерия: 1 день. Завтра отметьтесь оба, и будет 2.`, [[app(env, 'Открыть огонёк', '?f=' + f.id)]]);
+  await say(env, owner.id, `🔥 <b>${esc(me.first_name)} теперь держит с вами огонёк</b>\n\nСерия: 1 день. Завтра отметьтесь оба, и будет 2.`, [[app(env, 'Открыть огонёк', '?f=' + f.id)]], { k: 'lit', n: 1, w: 'день вместе' });
   return { flame: f };
 }
 export async function endFlame(env, f, uid) {
@@ -206,7 +207,8 @@ export async function cron(env) {
       l.sort((x, y) => y.streak - x.streak);
       const top = l.slice(0, 8), hrs = Math.floor(l[0].left / 60), m = l[0].left % 60;
       await say(env, uid, `⏳ <b>Огонёк тускнеет</b>\n\n` + top.map(r => `${esc(r.pname)}: ${days(r.streak)}`).join('\n') + (l.length > 8 ? `\nи ещё ${l.length - 8}` : '') + `\n\nДо конца дня ${hrs ? hrs + ' ч ' : ''}${m} мин.`,
-        [...top.map(r => [{ text: `🔥 Отметиться: ${r.pname}`, callback_data: 'ck:' + r.id }]), [app(env, 'Открыть Flamiq')]]);
+        [...top.map(r => [{ text: `🔥 Отметиться: ${r.pname}`, callback_data: 'ck:' + r.id }]), [app(env, 'Открыть Flamiq')]],
+        { k: 'dim', n: `${hrs ? hrs + ' ч ' : ''}${m} мин`, w: 'до конца дня' });
     }
   }
   if (env.USERBOT) {

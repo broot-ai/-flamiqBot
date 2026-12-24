@@ -1,7 +1,8 @@
-import { tg, say, once, esc, days, app, sha, hookSecret } from './tg.js';
+import { tg, say, edit as editMsg, once, esc, days, app, sha, hookSecret, emojis, paint, SLOTS } from './tg.js';
 import * as E from './engine.js';
 import { both } from './api.js';
 import { LIST, claim, parse, run } from './commands.js';
+import { setEmoji } from './emoji.js';
 
 export const inviteUrl = (bot, u) => `https://t.me/${bot}?start=i_${u.link}`;
 export const shareUrl = (bot, u) => 'https://t.me/share/url?url=' + encodeURIComponent(inviteUrl(bot, u)) + '&text=' + encodeURIComponent('Давай держать огонёк 🔥 Каждый день без пропусков');
@@ -54,6 +55,9 @@ async function onMessage(env, m) {
   if (m.chat.type !== 'private' || !m.from || m.from.is_bot) return;
   if (m.contact) return; /* номер пришёл из входа в приложении */
   const me = await E.touchUser(env, m.from, true), bot = (await botInfo(env)).username;
+  /* Владелец присылает премиум-эмодзи и выбирает, что им заменить */
+  const own = String(me.id) === env.ADMIN_ID && !/^\//.test(m.text || '') && ((m.entities || []).find(e => e.type === 'custom_emoji')?.custom_emoji_id || m.sticker?.custom_emoji_id);
+  if (own) return say(env, me.id, '<b>Что заменить этим эмодзи?</b>\n\nОн появится во всех сообщениях бота.', Object.entries(SLOTS).map(([k, [g, t]]) => ({ text: `${g} ${t}`, callback_data: `em:${k}:${own}` })).reduce((a, x, i) => (i % 2 ? a.at(-1).push(x) : a.push([x]), a), []));
   const [cmd, arg] = (m.text || '').trim().split(/\s+/), c = cmd.split('@')[0];
   if (c === '/start' && arg?.startsWith('i_')) return showInvite(env, me, arg.slice(2));
   if (c === '/start' && arg?.startsWith('p_')) return say(env, me.id, 'Откройте профиль в приложении.', [[app(env, 'Открыть профиль', '?p=' + encodeURIComponent(arg.slice(2)))]]);
@@ -73,7 +77,8 @@ async function onMessage(env, m) {
     const [u, un, f, av, ac, bz, b] = [await q('SELECT COUNT(*) n FROM users'), await q('SELECT COUNT(*) n FROM users WHERE created>?', d - 864e5), await q("SELECT COUNT(*) n FROM flames WHERE status='active' AND streak>0"), await q("SELECT ROUND(AVG(streak),1) n FROM flames WHERE status='active' AND streak>0"), await q('SELECT COUNT(DISTINCT uid) n FROM activity WHERE ts>?', d - 864e5), await q('SELECT COUNT(DISTINCT uid) n FROM biz WHERE enabled=1'), await botInfo(env)];
     return say(env, me.id, `<b>Статистика</b>\nПодробно: Профиль → Админка\n\nПользователей: ${u} (+${un} за сутки)\nАктивны за сутки: ${ac}\nГорящих огоньков: ${f}\nСредняя серия: ${av ?? 0}\nПодключили аккаунт: ${bz}\n\nBusiness Mode: ${b.biz ? 'включён' : 'выключен в BotFather'}\nInline Mode: ${b.inline ? 'включён' : 'выключен в BotFather'}`);
   }
-  return say(env, me.id, `<b>Огонёк на двоих</b> 🔥\n\n1. Отправьте другу ссылку.\n2. Каждый день отмечайтесь оба.\n3. Пропустили день — огонёк гаснет. Одна заморозка есть сразу, новая даётся за каждые 7 дней.\n\nЧтобы не отмечаться руками, подключите бота к аккаунту: /business`, [[{ text: 'Позвать друга', url: shareUrl(bot, me) }], [app(env, 'Открыть Flamiq')]]);
+  return say(env, me.id, `<b>Огонёк на двоих</b> 🔥\n\n1. Отправьте другу ссылку.\n2. Каждый день отмечайтесь оба.\n3. Пропустили день — огонёк гаснет. Одна заморозка есть сразу, новая даётся за каждые 7 дней.\n\nЧтобы не отмечаться руками, подключите бота к аккаунту: /business`, [[{ text: 'Позвать друга', url: shareUrl(bot, me) }], [app(env, 'Открыть Flamiq')]],
+    { k: 'lit', n: 'Огонёк на двоих', w: 'Не дайте ему погаснуть' });
 }
 
 async function showInvite(env, me, token) {
@@ -85,11 +90,16 @@ async function showInvite(env, me, token) {
   return say(env, me.id, `🔥 <b>${esc(o.first_name)} зовёт вас держать огонёк</b>\n\nОтмечайтесь оба каждый день, и серия будет расти.`, [[{ text: 'Зажечь огонёк', callback_data: 'ac:' + token }], [{ text: 'Отказаться', callback_data: 'no' }]]);
 }
 
+const lit = (env, o, f) => [`🔥 <b>Огонёк с ${esc(o.first_name)} горит</b>\n\nСерия: ${days(f.streak)}.`, [[app(env, 'Открыть огонёк', '?f=' + f.id)]], { k: 'lit', n: f.streak, w: days(f.streak).replace(/^\d+ /, '') + ' вместе' }];
 async function onCallback(env, q, later) {
   const me = await E.touchUser(env, q.from, true), d = q.data || '', msg = q.message;
   const answer = (text, alert) => tg(env, 'answerCallbackQuery', { callback_query_id: q.id, text, show_alert: !!alert });
-  const edit = (text, rows) => msg && tg(env, 'editMessageText', { chat_id: msg.chat.id, message_id: msg.message_id, text, parse_mode: 'HTML', reply_markup: { inline_keyboard: rows || [] } });
+  const edit = (text, rows, card) => editMsg(env, msg, text, rows, card);
   if (d === 'nopromo') { await env.DB.prepare('UPDATE users SET ub_skip=1 WHERE id=?').bind(me.id).run(); if (msg) await tg(env, 'deleteMessage', { chat_id: msg.chat.id, message_id: msg.message_id }); return answer('Больше не предложим. Включить можно в профиле.'); }
+  if (d.startsWith('em:') && String(me.id) === env.ADMIN_ID) {
+    const [, k, id] = d.split(':'); if (!SLOTS[k] || !/^\d{5,25}$/.test(id)) return answer();
+    await setEmoji(env, k, id); await edit(`${SLOTS[k][0]} <b>Эмодзи заменён</b>\n\nТеперь он стоит на месте «${SLOTS[k][1]}» во всех сообщениях бота.`, [[app(env, 'Все эмодзи', '?admin=emoji')]]); return answer();
+  }
   if (d === 'no') { await edit('Приглашение отклонено.'); return answer(); }
   if (d.startsWith('ac:')) {
     const o = await E.byLink(env, d.slice(3));
@@ -97,7 +107,7 @@ async function onCallback(env, q, later) {
     const r = await E.accept(env, me, o);
     if (r.error) return answer(r.error, true);
     if (!r.dup) later(both(env, r.flame));
-    await edit(`🔥 <b>Огонёк с ${esc(o.first_name)} горит</b>\n\nСерия: ${days(r.flame.streak)}.`, [[app(env, 'Открыть огонёк', '?f=' + r.flame.id)]]);
+    await edit(...lit(env, o, r.flame));
     return answer();
   }
   if (d.startsWith('rq:')) {
@@ -105,7 +115,7 @@ async function onCallback(env, q, later) {
     if (!u) return answer('Этот запрос уже не действует.', true);
     const r = await E.accept(env, me, u); if (r.error) return answer(r.error, true);
     if (!r.dup) later(both(env, r.flame));
-    await edit(`🔥 <b>Огонёк с ${esc(u.first_name)} горит</b>\n\nСерия: ${days(r.flame.streak)}.`, [[app(env, 'Открыть огонёк', '?f=' + r.flame.id)]]);
+    await edit(...lit(env, u, r.flame));
     return answer();
   }
   if (d.startsWith('ck:')) {
@@ -172,6 +182,7 @@ async function dotCommand(env, c, m) {
   if (!await claim(env, c.uid, m.chat.id, m.date, m.text)) return;
   const r = await run(env, c.uid, m.chat.id, m.text, m.date); if (!r) return;
   const base = { business_connection_id: c.id, chat_id: m.chat.id, text: r.text, link_preview_options: { is_disabled: true }, reply_markup: { inline_keyboard: [[{ text: r.label, url: r.url }]] } };
-  const e = await tg(env, 'editMessageText', { ...base, message_id: m.message_id });
-  if (!e.ok) await tg(env, 'sendMessage', base);
+  /* Премиум-эмодзи в чужом чате разрешены не всем, поэтому рядом всегда есть обычный вариант */
+  const { map } = await emojis(env), nice = { ...base, text: paint(esc(r.text), map), parse_mode: 'HTML' }, id = { message_id: m.message_id };
+  for (const [method, body] of [...(nice.text.includes('<tg-emoji') ? [['editMessageText', { ...nice, ...id }]] : []), ['editMessageText', { ...base, ...id }], ['sendMessage', base]]) if ((await tg(env, method, body)).ok) return;
 }

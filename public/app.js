@@ -6,7 +6,7 @@ const days = (n, only) => { const a = n % 10, b = n % 100, w = a === 1 && b !== 
 const left = m => { const h = Math.floor(m / 60), r = m % 60; return [h && h + ' ч', (r || !h) && r + ' мин'].filter(Boolean).join(' '); };
 const hap = (t = 'light') => { try { t === 'ok' ? tg.HapticFeedback.notificationOccurred('success') : t === 'err' ? tg.HapticFeedback.notificationOccurred('error') : tg.HapticFeedback.impactOccurred(t); } catch {} };
 const q = new URLSearchParams(location.search);
-let S, tab = q.get('tab') || 'home', open = q.get('f') || (q.get('how') ? 'how' : q.get('p') ? 'p:' + q.get('p') : null), F, busy = false, tt;
+let S, tab = q.get('tab') || 'home', open = q.get('f') || (q.get('how') ? 'how' : q.get('emoji') ? 'glass' : q.get('admin') === 'emoji' ? 'emoji' : q.get('p') ? 'p:' + q.get('p') : null), F, busy = false, tt;
 
 async function call(path, body) {
   let r; try { r = await fetch('/api/' + path, { method: body ? 'POST' : 'GET', headers: { 'x-init-data': tg?.initData || '', 'content-type': 'application/json' }, body: body && JSON.stringify(body) }); } catch { throw new Error('Нет связи. Проверьте интернет и попробуйте ещё раз.'); }
@@ -60,10 +60,19 @@ async function pair(f, done) {
   half(g, 0, S.me.name); half(g, 512, f.name); done(c);
   const [a, b] = await Promise.all([photo(f.id, 'me'), photo(f.id, 'peer')]); if (a || b) { half(g, 0, S.me.name, a); half(g, 512, f.name, b); done(c); }
 }
+/* Сообщения считаются сами: главное действие — написать. Иначе день закрывают отметками, и рядом есть объяснение */
+const mainBtn = f => {
+  const ice = f.lost ? ' icy' : '', q = '<button class="qm" data-a="why" aria-label="Зачем отмечаться">?</button>';
+  if (f.auto && !(f.me && f.peer)) {
+    if (f.me) return `<button class="btn${ice}" data-a="nudge" data-id="${f.id}">Напомнить другу</button>`;
+    return (f.username ? `<button class="btn${ice}" data-a="tgopen" data-k="${esc(f.username)}">${f.lost ? 'Написать и растопить лёд' : 'Написать другу'}</button>` : `<p class="note mid">Напишите другу в Telegram, и сообщение засчитается само.</p>`) + `<div class="man"><button class="link" data-a="check" data-id="${f.id}">Отметиться вручную</button>${q}</div>`;
+  }
+  return !f.me ? `<div class="ck"><button class="btn${ice}" data-a="check" data-id="${f.id}">${f.lost ? 'Растопить лёд' : 'Отметиться'}</button>${q}</div>` : !f.peer ? `<button class="btn" data-a="nudge" data-id="${f.id}">Напомнить другу</button>` : '';
+};
 const hero = f => `<div class="stage"></div>
   <div class="count${f.lost ? ' ice' : ''}">${f.lost ? `<b class="w">Огонёк погас ${ago(f.lost.days)}</b>Серия была ${days(f.lost.n)}. ${esc(blame(f))}` : `<b>${f.streak}</b>${days(f.streak, 1)} подряд`}<div class="dim small">${esc(status(f))}</div></div>
   <div class="duo">${['me', 'peer'].map(w => `<div>${ava(f, w, 'big')}<b>${w === 'me' ? 'Вы' : esc(f.name)}</b><span class="small${f[w] ? ' hot' : cold(f, w) > .05 ? ' cool' : ' dim'}">${mood(f, w)}</span></div>`).join('')}</div>
-  ${!f.me ? `<button class="btn${f.lost ? ' icy' : ''}" data-a="check" data-id="${f.id}">${f.lost ? 'Растопить лёд' : 'Отметиться'}</button>` : !f.peer ? `<button class="btn" data-a="nudge" data-id="${f.id}">Напомнить другу</button>` : ''}`;
+${mainBtn(f)}`;
 function light(f) {
   const p = $('.stage'); fillPhotos(); if (!p) return;
   if (f?.lost) { const c = Math.min(1, .35 + .22 * f.lost.days) * (f.me || f.peer ? .5 : 1); F = null; return pair(f, x => { if (p.isConnected) F = cube(p, c, x); }); }
@@ -206,6 +215,7 @@ function profile() {
     ${feat('people', 'ub', 'Огонёк у имён друзей', m.ub_on ? 'Видите только вы' : 'Вместо «Аня» будет «' + named('Аня', 12) + '». Видите только вы', m.ub_on, 'ubn')}
     ${sws('show_name', m.show_name, 'Огонёк у моего имени', (m.name_tag ? 'Все видят: ' : 'Все увидят: ') + esc(named(m.name, top || 1)), 'me')}
     ${nav2('brush', 'style', 'Вид огонька', `Сейчас: ${esc(named(ex ? ex.name : 'Аня', 12))}`)}
+    ${S.pack ? `<button class="row" data-a="emoji">${eimg('orange', 'e36')}<span class="t"><b>Стеклянный огонёк</b><span class="dim small wrap">Премиум-эмодзи рядом с именем и в чатах</span></span>${ARR}</button>` : ''}
   </div>
   <h2>Напоминания</h2><div class="box">
     ${sws('remind', m.remind, 'Если огонёк тускнеет', 'Напомним, когда вы сегодня ещё не писали', 'bell')}
@@ -216,7 +226,7 @@ function profile() {
     ${nav2('link', 'links', 'Мои ссылки', 'Позвать друга, профиль для соцсетей')}
     ${nav2('dot', 'cmds', 'Команды в чатах', 'Напишите .огонь другу, и он увидит вашу серию')}
     ${nav2('info', 'how', 'Как это работает', 'Как огонёк горит, гаснет и замерзает')}</div>
-  ${m.owner ? `<h2>Для владельца</h2><div class="box">${nav2('shield', 'admin', 'Админка', 'Люди, огоньки и поиск')}</div>` : ''}
+  ${m.owner ? `<h2>Для владельца</h2><div class="box">${nav2('shield', 'admin', 'Админка', 'Люди, огоньки и поиск')}${nav2('brush', 'aemoji', 'Эмодзи в сообщениях', 'Заменить на премиум-эмодзи')}</div>` : ''}
   <button class="link red" data-a="del">Удалить аккаунт</button>`;
   fillPhotos();
   if (m.ub_on) call('ub', { op: 'status' }).then(u => { const e = $('#ubn'); if (e) e.textContent = u.error || (u.tagged ? `Стоит у друзей: ${u.tagged}. Видите только вы` : 'Скоро появится. Друг должен быть в контактах'); }).catch(() => {});
@@ -273,7 +283,7 @@ function cmdsPage() {
 function render() {
   back(); nav.hidden = !!open; clearTimeout(demoT);
   nav.innerHTML = [['home', 'Огоньки', IC.me[1]], ['awards', 'Награды', '<path d="M7 3h10v2h3.500v2.500A4.500 4.500 0 0 1 16.500 12 5 5 0 0 1 13.200 14v3H16v3H8v-3h2.800v-3a5 5 0 0 1-3.300-2A4.500 4.500 0 0 1 3.500 7.500V5H7Zm0 4H5.500c0 1.300.6 2.200 1.600 2.600ZM17 7v2.600c1-.4 1.500-1.300 1.500-2.600Z"/>'], ['me', 'Профиль', '<circle cx="12" cy="7.500" r="4.200"/><path d="M3.800 20.500c0-4.200 3.500-7 8.200-7s8.200 2.800 8.200 7z"/>']].map(([k, t, p]) => `<button data-a="tab" data-k="${k}"${k === tab ? ' aria-current="page"' : ''}><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">${p}</svg>${t}</button>`).join('');
-  if (open === 'how') return howPage(); if (open === 'links') return linksPage(); if (open === 'cmds') return cmdsPage(); if (open === 'admin') return adminPage(); if (open?.startsWith('u:')) return personPage(open.slice(2)); if (open?.startsWith('p:')) return profilePage(open.slice(2)); if (open?.startsWith('s:')) return storyPage(open.slice(2)); if (open) return flamePage(); ({ home, awards, me: profile }[tab] || home)();
+  if (open === 'how') return howPage(); if (open === 'links') return linksPage(); if (open === 'cmds') return cmdsPage(); if (open === 'admin') return adminPage(); if (open === 'glass') return emojiPage(); if (open === 'emoji') return adminEmoji(); if (open?.startsWith('u:')) return personPage(open.slice(2)); if (open?.startsWith('p:')) return profilePage(open.slice(2)); if (open?.startsWith('s:')) return storyPage(open.slice(2)); if (open) return flamePage(); ({ home, awards, me: profile }[tab] || home)();
 }
 const refresh = async () => { S = await call('me'); if ($('#sheet').hidden) render(); };
 
@@ -315,7 +325,46 @@ function ubSheet0(u) {
   ${ubAuto ? '<div class="two foot"><button class="btn alt" data-a="close">Не сейчас</button><button class="btn alt" data-a="ubskip">Не интересно</button></div>' : ''}`);
 }
 
+/* ---- фирменный огонёк: премиум-эмодзи ---- */
+let EM = 'orange';
+const eimg = (k, cls = '') => `<img class="${cls}" src="/emoji/${k}.webp" alt="" draggable="false">`;
+function emojiPage() {
+  const P = S.pack, prem = !!tg?.initDataUnsafe?.user?.is_premium;
+  if (!P) { root.innerHTML = '<h1 class="mid">Стеклянный огонёк</h1><p class="dim mid">Набор ещё создаётся. Загляните через пару минут.</p>'; return; }
+  const c = P.list.find(x => x.k === EM) || P.list[0];
+  root.innerHTML = `<h1 class="mid">Стеклянный огонёк</h1><div class="ebig e-${c.k}">${eimg(c.k)}</div><div class="ename"><b>${esc(S.me.name)}</b>${eimg(c.k)}</div><p class="dim small mid">Так вас увидят в Telegram</p>
+    <div class="egrid">${P.list.map(x => `<button data-a="epick" data-k="${x.k}" aria-pressed="${x.k === c.k}">${eimg(x.k)}<span class="small">${x.t}</span></button>`).join('')}</div>
+    ${prem ? '<button class="btn" data-a="eset">Поставить рядом с именем</button>' : '<p class="note mid">Значок рядом с именем и анимированные эмодзи в чатах Telegram даёт только с Premium. Без него работает обычный 🔥 у имени: Профиль, «Огонёк у моего имени».</p>'}
+    <button class="btn${prem ? ' alt' : ''}" data-a="epack">Добавить набор в Telegram</button>
+    <p class="dim small mid" style="margin-top:12px">Набор из ${P.list.length} огоньков появится среди ваших эмодзи: их можно вставлять в сообщения.</p>`;
+}
+/* ---- эмодзи в сообщениях бота, только владелец ---- */
+let EA = null;
+const eprev = x => { const k = EA.pack && Object.keys(EA.ids).find(k => EA.ids[k] === x.id); return k ? eimg(k, 'e36') : `<span class="e36">${x.g}</span>`; };
+async function adminEmoji(fresh) {
+  if (!fresh) { root.innerHTML = '<div class="sk"></div>'; try { EA = await call('admin/emoji'); } catch (e) { open = trail.pop() || null; toast(e.message); return render(); } if (open !== 'emoji') return; }
+  root.innerHTML = `<h1 class="mid">Эмодзи в сообщениях</h1><p class="dim">Нажмите на эмодзи, чтобы заменить его во всех сообщениях бота. Чтобы поставить любой другой премиум-эмодзи, просто пришлите его боту.</p>
+    <div class="box">${EA.slots.map(x => `<button class="row" data-a="eslot" data-k="${x.k}">${eprev(x)}<span class="t"><b>${x.t}</b><span class="dim small">${x.id ? (Object.values(EA.ids).includes(x.id) ? 'Стеклянный огонёк' : 'Ваш премиум-эмодзи') : 'Обычный'}</span></span>${ARR}</button>`).join('')}</div>
+    <button class="btn" data-a="etest">Прислать пример в чат</button><button class="btn alt" data-a="ebot">Прислать боту свой эмодзи</button>${EA.pack ? '' : '<p class="note" style="margin-top:12px">Фирменный набор ещё создаётся.</p>'}`;
+}
+function slotSheet(k) {
+  const x = EA.slots.find(y => y.k === k);
+  sheet(`<h2 class="mid">${x.t}</h2><div class="egrid">${EA.pack ? Object.keys(EA.ids).map(c => `<button data-a="eput" data-k="${k}" data-v="${c}" aria-pressed="${x.id === EA.ids[c]}">${eimg(c)}</button>`).join('') : ''}</div><button class="btn alt" data-a="eput" data-k="${k}" data-v="plain">Обычный ${x.g}</button>${x.own ? `<button class="btn alt" data-a="eput" data-k="${k}" data-v="brand">Как было сначала</button>` : ''}<p class="dim small mid" style="margin-top:12px">Свой премиум-эмодзи пришлите боту в чат, он спросит, куда его поставить.</p>`);
+}
+
 const acts = {
+  why: () => { hap(); const on = S.biz.on || S.me.ub_on; sheet(`<h2>Зачем отмечаться</h2><p>Отметка говорит: «сегодня я здесь». Когда за день отметились оба, серия растёт на один. Если нет, огонёк гаснет.</p><p>${on ? 'У вас сообщения засчитываются сами, поэтому отмечаться почти никогда не нужно. Кнопка пригодится, если вы виделись вживую или говорили в другом приложении.' : 'Кнопка нужна, пока Flamiq не видит вашу переписку. Включите «Считать переписку», и день будет засчитываться от обычных сообщений. Хватит, если это сделает один из вас.'}</p>${on ? '<button class="btn" data-a="close">Понятно</button>' : '<button class="btn" data-a="biz">Считать переписку</button><button class="btn alt" data-a="close">Буду отмечаться сам</button>'}`); },
+  emoji: () => { hap(); go('glass'); }, epick: b => { hap(); EM = b.dataset.k; emojiPage(); },
+  epack: () => { hap(); const u = 'https://t.me/addemoji/' + S.pack.name; tg?.openTelegramLink ? tg.openTelegramLink(u) : window.open(u); },
+  eset: b => run(b, async () => {
+    if (!can('8.0') || !tg.setEmojiStatus) throw new Error('Обновите Telegram, чтобы ставить значок рядом с именем.');
+    const why = await new Promise(r => { const off = e => { tg.offEvent('emojiStatusFailed', off); r(e?.error || 'UNKNOWN_ERROR'); }; tg.onEvent('emojiStatusFailed', off); tg.setEmojiStatus(S.pack.list.find(x => x.k === EM).id, {}, ok => { if (ok) { tg.offEvent('emojiStatusFailed', off); r(null); } else setTimeout(() => off(), 300); }); });
+    if (!why) { hap('ok'); toast('Готово. Огонёк стоит рядом с вашим именем'); } else if (why !== 'USER_DECLINED') throw new Error('Telegram не поставил значок. Попробуйте ещё раз.');
+  }),
+  aemoji: () => { hap(); go('emoji'); }, eslot: b => { hap(); slotSheet(b.dataset.k); },
+  eput: b => run(b, async () => { EA = await call('admin/emoji', { k: b.dataset.k, v: b.dataset.v }); hap('ok'); closeSheet(); adminEmoji(true); }),
+  etest: b => run(b, async () => { await call('admin/emojitest', {}); hap('ok'); toast('Отправлено, посмотрите чат с ботом'); }),
+  ebot: () => { const u = 'https://t.me/' + S.bot; tg?.openTelegramLink ? tg.openTelegramLink(u) : window.open(u); },
   copyid: b => copy(b.dataset.k, 'ID скопирован'), copyurl: b => copy(b.dataset.k, 'Ссылка скопирована'), copycmd: b => copy(b.dataset.k, 'Команда скопирована'),
   sendurl: b => { hap(); const u = 'https://t.me/share/url?url=' + encodeURIComponent(b.dataset.k); tg?.openTelegramLink ? tg.openTelegramLink(u) : window.open(u); },
   newslug: async b => { if (await ask('Старая ссылка на профиль перестанет работать, в том числе в соцсетях. Сменить?')) run(b, async () => { S = await call('slug', {}); render(); toast('Ссылка изменена'); }); },

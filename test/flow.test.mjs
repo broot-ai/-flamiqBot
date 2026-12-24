@@ -1,6 +1,6 @@
 import test from 'node:test'; import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite'; import { readFileSync } from 'node:fs';
-import worker from '../src/index.js'; import * as E from '../src/engine.js'; import { hmac, hex, hookSecret } from '../src/tg.js'; import { ensureSetup } from '../src/bot.js'; import { nice, picture } from '../src/promo.js'; import { Userbot, saveApi } from '../src/userbot.js';
+import worker from '../src/index.js'; import * as E from '../src/engine.js'; import { hmac, hex, hookSecret, resetOff, rich, SLOTS } from '../src/tg.js'; import { ensureSetup } from '../src/bot.js'; import { nice, picture } from '../src/promo.js'; import { Userbot, saveApi } from '../src/userbot.js';
 
 function d1() {
   const db = new DatabaseSync(':memory:'); for (const f of ['0001_init', '0002_userbot', '0003_stories', '0004_admin', '0005_promo', '0006_tag_style']) db.exec(readFileSync(new URL(`../migrations/${f}.sql`, import.meta.url), 'utf8'));
@@ -9,9 +9,11 @@ function d1() {
 }
 const real = Date.now; let clock;
 const at = s => { clock = Date.parse(s); Date.now = () => clock; };
-function mk() {
+function mk(t0 = {}) {
+  resetOff();
   const calls = [], conn = { id: 'C1', user: { id: 1, first_name: 'Аня', last_name: 'Ким' }, is_enabled: true, rights: { can_edit_name: true } };
   globalThis.fetch = async (u, o) => { const m = String(u).split('/').pop(), b = typeof o.body === 'string' ? JSON.parse(o.body) : Object.fromEntries(o.body); calls.push([m, b]);
+    if (!t0.rich && (m === 'sendRichMessage' || m === 'sendWidget' || b.rich_message)) return Response.json({ ok: false, error_code: m.startsWith('send') ? 404 : 400, description: 'method not found' });
     let result = true; if (m === 'getMe') result = { username: 'testbot', can_connect_to_business: true }; if (m === 'getBusinessConnection') result = structuredClone(conn);
     if (m === 'setBusinessAccountName') { conn.user.first_name = b.first_name; conn.user.last_name = b.last_name; } return Response.json({ ok: true, result }); };
   const env = { DB: d1(), BOT_TOKEN: '1:T', PUBLIC_URL: 'https://x.test', ADMIN_ID: '1', APP_NAME: 'F' }; let uid = 0;
@@ -171,4 +173,30 @@ test('вид огонька: место и цифры меняются без с
 test('удаление аккаунта стирает всё', async () => {
   at('2026-12-25T10:00:00Z'); const t = mk(); await t.pair(); await t.api(1, 'delete', {});
   for (const [q] of [['SELECT * FROM users WHERE id=1'], ['SELECT * FROM flames'], ['SELECT * FROM activity'], ['SELECT * FROM awards WHERE uid=1']]) assert.equal(t.env.DB.raw.prepare(q).all().length, 0); Date.now = real;
+});
+
+test('сообщения: карточка с подписью, Rich Message, премиум-эмодзи и запасной обычный текст', async () => {
+  at('2026-12-25T10:00:00Z'); const t = mk({ rich: true }); await t.pair(); const put = (k, v) => t.env.DB.raw.prepare('INSERT OR REPLACE INTO meta(k,v) VALUES(?,?)').run(k, v);
+  const w = t.calls.find(c => c[0] === 'sendWidget'); assert.match(w[1].html, /<svg/); assert.match(w[1].caption, /держит с вами огонёк/); assert.ok(!/clipPath|<image|fetch\(|src=/.test(w[1].html));
+  put('pack', JSON.stringify({ name: 'g_by_testbot', ids: { orange: '111111', ice: '222222', gold: '333333', ash: '444444' } })); const { dropEmojis } = await import('../src/tg.js'); dropEmojis(t.env);
+  t.calls.length = 0; await t.hook({ message: { chat: { id: 1, type: 'private' }, from: { id: 1, first_name: 'U1' }, text: '/flames' } });
+  const r = t.calls.find(c => c[0] === 'sendRichMessage')[1]; assert.match(r.rich_message.html, /^<h3>Ваши огоньки<\/h3>/); assert.equal(r.reply_markup.inline_keyboard[0][0].icon_custom_emoji_id, '111111'); assert.ok(!r.reply_markup.inline_keyboard[0][0].text.includes('🔥'));
+  /* владелец присылает свой эмодзи и ставит его на место огонька; другим это недоступно */
+  const own = id => t.hook({ message: { chat: { id, type: 'private' }, from: { id, first_name: 'U' + id }, text: '😎', entities: [{ type: 'custom_emoji', offset: 0, length: 2, custom_emoji_id: '555555' }] } });
+  t.calls.length = 0; await own(1); assert.ok(JSON.stringify(t.calls).includes('em:fire:555555')); t.calls.length = 0; await own(2); assert.ok(!JSON.stringify(t.calls).includes('em:fire'));
+  const cb = (id, data) => t.hook({ callback_query: { id: 'q' + id, from: { id, first_name: 'U' + id }, data, message: { message_id: 5, chat: { id } } } });
+  await cb(2, 'em:fire:666666'); await cb(1, 'em:fire:555555'); t.calls.length = 0; await t.api(1, 'admin/emojitest', {}); assert.match(JSON.stringify(t.calls), /emoji-id=\\"555555\\"/); assert.ok(!JSON.stringify(t.calls).includes('666666'));
+  assert.equal((await t.api(2, 'admin/emoji')).s, 404); assert.equal((await t.api(1, 'admin/emoji', { k: 'fire', v: 'plain' })).slots[0].id, null); assert.equal((await t.api(1, 'admin/emoji', { k: 'fire', v: 'brand' })).slots[0].id, '111111');
+  /* Telegram отказал в оформлении: уходит обычный текст; человек заблокировал бота: дальше не пробуем */
+  const { say } = await import('../src/tg.js'), sent = []; let code = 400;
+  globalThis.fetch = async (u, o) => { const m = String(u).split('/').pop(), b = JSON.parse(o.body); sent.push(m); return Response.json(code === 400 && m === 'sendMessage' && !o.body.includes('tg-emoji') ? { ok: true, result: b } : { ok: false, error_code: code, description: 'Bad Request' }); };
+  assert.equal((await say(t.env, 2, '🔥 <b>Привет</b>', null, { k: 'lit', n: 1 })).via, 'sendMessage'); assert.deepEqual(sent, ['sendWidget', 'sendRichMessage', 'sendRichMessage', 'sendMessage', 'sendMessage']);
+  sent.length = 0; code = 403; await say(t.env, 2, 'x', null, { k: 'lit', n: 1 }); assert.equal(sent.length, 1);
+});
+test('фирменный набор: создаётся один раз и попадает в приложение; «пишите» вместо отметки, когда чат считается', async () => {
+  at('2026-12-25T10:00:00Z'); const t = mk(); await t.pair(); const { ensurePack } = await import('../src/emoji.js'); t.env.ASSETS = { fetch: async r => new Response(readFileSync(new URL('../public' + new URL(r.url).pathname, import.meta.url))) };
+  const base = globalThis.fetch; let made = 0; globalThis.fetch = async (u, o) => { const m = String(u).split('/').pop(); if (m === 'getStickerSet') return Response.json(made ? { ok: true, result: { stickers: Array.from({ length: 8 }, (_, i) => ({ custom_emoji_id: String(1000 + i) })) } } : { ok: false, error_code: 400, description: 'STICKERSET_INVALID' }); if (m === 'createNewStickerSet') { made++; assert.equal([...o.body.values()].filter(x => x instanceof Blob).length, 8); assert.equal(o.body.get('name'), 'glass_flame_by_testbot'); } return base(u, o); };
+  assert.equal((await t.api(1, 'me')).pack, null); await ensurePack(t.env); await ensurePack(t.env); assert.equal(made, 1);
+  let m = await t.api(1, 'me'); assert.equal(m.pack.list.length, 8); assert.equal(m.pack.list[0].id, '1000'); assert.equal(m.flames[0].auto, false);
+  await t.hook({ business_connection: t.conn }); assert.equal((await t.api(2, 'me')).flames[0].auto, true);
 });

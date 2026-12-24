@@ -1,8 +1,9 @@
-import { checkInit, rid, once, say, esc, days, tg } from './tg.js';
+import { checkInit, rid, once, say, esc, days, tg, emojis, SLOTS, COLORS } from './tg.js';
 import * as E from './engine.js';
 import { getApi, isOwner, ubCall } from './userbot.js';
 import { sendPromo, userPhoto } from './promo.js';
 import { admin } from './admin.js';
+import { emojiAdmin, setEmoji } from './emoji.js';
 import { appUrl, profileUrl, botInfo, inviteUrl, shareUrl, checkin } from './bot.js';
 
 const json = (d, s = 200) => new Response(JSON.stringify(d), { status: s, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
@@ -20,7 +21,9 @@ async function view(env, f, uid, p) {
     if (e) { const was = (await env.DB.prepare('SELECT uid FROM activity WHERE flame=? AND day=?').bind(f.id, e.day).all()).results.map(x => x.uid); lost = { n: e.n, days: t.day - e.day, me: was.includes(uid), peer: was.includes(p?.id) }; }
   }
   const st = await E.stats(env, f);
-  return { id: f.id, lost, msgs: st.msgs, talk: st.days, name: p?.first_name || 'Друг', username: p?.username, streak: f.streak, best: f.best, freezes: f.freezes, me: act.includes(uid), peer: act.includes(p?.id), left: 1440 - t.min, today: t.day, tz: f.tz, created: f.created };
+  /* Считает ли сообщения кто-то из двоих: тогда отмечаться руками не нужно */
+  const auto = !!(await env.DB.prepare('SELECT EXISTS(SELECT 1 FROM users WHERE id IN (?1,?2) AND ub_on=1) OR EXISTS(SELECT 1 FROM biz WHERE uid IN (?1,?2) AND enabled=1) x').bind(f.a, f.b).first()).x;
+  return { id: f.id, auto, lost, msgs: st.msgs, talk: st.days, name: p?.first_name || 'Друг', username: p?.username, streak: f.streak, best: f.best, freezes: f.freezes, me: act.includes(uid), peer: act.includes(p?.id), left: 1440 - t.min, today: t.day, tz: f.tz, created: f.created };
 }
 async function state(env, me) {
   const rows = (await env.DB.prepare("SELECT * FROM flames WHERE (a=?1 OR b=?1) AND status='active'").bind(me.id).all()).results;
@@ -29,7 +32,9 @@ async function state(env, me) {
   flames.sort((x, y) => (x.me - y.me) || (y.streak - x.streak));
   const b = await botInfo(env), c = await E.bizOf(env, me.id), rights = JSON.parse(c?.rights || '{}');
   const awards = (await env.DB.prepare('SELECT n, ts FROM awards WHERE uid=?').bind(me.id).all()).results;
+  const { pack } = await emojis(env);
   return {
+    pack: pack.ids ? { name: pack.name, list: Object.entries(COLORS).filter(([k]) => pack.ids[k]).map(([k, [t]]) => ({ k, t, id: pack.ids[k] })) } : null,
     bot: b.username, app: appUrl(b), profile: await profileUrl(env, me), web: `${env.PUBLIC_URL}/u/${await E.slugOf(env, me)}`, flames, awards, link: inviteUrl(b.username, me), share: shareUrl(b.username, me),
     me: { name: me.first_name, tz: me.tz, tz_set: !!me.tz_set, remind: !!me.remind, remind_hour: me.remind_hour, notify: !!me.notify, show_name: !!me.show_name, name_tag: me.name_tag, tag_pos: me.tag_pos, tag_num: me.tag_num, ub_on: !!me.ub_on, ub_skip: !!me.ub_skip, ub_ready: !!await getApi(env), owner: isOwner(env, me.id) },
     biz: { available: !!b.biz, on: !!c, can_name: !!rights.can_edit_name, can_reply: !!rights.can_reply, seen: c?.seen || null }
@@ -43,6 +48,17 @@ export async function api(env, req, url, later = p => p) {
   if (!u) return bad('Откройте приложение заново из бота.', 401);
   let me = await E.touchUser(env, u, u.allows_write_to_pm);
   const path = url.pathname.slice(5), post = req.method === 'POST';
+  if (path === 'admin/emoji' && isOwner(env, me.id)) {
+    if (post) {
+      const { k, v } = await req.json().catch(() => ({})), { pack } = await emojis(env); if (!SLOTS[k]) return bad('Нет такого эмодзи.');
+      if (v === 'plain') await setEmoji(env, k, ''); else if (v === 'brand') await setEmoji(env, k, null); else if (pack.ids?.[v]) await setEmoji(env, k, pack.ids[v]); else return bad('Нет такого варианта.');
+    }
+    return json(await emojiAdmin(env));
+  }
+  if (path === 'admin/emojitest' && post && isOwner(env, me.id)) {
+    const r = await say(env, me.id, Object.values(SLOTS).map(s => s[0]).join(' ') + '\n\nТак эмодзи выглядят в сообщениях бота.', [[{ text: '🔥 Кнопка с эмодзи', callback_data: 'x' }]]);
+    return r.ok ? json({ ok: true }) : bad('Не отправилось: ' + r.description);
+  }
   if (path.startsWith('admin/')) return isOwner(env, me.id) && !post ? admin(env, path.slice(6), url.searchParams, json, bad) : bad('Нет такого адреса.', 404);
   if (!post) {
     if (path === 'me') return json(await state(env, me));

@@ -1,5 +1,5 @@
 import widths from './widths.js';
-import { tg, esc, app } from './tg.js';
+import { tg, say, esc, app, emojis, paint, buttons } from './tg.js';
 import * as E from './engine.js';
 import { getApi } from './userbot.js';
 
@@ -52,10 +52,13 @@ export async function sendPromo(env, uid, f) {
   if (!me || !peer || me.blocked || me.ub_on || me.ub_skip || me.promo || !await getApi(env)) return;
   if (!(await env.DB.prepare('UPDATE users SET promo=? WHERE id=? AND promo IS NULL').bind(Date.now(), uid).run()).meta.changes) return;
   const caption = `🔥 <b>Хотите видеть огонёк рядом с именем друга?</b>\n\nВ списке чатов будет «${esc(peer.first_name)} ${E.tagOf(f.streak, 'sup')}», а число обновится само. Для этого нужно один раз войти в свой аккаунт в приложении.`;
-  const reply_markup = { inline_keyboard: [[app(env, '🔥 Включить', '?ub=1')], [{ text: 'Не интересно', callback_data: 'nopromo' }]] };
+  const rows = [[app(env, '🔥 Включить', '?ub=1')], [{ text: 'Не интересно', callback_data: 'nopromo' }]];
   try {
-    const d = new FormData(); d.set('chat_id', String(uid)); d.set('caption', caption); d.set('parse_mode', 'HTML'); d.set('reply_markup', JSON.stringify(reply_markup)); d.set('photo', new Blob([await promoImage(env, peer, f.streak)], { type: 'image/png' }), 'flamiq.png');
+    const img = new Blob([await promoImage(env, peer, f.streak)], { type: 'image/png' }), { map } = await emojis(env);
+    for (const m of Object.keys(map).length ? [map, {}] : [{}]) {
+    const d = new FormData(); d.set('chat_id', String(uid)); d.set('caption', paint(caption, m)); d.set('parse_mode', 'HTML'); d.set('reply_markup', JSON.stringify(buttons(rows, m))); d.set('photo', img, 'flamiq.png');
     const r = await (await fetch(`${env.TG_API || 'https://api.telegram.org'}/bot${env.BOT_TOKEN}/sendPhoto`, { method: 'POST', body: d })).json(); if (r.ok || r.error_code === 403) return; console.warn('promo', r.description);
+    }
   } catch (e) { console.warn('promo', e.message); }
-  await tg(env, 'sendMessage', { chat_id: uid, text: caption, parse_mode: 'HTML', reply_markup });
+  await say(env, uid, caption, rows);
 }
