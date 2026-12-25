@@ -214,3 +214,5 @@ textarea::placeholder,.lb input::placeholder{color:var(--smoke)}
 .only{display:flex;align-items:center;gap:11px;margin:0 0 14px;padding:12px 14px;border-radius:20px;background:rgba(255,184,0,.14);color:#ffd27a;font-size:15px;line-height:1.3}.only svg{width:26px;height:26px;flex:none}
 .gh3{font-size:15px;font-weight:600;color:var(--smoke);margin:4px 4px 8px}.gname{display:block;font-size:13px;line-height:1.2;margin:-2px 0 7px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.pan .ggrid button.nft{background:linear-gradient(160deg,#4a3a86,#2c2444 70%)}
 .toyr .price{flex:none}.isoff .ti,.isoff .price{opacity:.4}.toyr .t .small{display:block}#sheet .link.red{background:none;margin-top:8px}
+
+.tprev{width:min(54vw,28vh,250px)}#sheet .tpls{margin:0 -20px 14px;padding:0 20px}#sheet .tpls button{background:var(--ash2);color:#fff}#sheet .tpls [aria-selected=true]{background:var(--blue)}

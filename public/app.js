@@ -174,10 +174,11 @@ function giftSheet(g) {
 /* ---- ёлка ---- */
 const pics = new Map(), pic = p => { if (!pics.has(p)) pics.set(p, fetch('/api/' + p, { headers: { 'x-init-data': tg?.initData || '' } }).then(async r => r.status === 200 ? URL.createObjectURL(await r.blob()) : null).catch(() => null)); return pics.get(p); };
 const tgLink = u => tg?.openTelegramLink ? tg.openTelegramLink(u) : window.open(u);
-const fir = slug => { Y = treePage({ call, esc, inits, sheet, closeSheet, hap, toast, run, pts, STAR, gan, invoice, ask, tgLink, pic, share: T => tgLink(T.share), catalog: async () => (await call('toys')).list, story: async (cv, T) => {
+const isPrem = () => !!tg?.initDataUnsafe?.user?.is_premium;
+const fir = slug => { Y = treePage({ premium: isPrem, bot: () => S.bot, call, esc, inits, sheet, closeSheet, hap, toast, run, pts, STAR, gan, invoice, ask, tgLink, pic, share: T => tgLink(T.share), catalog: async () => (await call('toys')).list, story: async (cv, T) => {
   if (!can('7.8') || !tg.shareToStory) throw new Error('Обновите Telegram, чтобы выкладывать сторис.');
   const blob = await new Promise(r => cv.toBlob(r, 'image/jpeg', .9)); let r; try { r = await fetch('/api/card', { method: 'POST', headers: { 'x-init-data': tg?.initData || '', 'content-type': 'image/jpeg' }, body: blob }); } catch { throw new Error('Нет связи. Проверьте интернет и попробуйте ещё раз.'); }
-  const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || 'Не удалось подготовить картинку.'); const prem = !!tg.initDataUnsafe?.user?.is_premium;
+  const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || 'Не удалось подготовить картинку.'); const prem = isPrem();
   tg.shareToStory(j.url, { text: 'Моя ёлка 🎄 Повесь на неё подарок' + (prem ? '' : ' ' + T.link), ...(prem && { widget_link: { url: T.link, name: 'Повесить подарок' } }) });
 } }, root, slug); };
 const wait = ms => new Promise(r => setTimeout(r, ms));

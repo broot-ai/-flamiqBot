@@ -104,19 +104,30 @@ export function treePage(c, root, slug) {
     if (st === 'cancelled') return; if (st === 'chat') { toast('Счёт отправлен в чат с ботом'); return body(); }
     await load(); if (st === 'sent') { hap('ok'); const n = list.find(t => t.mine && Math.abs(t.a - x.a) < .01) || list[0]; if (n) { sc.face(n.a); n.el.classList.add('pop'); } toast('Готово! Игрушка на ёлке'); } else if (st === 'refunded') { hap('err'); toast('Игрушка не повисла, звёзды вернулись'); } else toast('Вешаем игрушку. Скоро появится на ёлке');
   }
-  /* Картинка для сторис: ёлка спереди вместе с игрушками */
-  async function picture() {
-    const W = 1080, H = 1920, cv = document.createElement('canvas'); cv.width = W; cv.height = H; const g = cv.getContext('2d'), bg = g.createLinearGradient(0, 0, 0, H); bg.addColorStop(0, '#241a4d'); bg.addColorStop(.5, '#3b1d45'); bg.addColorStop(1, '#0b0612'); g.fillStyle = bg; g.fillRect(0, 0, W, H);
-    for (const [x, y, r, col] of [[250, 700, 640, '86,92,230'], [860, 900, 640, '210,70,150']]) { const l = g.createRadialGradient(x, y, 0, x, y, r); l.addColorStop(0, `rgba(${col},.42)`); l.addColorStop(1, `rgba(${col},0)`); g.fillStyle = l; g.fillRect(0, 0, W, H); }
-    for (let i = 0; i < 80; i++) { const z = Math.pow((i * .618) % 1, 1.7), r = 5 + 34 * z; g.save(); g.globalAlpha = .3 + .6 * z; g.translate((i * .7548777) % 1 * W, (i * .5698403) % 1 * H); g.rotate(i); g.scale(1, .65 + .35 * ((i * .37) % 1)); g.drawImage(sprites()[i % 4], -r, -r, 2 * r, 2 * r); g.restore(); } g.globalAlpha = 1;
-    const S = 1040, X0 = 20, Y0 = 470, now = sc.mat(), shot = await sc.snap(S, 1, true); if (shot) g.drawImage(shot, X0, Y0, S, S);
-    const n = list.length, k = S * (n <= 12 ? .115 : n <= 28 ? .1 : .085), vis = list.map(t => ({ t, nz: mul(now, [Math.cos(t.a), .12, Math.sin(t.a)])[2], v: mul(now, at(t)) })).filter(x => x.nz > .06).sort((a, b) => a.v[2] - b.v[2]);
-    for (const { t, nz, v } of vis) { const u = await still(t.gift, t.kind), z = k * (.8 + .24 * nz), s = sc.proj(v); if (!u) continue; const m = new Image(); m.src = u; await m.decode().catch(() => {}); try { g.drawImage(m, X0 + s[0] * S - z / 2, Y0 + s[1] * S - z * .16, z, z); } catch {} }
-    const F = 'ui-rounded,"SF Pro Rounded",system-ui,Roboto,sans-serif'; g.textAlign = 'center'; g.fillStyle = '#fff'; g.font = `800 96px ${F}`; g.fillText('Моя ёлка', W / 2, 330); g.font = `600 46px ${F}`; g.fillStyle = 'rgba(255,255,255,.75)'; g.fillText(n ? count(T.toys.length) + ' от друзей' : 'Повесь первую игрушку', W / 2, 410); g.fillStyle = '#fff'; g.font = `700 50px ${F}`; g.fillText('Повесь на неё подарок', W / 2, 1610); return cv;
+  /* Ёлка для сторис с прозрачным фоном. Подарки могут висеть сзади, поэтому для картинки собираем их все на видимой стороне */
+  async function portrait() {
+    const S = 1040, cv = document.createElement('canvas'); cv.width = cv.height = S; const g = cv.getContext('2d'), l = list.slice(0, 22), turn = 0, m = sc.matAt ? sc.matAt(turn) : null, k = S * (l.length <= 6 ? .16 : l.length <= 12 ? .135 : .11);
+    const shot = m && await sc.snap(S, 1, { yaw: turn }); if (shot) g.drawImage(shot, 0, 0); if (!m) return cv;
+    const P = l.map(t => ({ t, r: Math.atan2(Math.sin(t.a - Math.PI / 2), Math.cos(t.a - Math.PI / 2)) * .36, y: Math.min(.5, t.y) })), gap = k / S * 2.15;
+    const pos = q => sc.proj(mul(m, at({ a: q.r + Math.PI / 2, y: q.y })));
+    for (let n = 0; n < 90; n++) { let moved = false; P.forEach((a, i) => P.slice(i + 1).forEach(b => { const u = pos(a), v = pos(b), dx = v[0] - u[0] || .001, dy = v[1] - u[1] || .001, d = Math.hypot(dx, dy), lack = gap / 2 - d; if (lack <= 0) return; moved = true; const w = Math.max(.12, rad((a.y + b.y) / 2)), sx = dx / d * lack / w * 1.2, sy = dy / d * lack * 1.2; a.r += sx; b.r -= sx; a.y += sy; b.y -= sy; for (const q of [a, b]) { q.r = Math.max(-1.15, Math.min(1.15, q.r)); q.y = Math.max(-.62, Math.min(.5, q.y)); } })); if (!moved) break; }
+    for (const q of P.sort((a, b) => mul(m, at({ a: a.r + Math.PI / 2, y: a.y }))[2] - mul(m, at({ a: b.r + Math.PI / 2, y: b.y }))[2])) { const im = await image(q.t); if (!im) continue; const [x, y] = pos(q); g.save(); g.shadowColor = 'rgba(0,30,12,.55)'; g.shadowBlur = k * .1; g.shadowOffsetY = k * .05; g.drawImage(im, x * S - k / 2, y * S - k * .2, k, k); g.restore(); }
+    return cv;
+  }
+  const image = async t => { const u = await still(t.gift, t.kind); if (!u) return null; const m = new Image(); m.src = u; try { await m.decode(); return m; } catch { return null; } };
+  let tpl = 'night';
+  async function storySheet() {
+    const { TREES, paintTree } = await import('./treestory.js'), now = new Date(), left = Math.ceil((new Date(now.getFullYear() + 1, 0, 1) - now) / 864e5), prem = c.premium();
+    const big = []; for (const t of T.toys) { if (big.length >= 6) break; const img = await image(t); if (img) big.push({ img, from: t.from }); }
+    const d = { tree: await portrait(), flakes: sprites(), n: T.toys.length, name: T.name, bot: c.bot(), nolink: prem, left: left <= 45 ? left : 0, big }, all = TREES.filter(t => !t.ok || t.ok(d)), done = {}; if (!all.some(t => t.id === tpl)) tpl = all[0].id;
+    const pic = () => done[tpl] ||= paintTree(all.find(t => t.id === tpl), d);
+    sheet(`<h2 class="mid big">Сторис с ёлкой</h2><div class="prev tprev"></div><div class="tpls" role="tablist">${all.map(t => `<button role="tab" data-t="${t.id}">${t.name}</button>`).join('')}</div><button class="btn" data-t="go">Выложить в сторис</button>${prem ? '<p class="dim small mid" style="margin:10px 0 0">Кнопка «Повесить подарок» встанет на пустое место.</p>' : ''}`);
+    const s = document.querySelector('#sheet'), show = () => { s.querySelector('.prev').replaceChildren(pic()); s.querySelectorAll('.tpls button').forEach(b => { const on = b.dataset.t === tpl; b.setAttribute('aria-selected', on); if (on) b.scrollIntoView({ block: 'nearest', inline: 'center' }); }); };
+    s.firstElementChild.addEventListener('click', e => { const b = e.target.closest('[data-t]'); if (!b || b.disabled) return; if (b.dataset.t === 'go') return run(b, () => c.story(pic(), T)); hap(); tpl = b.dataset.t; show(); }); show();
   }
   const acts = {
     share: () => { hap(); share(T); }, deco, cancel: () => { hap(); ghost?.el.remove(); stopGifts(); body(); }, pick: b => place(G.find(g => g.id === b.dataset.k)), list: toyList,
-    anon: b => { hap(); b.setAttribute('aria-checked', b.getAttribute('aria-checked') !== 'true'); }, buy: b => run(b, () => buy(b)), story: b => run(b, async () => c.story(await picture(), T))
+    anon: b => { hap(); b.setAttribute('aria-checked', b.getAttribute('aria-checked') !== 'true'); }, buy: b => run(b, () => buy(b)), story: b => run(b, storySheet)
   };
   const click = e => { const b = e.target.closest('[data-y]'); if (b && root.contains(b) && !b.disabled) acts[b.dataset.y]?.(b); }; root.addEventListener('click', click);
   async function load() { T = await call('tree' + q); if (!live) return; ghost?.el.remove(); ghost = null; if (sc) await hang(); body(); }
