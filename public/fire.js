@@ -205,9 +205,9 @@ function smoke(g, m, t, W, proj) {
 }
 const KID = { fallback: '<img class="still" src="/kid.webp" alt="">', start: 1, HOME: .05, TURN: -.10, big: [1, 2, 0], shine: () => 1 };
 const kids = {
-  live: () => ({ ...KID, ...kidTex('live'), label: 'Огонёк с глазами. Вращается пальцем', value: 'lit', F: .205, small: .055, star: ['255,240,190', '255,190,90', '255,120,40'], spots: kidSpots([[-.02, .72, .10], [-.40, .10, .30], [.50, .36, .10], [.62, -.22, .12], [-.62, -.60, .10], [.64, -.66, .12], [-.30, -.80, .30], [.28, -.84, .30], [.31, .42, .07]]),
+  live: () => ({ ...KID, ...kidTex('live'), label: 'Огонёк с глазами. Вращается пальцем', value: 'lit', F: .196, small: .055, star: ['255,240,190', '255,190,90', '255,120,40'], spots: kidSpots([[-.02, .72, .10], [-.40, .10, .30], [.50, .36, .10], [.62, -.22, .12], [-.62, -.60, .10], [.64, -.66, .12], [-.30, -.80, .30], [.28, -.84, .30], [.31, .42, .07]]),
     wink(t) { const b = t % 4.3, q = b < .32 ? b : b > .5 && b < .8 && (t / 4.3 | 0) % 3 === 1 ? b - .5 : 9; return q > .32 ? 0 : Math.sin(Math.PI * q / .32); } }),
-  sad: () => ({ ...KID, fallback: '<img class="still" src="/kid-out.webp" alt="">', ...kidTex('sad'), label: 'Потухающий огонёк. Вращается пальцем', value: 'none', F: .218, dy: .09, small: .018, star: ['255,255,255', '225,228,240', '200,205,220'], spots: kidSpots([[.02, .62, .08], [-.52, .02, .10], [.55, -.55, .12], [-.10, -.88, .30], [.40, .40, .10]]), back: smoke,
+  sad: () => ({ ...KID, fallback: '<img class="still" src="/kid-out.webp" alt="">', ...kidTex('sad'), label: 'Потухающий огонёк. Вращается пальцем', value: 'none', F: .212, dy: .09, small: .018, star: ['255,255,255', '225,228,240', '200,205,220'], spots: kidSpots([[.02, .62, .08], [-.52, .02, .10], [.55, -.55, .12], [-.10, -.88, .30], [.40, .40, .10]]), back: smoke,
     wink(t) { const b = t % 5.2; return b > .95 ? 0 : Math.pow(Math.sin(Math.PI * b / .95), .7); } }) };
 const KS = {};
 async function kidScene(n) { const m = await import('./kid-shader.js'); return KS[n] ||= make({ ...kids[n](), fs: n === 'live' ? m.LIVE : m.SAD }); }

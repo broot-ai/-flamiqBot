@@ -7,7 +7,7 @@ vec3 tone(vec3 c){
   float h=v==c.r?(c.g-c.b)/d:v==c.g?2.+(c.b-c.r)/d:4.+(c.r-c.g)/d; h/=6.; if(h>.5)h-=1.;
   float s=min(d/v*tint.y,1.), l=smoothstep(.45,.95,dot(c,vec3(.25,.65,.10)));
   h=fract(.07+(h-.07)*.55+tint.x); vec3 k=clamp(abs(fract(h+vec3(0.,2./3.,1./3.))*6.-3.)-1.,0.,1.);
-  return mix(c,v*mix(vec3(1.),k,s*(1.-l*tint.z)),smoothstep(.10,.20,d/v));
+  return mix(c,v*mix(vec3(1.),k,s*(1.-l*tint.z)),smoothstep(.06,.34,d/v));
 }`;
 /* id: [название, сдвиг, насыщенность, белизна, цвет кружка, поворот для маленьких картинок (CSS)] */
 export const TONES = {
