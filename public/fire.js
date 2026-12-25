@@ -164,7 +164,7 @@ const iceScene = {
 };
 /* Награды: те же сцены, но с палитрой. Жест приходит снаружи, от плитки в сетке */
 const load = async () => { if (!sdf) await fireScene.load(); };
-const freeScene = { ...fireScene, label: 'Награда. Вращается пальцем', fs: FREE, hue: true, remote: true, wrap: true, start: 1, TURN: -.30, load, still: false };
+const freeScene = { ...fireScene, label: 'Награда. Вращается пальцем', fs: FREE, star: ['255,255,255', '255,255,255', '255,255,255'], hue: true, remote: true, wrap: true, start: 1, TURN: -.30, load, still: false };
 const frozenScene = { ...iceScene, label: 'Огонёк во льду. Вращается пальцем', fs: FROZEN, low: .75, hue: true, remote: true, wrap: true, start: .55, load, textures(gl, tex) { fireScene.textures(gl, tex); } };
 let W, Z;
 export const awardScene = free => free ? W ||= make(freeScene) : Z ||= make(frozenScene);

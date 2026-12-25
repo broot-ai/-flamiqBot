@@ -1,6 +1,6 @@
 /* Шторки «?»: сверху рисунок с заголовком, ниже коротко о главном. c — то, что нужно от приложения */
 export function helps(c) {
-  const { S, esc, inits, mark, days, eimg, tile } = c, f0 = S.flames[0], on = S.biz.on || S.me.ub_on, viaUb = S.me.ub_on && !S.biz.on;
+  const { S, esc, inits, mark, days, eimg, tile, award } = c, f0 = S.flames[0], on = S.biz.on || S.me.ub_on, viaUb = S.me.ub_on && !S.biz.on;
   const arrow = '<svg class="ar" viewBox="0 0 100 84" aria-hidden="true"><path d="M84 5C98 48 58 66 12 66M34 46 10 66l26 14" fill="none" stroke="#ffd23d" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/></svg>';
   const ghost = '<div class="gh"><i></i><span><u></u><u></u></span></div>', ring = x => `<em class="ring">${x}</em>`;
   const ill = (t, sub, body, foot = '') => `<div class="ill"><h2>${t}</h2><p>${sub}</p><div class="scene">${body}</div>${foot && `<p class="small">${foot}</p>`}</div>`;
@@ -25,6 +25,8 @@ export function helps(c) {
       pts('В начале или в конце имени', 'Цифры сверху, снизу или обычные', 'Действует и на имена друзей, и на ваше'), ['style', 'Выбрать']],
     glass: () => [ill('Стеклянный огонёк', 'Живой значок рядом с именем', chat('me', S.me.name, eimg('orange'), 'Премиум-эмодзи Flamiq'), 'Семь цветов и огонёк во льду'),
       pts('Ставится рядом с именем как статус Telegram', 'Можно вставлять в сообщения', 'Нужен Telegram Premium'), ['emoji', 'Посмотреть']],
+    sticks: () => [ill('Анимированные стикеры', 'Огоньки, лёд и огоньки во льду', `<div class="stks">${[[3, 1], [100, 0], [14, 1], [200, 0], [365, 1], [7, 0]].map(([n, f]) => award(n, !!f)).join('')}</div>`),
+      pts('18 живых стикеров для любых чатов', 'Бесплатно, Premium не нужен'), ['sticks', 'Добавить в Telegram']],
     remind: () => [ill('Если огонёк тускнеет', 'Напомним, пока день не закончился', push('Огонёк тускнеет', '3 ч', 'До конца дня'), 'Не чаще одного раза в день'),
       pts('Придёт, только если вы сегодня ещё не писали', 'Время выбираете вы', 'День уже засчитан — не побеспокоим')],
     notify: () => [ill('Когда друг отметился', 'Узнаете, что дело за вами', push(esc(friend) + ' уже здесь', 'за вами', 'Очередь'), 'Не чаще раза в день от каждого друга'),

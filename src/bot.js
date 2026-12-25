@@ -6,6 +6,7 @@ import { LIST, claim, parse, run } from './commands.js';
 import { setEmoji } from './emoji.js';
 import { act, board, kindOf } from './points.js';
 import * as G from './gifts.js';
+import { showStickers } from './stickers.js';
 import { gate, gateMsg, onChannel, fromPost, okMsg } from './channel.js';
 
 export const inviteUrl = (bot, u) => `https://t.me/${bot}?start=i_${u.link}`;
@@ -19,7 +20,7 @@ export async function meta(env, k) { return (await env.DB.prepare('SELECT v FROM
 const setMeta = (env, k, v) => env.DB.prepare('INSERT INTO meta(k,v) VALUES(?1,?2) ON CONFLICT(k) DO UPDATE SET v=?2').bind(k, v).run();
 export const botInfo = async env => JSON.parse(await meta(env, 'bot') || '{}');
 
-const SETUP = '3';
+const SETUP = '4';
 /* Бот сам прописывает вебхук, команды и кнопку меню, как только появляется BOT_TOKEN */
 export async function ensureSetup(env, refresh) {
   if (!env.BOT_TOKEN) return false;
@@ -30,7 +31,7 @@ export async function ensureSetup(env, refresh) {
   if (done) return true;
   const hook = await tg(env, 'setWebhook', { url: env.PUBLIC_URL + '/tg', secret_token: await hookSecret(env), max_connections: 40, allowed_updates: ['message', 'callback_query', 'inline_query', 'my_chat_member', 'business_connection', 'business_message', 'pre_checkout_query'] });
   if (!hook.ok) return `setWebhook: ${hook.error_code} ${hook.description}`;
-  await tg(env, 'setMyCommands', { commands: [['flames', 'Мои огоньки'], ['create', 'Позвать друга'], ['awards', 'Очки, задания и награды'], ['gifts', 'Подарить другу подарок'], ['business', 'Автоматический учёт и огонёк в имени'], ['userbot', 'Огонёк у имён друзей'], ['commands', 'Команды через точку в чатах'], ['privacy', 'Какие данные хранятся'], ['help', 'Как это работает']].map(([command, description]) => ({ command, description })) });
+  await tg(env, 'setMyCommands', { commands: [['flames', 'Мои огоньки'], ['create', 'Позвать друга'], ['awards', 'Очки, задания и награды'], ['gifts', 'Подарить другу подарок'], ['stickers', 'Анимированные стикеры'], ['business', 'Автоматический учёт и огонёк в имени'], ['userbot', 'Огонёк у имён друзей'], ['commands', 'Команды через точку в чатах'], ['privacy', 'Какие данные хранятся'], ['help', 'Как это работает']].map(([command, description]) => ({ command, description })) });
   await tg(env, 'setChatMenuButton', { menu_button: { type: 'web_app', text: 'Огоньки', web_app: { url: env.PUBLIC_URL + '/' } } });
   await tg(env, 'setMyShortDescription', { short_description: 'Огонёк на двоих: держите серию каждый день' });
   await tg(env, 'setMyDescription', { description: 'Огонёк на двоих. Отмечайтесь оба каждый день, и серия растёт. Пропустили день — огонёк гаснет.' });
@@ -79,6 +80,7 @@ async function onMessage(env, m) {
   if (c === '/commands') return say(env, me.id, M.commands(A, LIST));
   if (c === '/awards') return say(env, me.id, M.awardsMsg(A, await board(env, me), await mineAwards(env, me.id)));
   if (c === '/gifts') return say(env, me.id, await giftFriends(env, me));
+  if (c === '/stickers') return showStickers(env, me.id);
   if (c === '/create') return say(env, me.id, M.create(inviteUrl(bot, me), share()));
   if (c === '/flames') return say(env, me.id, await flamesMsg(env, me));
   if (c === '/business') return say(env, me.id, M.business(A, bot));

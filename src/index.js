@@ -3,6 +3,7 @@ import { cron, bySlug } from './engine.js';
 import { ensureSetup, onUpdate, botInfo, meta, profileUrl } from './bot.js';
 import { api } from './api.js';
 import { ensurePack } from './emoji.js';
+import { ensureStickers } from './stickers.js';
 export { Userbot } from './userbot.js';
 
 /* Лишние пробелы и переносы при вставке токена не должны ломать бота */
@@ -60,6 +61,7 @@ export default {
     const min = Math.floor(ev.scheduledTime / 6e4);
     if (await ensureSetup(env, min % 10 === 0) !== true) return;
     await ensurePack(env).catch(e => console.warn('pack', e.message));
+    await ensureStickers(env).catch(e => console.warn('stickers', e.message));
     if (min % 5 === 0) await cron(env);
   }
 };

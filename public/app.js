@@ -282,7 +282,8 @@ function profile() {
     ${tog('ub', 'У имён друзей', 'ub', m.ub_on, 'people')}
     ${tog('me', 'У моего имени', 'set', m.show_name, 'me', 'show_name')}
     ${item('style', 'Вид огонька', 'style', val(mark(12)), { ic: 'brush' })}
-    ${S.pack ? item('glass', 'Стеклянный огонёк', 'emoji', ARR, { tile: eimg('orange', 'e36') }) : ''}</div>
+    ${S.pack ? item('glass', 'Стеклянный огонёк', 'emoji', ARR, { tile: eimg('orange', 'e36') }) : ''}
+    ${S.stickers ? item('sticks', 'Анимированные стикеры', 'sticks', ARR, { tile: award(100, false, 'e36 stk') }) : ''}</div>
   <h2>Напоминания</h2><div class="box">
     ${tog('remind', 'Огонёк тускнеет', 'set', m.remind, 'bell', 'remind')}
     ${m.remind ? `<label class="row sub"><span class="t">Во сколько</span><select data-s="remind_hour">${Array.from({ length: 24 }, (_, i) => `<option value="${i}"${i === m.remind_hour ? ' selected' : ''}>${String(i).padStart(2, '0')}:00</option>`).join('')}</select></label>` : ''}
@@ -298,7 +299,7 @@ function profile() {
   fillPhotos();
 }
 function helpSheet(k) {
-  const [top, text, go] = helps({ S, esc, inits, mark, days, eimg, tile })[k]();
+  const [top, text, go] = helps({ award, S, esc, inits, mark, days, eimg, tile })[k]();
   sheet(`${top}<div class="htxt">${text}</div>${go ? `<button class="btn" data-a="${go[0]}"${go[2] ? ` data-k="${go[2]}"` : ''}>${go[1]}</button>` : ''}<button class="btn alt" data-a="close">Понятно</button>`); fillPhotos();
 }
 /* ---- админка ---- */
@@ -432,7 +433,7 @@ const acts = {
   must: b => run(b, async () => { const on = b.getAttribute('aria-checked') !== 'true'; if (on && !A.ch?.ready) return channelSheet(); A.ch = await call('admin/channel', { must: on }); hap('ok'); drawMust(); toast(on ? 'Включено. Без подписки бот не откроется' : 'Выключено'); }),
   mustcheck: b => run(b, async () => { A.ch = await call('admin/channel'); if (!A.ch.ready) throw new Error('Бот пока не администратор канала.'); hap('ok'); closeSheet(); drawMust(); toast('Канал подключён. Теперь можно включить'); }),
   why: () => { hap(); helpSheet('why'); }, help: b => { hap(); helpSheet(b.dataset.k); },
-  emoji: () => { hap(); go('glass'); }, epick: b => { hap(); EM = b.dataset.k; emojiPage(); },
+  sticks: () => { hap(); const u = S.stickers.url; tg?.openTelegramLink ? tg.openTelegramLink(u) : window.open(u); }, emoji: () => { hap(); go('glass'); }, epick: b => { hap(); EM = b.dataset.k; emojiPage(); },
   epack: () => { hap(); const u = 'https://t.me/addemoji/' + S.pack.name; tg?.openTelegramLink ? tg.openTelegramLink(u) : window.open(u); },
   eset: b => run(b, async () => {
     if (!can('8.0') || !tg.setEmojiStatus) throw new Error('Обновите Telegram, чтобы ставить значок рядом с именем.');

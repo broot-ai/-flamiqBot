@@ -173,3 +173,4 @@ nav button{color:#fff;font-size:11px;font-weight:600;min-height:56px;border-radi
 .gf0{width:112px;height:112px}.fr .av.warm,.ghead .av.warm{box-shadow:none}.fr{margin:0 -16px 12px;padding:4px 16px}.fr button[aria-checked=true] .av{box-shadow:0 0 0 2.5px var(--ash2),0 0 0 4.5px var(--blue)}
 main .btn.alt{background:var(--ash)}.box .row.sub{padding-left:44px;min-height:54px}.box .row.sub:not(:last-child)::after{left:44px}
 .box .row:not(button)>.n{font:400 17px/1.3 -apple-system,system-ui,Roboto,sans-serif;color:var(--smoke)}.fl2 .row:not(:last-child)::after{left:60px}.fl2 .n{font-size:20px;font-weight:700}
+.e36.stk{transform:scale(1.45)}.stks{display:grid;grid-template-columns:repeat(3,1fr)}.stks img{width:100%;aspect-ratio:1;display:block}
