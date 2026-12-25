@@ -103,7 +103,7 @@ function home() {
   }
   const [f, ...rest] = S.flames;
   root.innerHTML = hero(f) + pairRow(f) +
-    (rest.length ? '<h2>Остальные огоньки</h2>' + rest.map(x => `<button class="row" data-a="open" data-id="${x.id}">${ava(x, 'peer')}<span class="t"><b>${esc(x.name)}</b><span class="dim small">${esc(status(x))}</span></span><span class="n">${x.lost ? '🧊' : icon('mini', 0, heat(x)) + x.streak}</span></button>`).join('') : '') +
+    (rest.length ? '<h2>Остальные огоньки</h2><div class="box fl2">' + rest.map(x => `<button class="row" data-a="open" data-id="${x.id}">${ava(x, 'peer')}<span class="t"><b>${esc(x.name)}</b><span class="dim small">${esc(status(x))}</span></span><span class="n">${x.lost ? '🧊' : icon('mini', 0, heat(x)) + x.streak}</span></button>`).join('') + '</div>' : '') +
     `<h2>Ещё один огонёк</h2><button class="btn alt" data-a="share">Позвать друга</button><button class="link wide" data-a="how">Как это работает</button>`;
   light(f);
 }
@@ -151,9 +151,12 @@ const STAR = '<svg class="star" viewBox="0 0 24 24" aria-hidden="true"><path d="
 let GL = null, GF = null;
 const gan = (g, cls = '') => `<span class="gan ${cls}" data-id="${g.id}" data-kind="${g.kind}" data-e="${esc(g.e)}"></span>`;
 const friends = () => `<div class="fr" role="radiogroup" aria-label="Кому">${S.flames.map(f => `<button role="radio" aria-checked="${f.id === GF}" data-a="gfriend" data-k="${f.id}">${ava({ ...f, peer: true }, 'peer')}<span class="small">${esc(f.name)}</span></button>`).join('')}</div>`;
+/* Звёзды вокруг фото: места и цвета постоянные, мерцание вразнобой */
+const sky = () => `<div class="sky" aria-hidden="true">${Array.from({ length: 54 }, (_, i) => { const a = i * 2.39996, d = 13 + 6.1 * Math.sqrt(i), z = 7 + (i * 7) % 11; return `<i style="left:${(50 + Math.cos(a) * d * .98).toFixed(1)}%;top:${(46 + Math.sin(a) * d * .95).toFixed(1)}%;width:${z}px;height:${z}px;color:${['#ffc23a', '#ff9f4a', '#ffe08a', '#ff7a4f'][i % 4]};animation-delay:-${(i * .37 % 3.6).toFixed(2)}s"></i>`; }).join('')}</div>`;
+const giftFace = () => { const f = S.flames.find(x => x.id === GF), e = $('#gface'); if (e) e.innerHTML = f ? ava({ ...f, peer: true }, 'peer') : `<div style="height:112px">${eimg('orange', 'gf0')}</div>`; fillPhotos(); };
 async function gifts() {
   if (!S.flames.some(f => f.id === GF)) GF = S.flames[0]?.id || null;
-  root.innerHTML = `<h1>Подарки</h1><p class="dim">Друг получит настоящий подарок Telegram, а вы — очки к наградам.</p>${S.flames.length ? friends() : ''}<div id="gl"><div class="sk"></div></div>`; fillPhotos();
+  root.innerHTML = `<div class="ghead">${sky()}<div id="gface"></div><h1>Подарить другу</h1><p>Друг получит настоящий подарок Telegram, а вы — очки к наградам.</p></div>${S.flames.length > 1 ? friends() : ''}<div id="gl"><div class="sk"></div></div>`; giftFace();
   if (!GL) try { GL = (await call('gifts')).list; } catch (e) { if (tab !== 'gifts' || open) return; $('#gl').innerHTML = `<p class="dim mid">${esc(e.message)}</p><button class="btn alt" data-a="tab" data-k="gifts">Попробовать ещё раз</button>`; return; }
   const box = $('#gl'); if (!box) return;
   if (!GL.length) { GL = null; box.innerHTML = '<p class="dim mid">Telegram сейчас не отдаёт список подарков. Загляните через несколько минут.</p>'; return; }
@@ -272,7 +275,8 @@ const tog = (k, t, a, on, ic, key) => item(k, t, a, '<span class="sw"></span>', 
 const plural = n => { const a = n % 10, b = n % 100; return a === 1 && b !== 11 ? 'огонёк' : a > 1 && a < 5 && (b < 12 || b > 14) ? 'огонька' : 'огоньков'; };
 function profile() {
   const m = S.me, live = S.flames.filter(f => f.streak > 0), ex = S.flames[0];
-  root.innerHTML = `<button class="head" data-a="myprofile"><span class="av huge2${live.length ? ' warm' : ''}"${ex ? ` data-ph="${ex.id}" data-who="me"` : ''}><i>${esc(inits(m.name))}</i></span><span class="t"><h1>${esc(m.name)}</h1><span class="dim small">${live.length ? `Горит ${live.length} ${plural(live.length)}` : 'Огоньков пока нет'}</span></span>${ARR}</button>
+  const ring = [[58, 0, 26], [58, 60, 26], [58, 120, 26], [58, 180, 26], [58, 240, 26], [58, 300, 26]].flatMap(([, a]) => [[98, a + 30, 26, .5], [142, a, 22, .38], [150, a + 32, 20, .3], [196, a + 12, 17, .2]]).map(([d, a, z, o]) => `<img src="/flame.webp" alt="" style="width:${z * 1.5}px;left:${(Math.cos(a / 57.3) * d * 1.15 - z * .75).toFixed(0)}px;top:${(Math.sin(a / 57.3) * d * .82 - z * .75).toFixed(0)}px;opacity:${o}">`).join('');
+  root.innerHTML = `<button class="head" data-a="myprofile"><span class="patt" aria-hidden="true">${ring}</span><span class="av"${ex ? ` data-ph="${ex.id}" data-who="me"` : ''}><i>${esc(inits(m.name))}</i></span><span class="t"><h1><span>${esc(m.name)}</span>${live.length ? eimg('orange') : ''}</h1><span class="small">${live.length ? `Горит ${live.length} ${plural(live.length)}, самый долгий ${days(Math.max(...live.map(f => f.streak)))}` : 'Огоньков пока нет'}</span></span></button>
   <h2>Огонёк в Telegram</h2><div class="box">
     ${tog('auto', 'Серия растёт сама', 'biz', S.biz.on || m.ub_on, 'chat')}
     ${tog('ub', 'У имён друзей', 'ub', m.ub_on, 'people')}
@@ -448,7 +452,7 @@ const acts = {
   sendstory: b => run(b, async () => { if (!can('8.0') || !tg.shareMessage) throw new Error('Обновите Telegram, чтобы отправлять карточки. Пока нажмите «Скачать».'); const c = await card(), r = await call('sendcard', { card: c.id }); tg.shareMessage(r.id, ok => ok && toast('Отправлено')); }),
   savestory: b => run(b, async () => { const c = await card(), url = c.url + '?dl=1'; if (can('8.0') && tg.downloadFile) tg.downloadFile({ url, file_name: 'flamiq.jpg' }); else if (tg?.openLink) tg.openLink(url); else window.open(url); }),
   mytg: () => tg?.openLink ? tg.openLink('https://my.telegram.org/apps') : window.open('https://my.telegram.org/apps'),
-  gfriend: b => { hap(); GF = b.dataset.k; document.querySelectorAll('.fr button').forEach(x => x.setAttribute('aria-checked', x === b)); },
+  gfriend: b => { hap(); GF = b.dataset.k; document.querySelectorAll('.fr button').forEach(x => x.setAttribute('aria-checked', x === b)); giftFace(); },
   gift: b => { hap(); giftSheet(GL.find(x => x.id === b.dataset.k)); }, pay: b => run(b, () => pay(b).finally(() => { if (b.isConnected && b.textContent === 'Отправляем…') closeSheet(); })),
   tab: b => { hap(); $('#sheet').hidden = true; tab = b.dataset.k; open = null; trail = []; scrollTo(0, 0); render(); },
   open: b => { hap(); go(b.dataset.id); },
@@ -505,7 +509,7 @@ async function offer(force) {
 }
 async function boot() {
   root.innerHTML = '<div class="sk"></div>';
-  try { tg.ready(); tg.expand(); tg.disableVerticalSwipes?.(); if (['ios', 'android'].includes(tg.platform) && tg.isVersionAtLeast('8.0')) tg.requestFullscreen(); tg.setHeaderColor('#171315'); tg.setBackgroundColor('#171315'); tg.setBottomBarColor?.('#171315'); tg.BackButton.onClick(goBack); } catch {}
+  try { tg.ready(); tg.expand(); tg.disableVerticalSwipes?.(); if (['ios', 'android'].includes(tg.platform) && tg.isVersionAtLeast('8.0')) tg.requestFullscreen(); tg.setHeaderColor('#000000'); tg.setBackgroundColor('#000000'); tg.setBottomBarColor?.('#000000'); tg.BackButton.onClick(goBack); } catch {}
   if (!tg?.initData) {
     const h = await fetch('/health').then(r => r.json()).catch(() => ({}));
     root.innerHTML = `<div class="empty"><div class="stage"></div><h1>Огонёк на двоих</h1><p class="dim">Отмечайтесь оба каждый день, и серия растёт. Работает внутри Telegram.</p>${h.bot ? `<a class="btn" style="text-decoration:none" href="https://t.me/${esc(h.bot)}">Открыть в Telegram</a>` : '<p>Бот ещё настраивается.</p>'}</div>`;
