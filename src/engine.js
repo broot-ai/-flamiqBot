@@ -181,6 +181,24 @@ export async function syncName(env, uid, force) {
   return 'ok';
 }
 
+/* Последний шанс: за 2 часа до полуночи огонька пишем тем, кто сегодня молчал. Не чаще раза в день, не ночью
+   и не следом за обычным напоминанием */
+const LAST = [1320, 1380];
+async function lastChance(env, now) {
+  const db = env.DB, per = new Map(), tzs = (await db.prepare("SELECT DISTINCT tz FROM flames WHERE status='active' AND streak>0").all()).results;
+  for (const { tz } of tzs) {
+    const t = local(now, tz); if (t.min < LAST[0] || t.min >= LAST[1]) continue;
+    const rows = (await db.prepare(`SELECT f.id, f.streak, u.id uid, u.tz utz, p.id pid, p.first_name pname, p.username,
+      EXISTS(SELECT 1 FROM activity x WHERE x.flame=f.id AND x.day=?2 AND x.uid=p.id) peer,
+      (u.ub_on OR p.ub_on OR EXISTS(SELECT 1 FROM biz b WHERE b.uid IN (u.id,p.id) AND b.enabled=1)) auto
+      FROM flames f JOIN users u ON u.id IN (f.a,f.b) JOIN users p ON p.id=CASE WHEN f.a=u.id THEN f.b ELSE f.a END
+      WHERE f.status='active' AND f.streak>0 AND f.tz=?1 AND f.last_day<?2 AND u.remind=1 AND u.blocked=0
+      AND NOT EXISTS(SELECT 1 FROM activity x WHERE x.flame=f.id AND x.day=?2 AND x.uid=u.id)
+      AND NOT EXISTS(SELECT 1 FROM sent s WHERE s.uid=u.id AND (s.k='last:'||?2 OR (s.k LIKE 'rem:%' AND s.ts>?3))) LIMIT 1000`).bind(tz, t.day, now - 54e5).all()).results;
+    for (const r of rows) { const h = local(now, r.utz).min / 60; if (h >= 1 && h < 8) continue; const x = per.get(r.uid) || per.set(r.uid, { day: t.day, left: 1440 - t.min, l: [] }).get(r.uid); x.l.push({ id: r.id, pname: r.pname || 'Друг', username: r.username, streak: r.streak, both: !r.peer, auto: !!r.auto }); }
+  }
+  for (const [uid, x] of per) { if (!await once(env, uid, 'last:' + x.day)) continue; x.l.sort((a, b) => a.both - b.both || b.streak - a.streak); await say(env, uid, M.lastCall((...a) => app(env, ...a), x.l.slice(0, 6), Math.max(0, x.l.length - 6), x.left, x.day)); }
+}
 /* ---- по расписанию ---- */
 export async function cron(env) {
   const now = Date.now(), db = env.DB;
@@ -210,6 +228,7 @@ export async function cron(env) {
       await say(env, uid, M.remind((...x) => app(env, ...x), top, Math.max(0, l.length - 8), l[0].left));
     }
   }
+  await lastChance(env, now).catch(e => console.error('last', e.message));
   await giftCron(env).catch(e => console.error('gifts', e.message));
   if (env.USERBOT) {
     const late = (await db.prepare('SELECT id FROM users WHERE ub_on=1 AND COALESCE(ub_seen,0)<? LIMIT 50').bind(now - 40 * 6e4).all()).results;

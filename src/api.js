@@ -96,7 +96,8 @@ export async function api(env, req, url, later = p => p) {
     if (path === 'tree') { const x = await tree(env, me, url.searchParams.get('p')); return x ? json(x) : bad('Ёлка не найдена. Возможно, хозяин сменил ссылку.', 404); }
     /* Итоги года: отчёт и фото собеседников видит только сам человек */
     if (path === 'year') { const y = Year.season(); if (!y) return bad('Итоги года откроются в декабре.', 404); const r = me.ub_on ? (await ubCall(env, me.id, 'year')).year : null, b = await botInfo(env); return json({ year: y, on: !!me.ub_on, state: 'none', ...r, own: await Year.own(env, me), link: appUrl(b, 'ry_' + await E.slugOf(env, me)) }); }
-    if (path === 'yearpic') { const p = me.ub_on ? (await ubCall(env, me.id, 'yearpic', { i: Math.max(0, Math.min(4, Number(url.searchParams.get('i')) || 0)) })).pic : null; return p ? new Response(Uint8Array.from(atob(p), c => c.charCodeAt(0)), { headers: { 'content-type': 'image/jpeg', 'x-content-type-options': 'nosniff', 'cache-control': 'private, no-store' } }) : new Response(null, { status: 204 }); }
+    if (path === 'yearpic') { const p = me.ub_on ? (await ubCall(env, me.id, 'yearpic', { k: url.searchParams.get('k') === 'c' ? 'c' : 'y', i: Math.max(0, Math.min(5, Number(url.searchParams.get('i')) || 0)) })).pic : null; return p ? new Response(Uint8Array.from(atob(p), c => c.charCodeAt(0)), { headers: { 'content-type': 'image/jpeg', 'x-content-type-options': 'nosniff', 'cache-control': 'private, no-store' } }) : new Response(null, { status: 204 }); }
+    if (path === 'close') { if (!me.ub_on) return json({ on: false, list: [] }); const r = await ubCall(env, me.id, 'close', { tz: me.tz }); return r.fail ? bad(r.fail) : json({ on: true, ts: r.close?.ts, list: r.close?.l || [] }); }
     if (path === 'trees') return json(await trees(env, me));
     if (path === 'ads') { const x = await Ads.panel(env, me, url.searchParams.get('k')); return x ? json(x) : bad('Ссылка на панель больше не действует.', 404); }
     if (path === 'toys') return json({ list: await Shop.shop(env) });
@@ -164,6 +165,11 @@ export async function api(env, req, url, later = p => p) {
     }
     case 'takeoff': return await takeOff(env, me.id, String(body.id || '')) ? json({ ok: true }) : bad('Игрушка не найдена.', 404);
     case 'year': { if (!Year.season()) return bad('Итоги года откроются в декабре.', 404); if (!me.ub_on) return bad('Сначала войдите в аккаунт.'); const r = await ubCall(env, me.id, 'year', { go: true, tz: me.tz }); /* сразу после обновления userbot ещё минуту может работать на старом коде */ if (!r.year) return /is not a function|intermediate/.test(r.fail || '') || !r.fail ? json({ state: 'old' }) : bad(r.fail); return r.fail ? bad(r.fail) : json(r.year); }
+    /* Приглашение с картинкой и кнопкой: человек сам выбирает, в какие чаты его отправить */
+    case 'invitecard': {
+      const b = await botInfo(env), pic = env.PUBLIC_URL + '/invite.jpg', r = await tg(env, 'savePreparedInlineMessage', { user_id: me.id, allow_user_chats: true, result: { type: 'photo', id: 'inv', photo_url: pic, thumbnail_url: pic, photo_width: 1280, photo_height: 960, caption: 'Давай держать огонёк 🔥 Пишем друг другу каждый день, и он растёт', reply_markup: { inline_keyboard: [[{ text: '🔥 Зажечь огонёк', url: inviteUrl(b.username, me) }]] } } });
+      return r.ok ? json({ id: r.result.id }) : bad('Telegram не принял приглашение. Отправьте ссылку.');
+    }
     case 'movetoy': return await moveToy(env, me.id, String(body.id || ''), body.a, body.y) ? json({ ok: true }) : bad('Эту игрушку перевесить нельзя.', 404);
     case 'nudge': {
       const f = await flame(); if (!f) return bad('Огонёк не найден или завершён.', 404);

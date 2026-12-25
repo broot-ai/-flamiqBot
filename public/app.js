@@ -32,6 +32,20 @@ async function run(btn, fn) {
 }
 const ask = t => new Promise(r => { try { tg.showConfirm(t, r); } catch { r(confirm(t)); } });
 const copy = async (t, ok) => { try { await navigator.clipboard.writeText(t); toast(ok); } catch { toast('Не удалось скопировать. Выделите текст вручную.'); } };
+/* Приглашение: готовая карточка, друга выбирают в списке чатов. Старый Telegram получит обычную ссылку */
+async function invite(b) {
+  if (!can('8.0') || !tg.shareMessage) return share();
+  await run(b, async () => { let r; try { r = await call('invitecard', {}); } catch { return share(); } tg.shareMessage(r.id, ok => { if (ok) { hap('ok'); toast('Отправлено. Когда друг согласится, огонёк загорится'); } }); });
+}
+/* С кем зажечь огонёк: те, с кем вы и так пишете каждый день. Считает userbot, раз в полдня */
+let CL = null; const asked = new Set();
+const closeBox = () => S.me.ub_on ? '<div class="clo"></div>' : '';
+async function drawClose() {
+  const e = $('.clo'); if (!e) return; if (!CL) { e.innerHTML = '<p class="dim small mid">Смотрим, с кем вы пишете каждый день…</p>'; CL = call('close').catch(() => null); }
+  const r = await CL; if (!r) CL = null; if (!e.isConnected) return; if (!r?.list.length) { e.innerHTML = ''; return; }
+  e.innerHTML = `<h2>С кем зажечь огонёк</h2><div class="box trs">${r.list.map(x => `<div class="row"><span class="av" data-cp="${x.i}"><i>${esc(inits(x.name))}</i></span><span class="t"><b>${esc(x.name)}</b><span class="dim small">${x.daily ? 'Пишете каждый день' : `Писали ${days(x.days)} из 14`}</span></span><button class="callb${asked.has(x.i) ? ' was' : ''}" data-a="callone" data-k="${x.i}">${asked.has(x.i) ? 'Ещё раз' : 'Позвать'}</button></div>`).join('')}</div><p class="dim small">Видите только вы. Приглашение отправляете сами, без вас никому ничего не уйдёт.</p>`;
+  e.querySelectorAll('[data-cp]').forEach(async p => { const u = await pic(`yearpic?k=c&i=${p.dataset.cp}&v=${r.ts}`); if (u && p.isConnected) { const m = new Image(); m.src = u; m.alt = ''; p.prepend(m); } });
+}
 const share = () => { hap(); tg?.openTelegramLink ? tg.openTelegramLink(S.share) : window.open(S.share); };
 let shut = null;
 function sheet(html) { shut = null; const s = $('#sheet'); s.innerHTML = '<div role="dialog" aria-modal="true">' + html + '</div>'; s.hidden = false; back(); }
@@ -140,14 +154,14 @@ function drawLook() {
 
 function home() {
   if (!S.flames.length) {
-    root.innerHTML = `<div class="empty"><div class="stage"></div><h1>Чтобы зажечь огонёк, нужны двое</h1><p class="dim">Позовите человека, с которым общаетесь каждый день. Когда он согласится, пламя разгорится в полную силу.</p><button class="btn" data-a="share">Позвать друга</button><button class="btn alt" data-a="copylink">Скопировать ссылку</button><button class="link wide" data-a="how">Как это работает</button></div>${yearBan()}`;
-    return light(null);
+    root.innerHTML = `<div class="empty"><div class="stage"></div><h1>Чтобы зажечь огонёк, нужны двое</h1><p class="dim">Позовите человека, с которым общаетесь каждый день. Когда он согласится, пламя разгорится в полную силу.</p><button class="btn" data-a="invite">Выбрать друга</button><button class="btn alt" data-a="copylink">Скопировать ссылку</button></div>${closeBox()}${S.me.ub_on || !S.me.ub_ready ? '' : '<button class="lvb" data-a="ub"><img src="/year/half.webp" alt=""><span class="t"><b>Не знаете, кого позвать?</b><span class="small">Войдите, и покажем, с кем вы пишете каждый день</span></span>' + ARR + '</button>'}${yearBan()}<button class="link wide" data-a="how">Как это работает</button>`;
+    drawClose(); return light(null);
   }
   const [f, ...rest] = S.flames;
   root.innerHTML = hero(f) + pairRow(f) + yearBan() +
     (rest.length ? '<h2>Остальные огоньки</h2><div class="box fl2">' + rest.map(x => `<button class="row" data-a="open" data-id="${x.id}">${ava(x, 'peer')}<span class="t"><b>${esc(x.name)}</b><span class="dim small">${esc(status(x))}</span></span><span class="n">${x.lost ? (isKid(x) ? lookIcon(x, 'mini', 0, true) : '🧊') : lookIcon(x, 'mini', heat(x)) + x.streak}</span></button>`).join('') + '</div>' : '') +
-    `<h2>Ещё один огонёк</h2><button class="btn alt" data-a="share">Позвать друга</button><button class="link wide" data-a="how">Как это работает</button>`;
-  light(f);
+    `${closeBox()}<h2>Ещё один огонёк</h2><button class="btn alt" data-a="invite">Позвать друга</button><button class="link wide" data-a="how">Как это работает</button>`;
+  drawClose(); light(f);
 }
 function calendar(f) {
   const out = [], end = f.today, start = end - 27 - ((new Date((end) * 864e5).getUTCDay() + 6) % 7);
@@ -654,6 +668,7 @@ const acts = {
   map: b => { hap(); shut = null; go('m:' + b.dataset.id); }, look: b => { const f = S.flames.find(x => x.id === b.dataset.id); if (f) { hap(); lookSheet(f); } },
   lkskin: b => { hap(); LK.skin = b.dataset.k; drawLook(); F?.kick(); }, lkhue: b => { hap(); LK.hue = b.dataset.k; drawLook(); }, lkout: b => { hap(); LK.out = !!b.dataset.k; drawLook(); },
   lksave: b => run(b, async () => { const r = await call('look', { id: LK.f.id, skin: LK.skin, hue: LK.hue, title: $('#sheet [name=ltitle]').value }); shut = null; closeSheet(); hap('ok'); S.flames = S.flames.map(x => x.id === r.id ? { ...x, skin: r.skin, hue: r.hue, title: r.title, wear: r.wear, bg: r.bg } : x); render(); if (!r.same) toast(`Готово. ${r.name} получит уведомление`); }),
+  invite, callone: async b => { hap(); const x = (await CL)?.list.find(y => y.i === +b.dataset.k); if (!x) return; asked.add(x.i); b.textContent = 'Ещё раз'; b.classList.add('was'); if (!x.user) return invite(b); const u = `https://t.me/${x.user}?text=${encodeURIComponent('Давай держать огонёк 🔥 ' + (x.daily ? 'Мы и так пишем каждый день, пусть он растёт: ' : 'Пишем друг другу каждый день, и он растёт: ') + S.link)}`; tg?.openTelegramLink ? tg.openTelegramLink(u) : window.open(u); },
   share, copylink: () => copy(S.link, 'Ссылка скопирована'), close: closeSheet,
   check: b => run(b, async () => { hap('medium'); const f = await call('checkin', { id: b.dataset.id }); hap('ok'); if (!f.lost) F?.set(heat(f)); F?.kick(); toast(f.done ? (f.streak === 1 ? 'Огонёк снова горит' : `День засчитан. Серия: ${days(f.streak)}`) : `Вы отметились. Ждём: ${f.name}`); await new Promise(r => setTimeout(r, 1500)); await refresh(); }),
   nudge: b => run(b, async () => { await call('nudge', { id: b.dataset.id }); hap('ok'); toast('Напоминание отправлено'); }),

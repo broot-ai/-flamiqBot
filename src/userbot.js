@@ -71,7 +71,7 @@ export class Userbot {
     const run = async () => {
       await this.open(); this.d.uid = b.uid;
       try {
-        const r = b.op === 'status' ? null : b.op === 'year' ? await this.opYear(b) : b.op === 'yearpic' ? { pic: (await this.unseal('ypics'))?.[b.i] || null } : b.op === 'wake' ? await this.opWake() : await this.using(() => this[{ qr: 'opQr', resend: 'opResend', start: 'opStart', code: 'opCode', password: 'opPassword', sync: 'opSync', add: 'opAdd', restyle: 'opRestyle', wake: 'opWake', name: 'opName', logout: 'opLogout' }[b.op]](b));
+        const r = b.op === 'status' ? null : b.op === 'year' ? await this.opYear(b) : b.op === 'yearpic' ? { pic: (await this.unseal(b.k === 'c' ? 'cpics' : 'ypics'))?.[b.i] || null } : b.op === 'wake' ? await this.opWake() : await this.using(() => this[{ close: 'opClose', qr: 'opQr', resend: 'opResend', start: 'opStart', code: 'opCode', password: 'opPassword', sync: 'opSync', add: 'opAdd', restyle: 'opRestyle', wake: 'opWake', name: 'opName', logout: 'opLogout' }[b.op]](b));
         return Response.json({ ...this.view(), ...r });
       } catch (e) { console.warn('userbot', b.op, e?.errorMessage || e?.message); return Response.json({ ...this.view(), fail: human(e) }); }
     };
@@ -244,9 +244,15 @@ export class Userbot {
       j.wait = Date.now() + Math.min(600, Math.max(8, Number(e?.seconds) + 2 || 8)) * 1000; await this.seal('year', this.y); await this.drop(); await this.st.setAlarm(j.wait + 500); return true;
     } finally { this.yearing = false; }
   }
-  async yearPics(c, l) {
-    const out = []; for (const x of l) { let t; try { const b = await Promise.race([c.downloadProfilePhoto(await c.getEntity(Y.peerOf(this.lib.Api, x)), { isBig: true }), new Promise(r => { t = setTimeout(r, 12e3); })]); out.push(b?.length > 200 && b.length < 25e4 ? b64(b) : null); } catch { out.push(null); } finally { clearTimeout(t); } }
-    await this.seal('ypics', out);
+  async yearPics(c, l, key = 'ypics') {
+    const out = []; for (const x of l) { let t; try { const b = await Promise.race([c.downloadProfilePhoto(key === 'cpics' ? x : await c.getEntity(Y.peerOf(this.lib.Api, x)), { isBig: key !== 'cpics' }), new Promise(r => { t = setTimeout(r, 12e3); })]); out.push(b?.length > 200 && b.length < 25e4 ? b64(b) : null); } catch { out.push(null); } finally { clearTimeout(t); } }
+    await this.seal(key, out);
+  }
+  /* Список близких считаем раз в полдня. Лежит зашифрованным, видит его только сам человек */
+  async opClose(b) {
+    if (this.d.stage !== 'on') return { close: null }; let r = await this.unseal('close');
+    if (!r || Date.now() - r.ts > 432e5) { const c = await this.client(), l = await Y.close(c, this.lib.Api, this.d.uid, b.tz, this.pause / 20); r = { ts: Date.now(), l }; await this.yearPics(c, await Promise.all(l.map(x => c.getEntity(x.id).catch(() => null))), 'cpics'); await this.seal('close', r); }
+    await this.loadPeers(); return { close: { ts: r.ts, l: r.l.map(({ id, ...x }, i) => ({ i, ...x, has: this.peers.has(id) })).filter(x => !x.has).slice(0, 5) } };
   }
   async opSync() { if (this.d.stage !== 'on') return { fail: 'Сначала войдите.' }; const c = await this.client(); await this.loadPeers(); await this.warm(c); await this.count(c); await this.totals(c); await this.tagAll(c); this.lastSync = this.d.seen = Date.now(); await this.save(); }
   /* После входа библиотека ещё не знает чатов: без этого друзья не из контактов не находятся */

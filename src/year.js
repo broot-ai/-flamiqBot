@@ -27,7 +27,7 @@ export function finish(y, st, list) {
 }
 /* Кого считаем: самые частые собеседники по версии Telegram и друзья по огонькам */
 export async function people(c, Api, uid, flames) {
-  const out = new Map(), put = u => { const id = Number(u?.id); if (!id || id === uid || id === 777000 || u.bot || u.deleted || u.self || out.has(id) || !u.accessHash || out.size >= CHATS) return; out.set(id, { id, h: String(u.accessHash), name: (E.compose(u.firstName, u.lastName, '')[0] || 'Друг').slice(0, 40), ...chat() }); };
+  const out = new Map(), put = u => { const id = Number(u?.id); if (!id || id === uid || id === 777000 || u.bot || u.deleted || u.self || out.has(id) || !u.accessHash || out.size >= CHATS) return; out.set(id, { id, h: String(u.accessHash), name: (E.compose(u.firstName, u.lastName, '')[0] || 'Друг').slice(0, 40), user: u.username || u.usernames?.find(x => x.active)?.username || null, ...chat() }); };
   try { const r = await c.invoke(new Api.contacts.GetTopPeers({ correspondents: true, offset: 0, limit: 10, hash: bigInt.zero })), us = new Map((r.users || []).map(u => [Number(u.id), u])); for (const x of r.categories?.[0]?.peers || []) put(us.get(Number(x.peer?.userId))); } catch (e) { if (/AUTH|SESSION/.test(String(e?.errorMessage))) throw e; }
   if (out.size < 5) for (const x of await c.getDialogs({ limit: 60 })) if (x.isUser) put(x.entity);
   for (const id of flames) if (!out.has(id) && out.size < CHATS) try { put(await c.getEntity(id)); } catch {}
@@ -36,6 +36,19 @@ export async function people(c, Api, uid, flames) {
 export const peerOf = (Api, x) => new Api.InputPeerUser({ userId: bigInt(x.id), accessHash: bigInt(x.h) });
 /* Точное число сообщений с начала года без перелистывания. Telegram отдаёт его не всегда */
 export async function exact(c, Api, x, y) { try { const r = await c.invoke(new Api.messages.GetHistory({ peer: peerOf(Api, x), offsetId: 0, offsetDate: Date.UTC(y, 0, 1) / 1000, addOffset: 0, limit: 1, maxId: 0, minId: 0, hash: bigInt.zero })); return r.offsetIdOffset > x.n && r.offsetIdOffset <= r.count ? r.offsetIdOffset : null; } catch { return null; } }
+/* С кем человек и так общается каждый день: сколько из последних 14 дней писали оба. Берём только даты */
+export const SPAN = 14;
+export async function close(c, Api, uid, tz, pause) {
+  const l = await people(c, Api, uid, []), today = E.local(Date.now(), tz).day, out = [];
+  for (const x of l.slice(0, 10)) {
+    const d = {}; let cur = 0, more = true, dense = false;
+    for (let k = 0; k < 3 && more; k++) { const m = await c.getMessages(peerOf(Api, x), { limit: 100, offsetId: cur }); for (const y of m) { if (!y.date || y.action) continue; const i = today - E.local(y.date * 1000, tz).day; if (i >= SPAN) { more = false; break; } d[i] = (d[i] || 0) | (y.out ? 1 : 2); } if (m.length < 100) more = false; cur = m.at(-1)?.id || 0; if (!cur) more = false; await new Promise(r => setTimeout(r, pause)); }
+    /* За 300 сообщений не дошли до конца срока: переписка очень плотная, считаем по просмотренным дням */
+    const seen = Object.keys(d).map(Number), both = seen.filter(i => d[i] === 3).length; if (more) dense = both >= Math.max(1, Math.max(...seen));
+    if (dense || both >= 3) out.push({ id: x.id, name: x.name, user: x.user, days: both, daily: dense || both >= 11 });
+  }
+  return out.sort((a, b) => b.daily - a.daily || b.days - a.days).slice(0, 6);
+}
 /* То, что знает сам бот: доступно и тем, кто не вошёл в аккаунт */
 export async function own(env, me) {
   const f = await env.DB.prepare("SELECT COUNT(*) n, MAX(best) b FROM flames WHERE (a=?1 OR b=?1) AND status='active' AND streak>0").bind(me.id).first(), t = await env.DB.prepare("SELECT COUNT(*) n FROM gifts WHERE peer=? AND uid<>peer AND tree=1 AND status='sent' AND hidden=0").bind(me.id).first();

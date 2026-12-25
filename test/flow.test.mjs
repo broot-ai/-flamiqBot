@@ -73,6 +73,14 @@ test('напоминание приходит один раз и только т
   at('2026-12-25T10:00:00Z'); const t = mk(); const id = await t.pair(); at('2026-12-26T17:05:00Z'); await t.api(1, 'checkin', { id }); t.calls.length = 0;
   await E.cron(t.env); await E.cron(t.env); const m = t.calls.filter(c => c[0] === 'sendMessage'); assert.equal(m.length, 1); assert.equal(m[0][1].chat_id, 2);
 });
+test('последний шанс: за 2 часа до полуночи, один раз, только молчащим, не следом за обычным', async () => {
+  at('2026-12-25T10:00:00Z'); const t = mk(), id = await t.pair(); t.env.DB.raw.prepare("UPDATE users SET username='borya' WHERE id=2").run(); const last = () => t.calls.filter(([m, b]) => m === 'sendMessage' && /погасн/.test(b.text)); const go = async s => { at(s); await E.cron(t.env); };
+  t.env.DB.raw.prepare('UPDATE users SET remind_hour=12').run(); await t.api(2, 'me'); t.calls.length = 0; at('2026-12-26T18:30:00Z'); await t.api(2, 'checkin', { id }); t.calls.length = 0; await go('2026-12-26T18:50:00Z'); assert.equal(last().length, 0);
+  t.env.DB.raw.prepare("UPDATE users SET username='borya' WHERE id=2").run(); await go('2026-12-26T19:05:00Z'); await go('2026-12-26T19:30:00Z'); assert.equal(last().length, 1); const m = last()[0][1]; assert.equal(m.chat_id, 1); assert.match(m.text, /не хватает только вас/); const kb = JSON.stringify(m.reply_markup); assert.match(kb, /t\.me\/borya\?text=/); assert.match(kb, /cl:/);
+  await t.api(1, 'checkin', { id }); t.calls.length = 0; await go('2026-12-27T19:05:00Z'); assert.deepEqual(last().map(c => c[1].chat_id).sort(), [1, 2]); assert.match(last()[0][1].text, /оба молчали/);
+  await t.api(1, 'checkin', { id }); await t.api(2, 'checkin', { id }); t.env.DB.raw.prepare('UPDATE users SET remind_hour=21').run(); t.calls.length = 0; await go('2026-12-28T18:05:00Z'); await go('2026-12-28T19:05:00Z'); assert.equal(last().length, 0);
+  t.env.DB.raw.prepare('UPDATE users SET remind=0').run(); await go('2026-12-28T19:50:00Z'); assert.equal(last().length, 0);
+});
 test('команды, кнопки, inline, повтор события', async () => {
   at('2026-12-25T10:00:00Z'); const t = mk(); await ensureSetup(t.env); const msg = (id, text) => ({ message: { chat: { id, type: 'private' }, from: { id, first_name: 'U' + id }, text } });
   for (const c of ['/start', '/help', '/flames', '/create', '/business', '/commands', '/userbot', '/privacy', '/stats']) assert.equal(await t.hook(msg(1, c)), 200);
@@ -306,6 +314,14 @@ test('итоги года: считает по датам, хранит шифр
   assert.ok(!JSON.stringify(r).includes('"id"')); assert.ok(!Buffer.from(m.get('year').data).toString().includes('Боря')); assert.ok(!JSON.stringify(u.y).includes('секрет')); assert.equal((await u.unseal('ypics')).length, 2); assert.ok((await u.unseal('ypics'))[0]);
   assert.ok(t.calls.some(c => c[0] === 'sendMessage' && /итоги 2026 готовы/.test(c[1].text))); assert.match(r.link, /ry_/);
   await t.api(1, 'ub', { op: 'logout' }); assert.equal(m.get('year'), undefined); assert.equal((await t.api(1, 'year')).data, undefined);
+});
+test('с кем зажечь огонёк: только частые, без тех, с кем уже горит; чужому не видно', async () => {
+  at('2026-12-25T10:00:00Z'); const t = mk(); await t.pair(); const { u, m } = ubMk(t); await t.api(1, 'ub', { op: 'start', phone: '+79990000000', api_id: 5, api_hash: 'a'.repeat(32) }); await t.api(1, 'ub', { op: 'code', code: '12345' }); assert.deepEqual((await t.api(2, 'close')).list, []);
+  const L = await u.load(), now = clock / 1000, P = L.TelegramClient.prototype, inv = P.invoke, cls = n => class { constructor(a) { Object.assign(this, a); this.n = n; } }; L.Api.contacts.GetTopPeers = cls('GetTopPeers'); L.Api.InputPeerUser = class { constructor(a) { this.id = Number(a.userId); } };
+  const us = [[2, 'Боря'], [8, 'Мама', 'mama'], [9, 'Лена'], [10, 'Редкий']].map(([id, firstName, username]) => ({ id: BigInt(id), accessHash: 1n, firstName, username })); P.invoke = async function (r) { return r.n === 'GetTopPeers' ? { categories: [{ peers: us.map(x => ({ peer: { userId: x.id } })) }], users: us } : inv.call(this, r); };
+  const day = (n, k) => Array.from({ length: n * 2 }, (_, i) => ({ id: 5000 - i, out: i % 2 === 0, date: now - Math.floor(i / 2) * 86400 * k, message: 'секрет' })), H = { 2: day(14, 1), 8: day(12, 1), 9: Array.from({ length: 900 }, (_, i) => ({ id: 9000 - i, out: i % 2 === 0, date: now - i * 600 })), 10: day(4, 7) };
+  P.getMessages = async (p, o) => (H[p.id] || []).filter(x => !o.offsetId || x.id < o.offsetId).slice(0, 100); P.downloadProfilePhoto = async () => Buffer.alloc(300, 1); u.lib = L; await u.drop();
+  const r = await t.api(1, 'close'); assert.deepEqual(r.list.map(x => [x.name, x.user, x.daily]), [['Мама', 'mama', true], ['Лена', null, true]]); assert.ok(!JSON.stringify(r).includes('"id"')); assert.ok(!Buffer.from(m.get('close').data).toString().includes('Мама')); assert.ok(!JSON.stringify([...m]).includes('секрет'));
 });
 test('стикеры: набор собирается частями, без дублей после сбоя, потом появляется в приложении', async () => {
   let set = null, bad = false; const add = (n) => { set = [...(set || []), ...Array(n).fill({ file_id: 'S' })]; return { ok: true, result: true }; };
