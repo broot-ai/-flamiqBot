@@ -213,3 +213,15 @@ test('все сообщения: теги закрыты, имена безоп�
     for (const [, c, tag, , self] of html.matchAll(/<(\/?)([\w-]+)((?:\s+[\w-]+(?:="[^"]*")?)*)\s*(\/?)>/g)) { if (self) continue; if (c) assert.equal(st.pop(), tag, html); else st.push(tag); } assert.equal(st.length, 0); assert.ok(!html.includes('undefined') && !html.includes(N) && !html.includes('NaN'), html);
     const b = basic(m.c.filter(x => typeof x === 'string').join('')); assert.ok(!/<(?!\/?(b|i|code|a)\b)/.test(b), b); assert.ok(b.length < 1024 || m.c.length > 5); if (process.env.SHOW) console.log(b + '\n———'); }
 });
+
+test('обязательная подписка: выключена сразу, включает владелец, приглашение не теряется, сбой никого не блокирует', async () => {
+  at('2026-12-25T10:00:00Z'); const t = mk(); const id = await t.pair(); let subs = new Set(), botRole = 'left', broken = false; const base = globalThis.fetch;
+  globalThis.fetch = async (u, o) => { if (!String(u).endsWith('getChatMember')) return base(u, o); const b = JSON.parse(o.body); if (broken) return Response.json({ ok: false, error_code: 400, description: 'Bad Request: CHAT_ADMIN_REQUIRED' }); return Response.json({ ok: true, result: { status: b.user_id === 1 && b.chat_id === -100 && botRole ? botRole : subs.has(b.user_id) ? 'member' : 'left' } }); };
+  assert.match((await t.api(2, 'me')).channel, /^https:\/\/t\.me\/\+/); assert.equal((await t.api(2, 'admin/channel')).s, 404); assert.equal((await t.api(1, 'admin/channel', { must: true })).s, 400);
+  const join = (from, status = 'administrator') => t.hook({ my_chat_member: { chat: { id: -100, type: 'channel', title: 'Flamiq' }, from: { id: from }, new_chat_member: { status } } });
+  botRole = 'administrator'; await join(2); assert.equal((await t.api(1, 'admin/channel')).ready, false); await join(1); assert.deepEqual([(await t.api(1, 'admin/channel')).ready, (await t.api(1, 'admin/channel')).must], [true, false]); assert.equal((await t.api(2, 'me')).s, 200);
+  assert.equal((await t.api(1, 'admin/channel', { must: true })).must, true); assert.equal((await t.api(1, 'me')).s, 200); const g = await t.api(2, 'me'); assert.equal(g.s, 403); assert.ok(g.gate); assert.equal((await t.api(2, 'checkin', { id })).s, 403);
+  const inv = (await t.api(1, 'me')).link.split('start=')[1]; t.calls.length = 0; const msg = { chat: { id: 3, type: 'private' }, from: { id: 3, first_name: 'U3' } }; await t.hook({ message: { ...msg, text: '/start ' + inv } }); assert.match(JSON.stringify(t.calls), new RegExp('sub:' + inv));
+  const cb = () => t.hook({ callback_query: { id: 's', from: msg.from, data: 'sub:' + inv, message: { message_id: 9, chat: { id: 3 } } } }); t.calls.length = 0; await cb(); assert.ok(!JSON.stringify(t.calls).includes('ac:')); subs.add(3); await cb(); assert.match(JSON.stringify(t.calls), /ac:/);
+  broken = true; assert.equal((await t.api(2, 'me')).s, 200); broken = false; await join(1, 'left'); assert.equal((await t.api(2, 'me')).s, 200); assert.equal((await t.api(1, 'admin/channel')).must, false);
+});

@@ -11,7 +11,12 @@ let S, tab = q.get('tab') || 'home', open = q.get('f') || (q.get('how') ? 'how' 
 
 async function call(path, body) {
   let r; try { r = await fetch('/api/' + path, { method: body ? 'POST' : 'GET', headers: { 'x-init-data': tg?.initData || '', 'content-type': 'application/json' }, body: body && JSON.stringify(body) }); } catch { throw new Error('Нет связи. Проверьте интернет и попробуйте ещё раз.'); }
-  const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || 'Сбой на сервере. Попробуйте ещё раз.'); return j;
+  const j = await r.json().catch(() => ({})); if (j.gate) gatePage(j.gate); if (!r.ok) throw Object.assign(new Error(j.error || 'Сбой на сервере. Попробуйте ещё раз.'), { gate: j.gate }); return j;
+}
+/* Обязательная подписка: владелец включает её в админке */
+function gatePage(link) {
+  $('#sheet').hidden = true; nav.hidden = true; clearTimeout(demoT); if ($('#gate')) return;
+  root.innerHTML = `<div class="empty" id="gate"><div class="stage"></div><h1>Подпишитесь на канал Flamiq</h1><p class="dim">После этого всё откроется, а ваши огоньки останутся на месте.</p><button class="btn" data-a="channel" data-k="${esc(link)}">Открыть канал</button><button class="btn alt" data-a="gatecheck">Я подписался</button></div>`; light(null);
 }
 function toast(t) { const e = $('#toast'); e.textContent = t; e.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => e.classList.remove('on'), 3200); }
 /* Любое действие: блокируем кнопку, показываем ошибку, если не вышло */
@@ -192,6 +197,7 @@ const IC = {
   bell: ['#ff9f0a', '<path d="M12 3a6 6 0 0 1 6 6v4l1.800 3.200H4.200L6 13V9a6 6 0 0 1 6-6Z"/><path d="M9.700 18.500a2.400 2.400 0 0 0 4.600 0z"/>'],
   link: ['#0a84ff', '<path d="M10 14a4 4 0 0 0 5.700 0l3-3A4 4 0 0 0 13 5.300l-1 1M14 10a4 4 0 0 0-5.700 0l-3 3a4 4 0 0 0 5.700 5.700l1-1" fill="none" stroke="#fff" stroke-width="2.200" stroke-linecap="round"/>'],
   dot: ['#8e6cf0', '<circle cx="5.500" cy="16.500" r="2.300"/><path d="M11 7.500h9M11 12h9M11 16.500h6" stroke="#fff" stroke-width="2.200" stroke-linecap="round"/>'],
+  mega: ['#2aabee', '<path d="M4 9.500v5h3l7.500 4.500V5L7 9.500Z"/><path d="M17.500 9a4.500 4.500 0 0 1 0 6" fill="none" stroke="#fff" stroke-width="2.200" stroke-linecap="round"/>'],
   info: ['#5ac8fa', '<circle cx="12" cy="6.500" r="1.700"/><path d="M12 11v7.500" stroke="#fff" stroke-width="3" stroke-linecap="round"/>'],
   brush: ['#ff375f', '<path d="M14.500 4.200 19.800 9.500 11 18.300 5.700 13ZM5 14.500l4.500 4.500c-1.200 1.500-3.500 2-6 1.500-.5-2.500 0-4.800 1.500-6Z"/>'],
   shield: ['#5e5ce6', '<path d="M12 2.500 20 5.500v6c0 5-3.300 8.500-8 10-4.700-1.500-8-5-8-10v-6Z"/>'],
@@ -223,7 +229,8 @@ function profile() {
   <h2>Ещё</h2><div class="box">
     ${item('links', 'Мои ссылки', 'links', ARR, { ic: 'link' })}
     ${item('cmds', 'Команды в чатах', 'cmds', ARR, { ic: 'dot' })}
-    ${item('rules', 'Как это работает', 'how', ARR, { ic: 'info' })}</div>
+    ${item('rules', 'Как это работает', 'how', ARR, { ic: 'info' })}
+    ${item('channel', 'Канал Flamiq', 'channel', ARR, { ic: 'mega' })}</div>
   ${m.owner ? `<h2>Для владельца</h2><div class="box">${item('admin', 'Админка', 'admin', ARR, { ic: 'shield' })}${item('aemoji', 'Эмодзи в сообщениях', 'aemoji', ARR, { ic: 'brush' })}</div>` : ''}
   <button class="link red" data-a="del">Удалить аккаунт</button>`;
   fillPhotos();
@@ -240,10 +247,13 @@ const face = (id, n) => `<span class="av" data-u="${id || ''}"><i>${esc(inits(n 
 /* Фото грузим по очереди и только видимые, чтобы не упереться в лимиты Telegram */
 const seenU = new Map(), eye = new IntersectionObserver(l => l.forEach(x => { if (!x.isIntersecting) return; eye.unobserve(x.target); const e = x.target, id = e.dataset.u; if (!seenU.has(id)) seenU.set(id, fetch('/api/photo?u=' + id, { headers: { 'x-init-data': tg?.initData || '' } }).then(async r => r.status === 200 ? URL.createObjectURL(await r.blob()) : null).catch(() => null)); seenU.get(id).then(u => { if (u && e.isConnected && !e.querySelector('img')) { const m = new Image(); m.src = u; m.alt = ''; e.prepend(m); } }); }));
 const watch = () => document.querySelectorAll('[data-u]:not([data-w])').forEach(e => { e.dataset.w = 1; if (e.dataset.u) eye.observe(e); });
+const drawMust = () => { const e = $('#am'); if (e && A.ch) e.innerHTML = tog('must', 'Обязательная подписка', 'must', A.ch.must, 'mega'); };
+const channelSheet = () => sheet(`<h2>Сначала подключите канал</h2><p>Telegram покажет боту, кто подписан, только если бот — администратор канала.</p><ol><li>Нажмите кнопку ниже и выберите канал Flamiq.</li><li>Подтвердите. Права можно оставить самые простые.</li><li>Вернитесь и нажмите «Проверить».</li></ol><button class="btn" data-a="channel" data-k="${esc(A.ch?.add || 'https://t.me/' + S.bot)}">Добавить бота в канал</button><button class="btn alt" data-a="mustcheck">Проверить</button><p class="dim small mid" style="margin-top:12px">Бот уже администратор? Перешлите ему любой пост из канала.</p>`);
 async function adminPage() {
-  root.innerHTML = `<h1 class="mid">Админка</h1><div class="tiles" id="as"></div><input id="aq" class="search" type="search" placeholder="@username, имя или ID" value="${esc(A.q)}" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="search" aria-label="Поиск">
+  root.innerHTML = `<h1 class="mid">Админка</h1><div class="tiles" id="as"></div><div class="box" id="am"></div><input id="aq" class="search" type="search" placeholder="@username, имя или ID" value="${esc(A.q)}" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="search" aria-label="Поиск">
     <div class="seg" id="at"></div><div class="tpls" id="ao"></div><div id="al"></div>`;
   $('#aq').oninput = e => { clearTimeout(aT); aT = setTimeout(() => { A.q = e.target.value; A.page = 0; adminList(true); }, 300); };
+  drawMust(); call('admin/channel').then(x => { A.ch = x; drawMust(); }).catch(() => {});
   call('admin/stats').then(x => { const e = $('#as'); if (e) e.innerHTML = [[x.users, 'всего людей'], ['+' + x.fresh, 'новых за сутки'], [x.day, 'заходили сегодня'], [x.week, 'за неделю'], [x.burning, 'огоньков горит'], [x.frozen, 'во льду'], [x.longest, 'самая долгая серия'], [x.biz, 'серия растёт сама'], [x.ub, 'огонёк у имён'], [x.blocked, 'остановили бота']].map(([n, t]) => `<div><b>${n}</b><span class="dim small">${t}</span></div>`).join(''); }).catch(e => toast(e.message));
   await adminList(true);
 }
@@ -354,6 +364,10 @@ function slotSheet(k) {
 }
 
 const acts = {
+  channel: b => { hap(); const u = b.dataset.k || S.channel; tg?.openTelegramLink ? tg.openTelegramLink(u) : window.open(u); },
+  gatecheck: b => run(b, async () => { try { await call('me?fresh=1'); } catch (e) { throw e.gate ? new Error('Подписки пока не видно. Откройте канал и нажмите «Подписаться».') : e; } hap('ok'); boot(); }),
+  must: b => run(b, async () => { const on = b.getAttribute('aria-checked') !== 'true'; if (on && !A.ch?.ready) return channelSheet(); A.ch = await call('admin/channel', { must: on }); hap('ok'); drawMust(); toast(on ? 'Включено. Без подписки бот не откроется' : 'Выключено'); }),
+  mustcheck: b => run(b, async () => { A.ch = await call('admin/channel'); if (!A.ch.ready) throw new Error('Бот пока не администратор канала.'); hap('ok'); closeSheet(); drawMust(); toast('Канал подключён. Теперь можно включить'); }),
   why: () => { hap(); helpSheet('why'); }, help: b => { hap(); helpSheet(b.dataset.k); },
   emoji: () => { hap(); go('glass'); }, epick: b => { hap(); EM = b.dataset.k; emojiPage(); },
   epack: () => { hap(); const u = 'https://t.me/addemoji/' + S.pack.name; tg?.openTelegramLink ? tg.openTelegramLink(u) : window.open(u); },
@@ -445,6 +459,6 @@ async function boot() {
     if (inv) { const o = await call('invite?t=' + inv[1]); sheet(`<h2>${esc(o.name)} зовёт вас держать огонёк</h2><p>Отмечайтесь оба каждый день, и серия будет расти.</p><button class="btn" data-a="accept" data-t="${inv[1]}">Зажечь огонёк</button><button class="btn alt" data-a="close">Отказаться</button>`); }
     else if (q.get('ub') || sp === 'ub') { if (S.me.ub_on) ubSheet(await call('ub', { op: 'status' })); else await offer(true); }
     else if (!open) setTimeout(() => offer().catch(() => {}), 900);
-  } catch (e) { if (S) return toast(e.message); root.innerHTML = `<div class="empty"><h1>Не получилось открыть</h1><p class="dim">${esc(e.message)}</p><button class="btn" data-a="retry">Попробовать ещё раз</button></div>`; }
+  } catch (e) { if (e.gate) return; if (S) return toast(e.message); root.innerHTML = `<div class="empty"><h1>Не получилось открыть</h1><p class="dim">${esc(e.message)}</p><button class="btn" data-a="retry">Попробовать ещё раз</button></div>`; }
 }
 boot();

@@ -4,6 +4,7 @@ import * as M from './msgs.js';
 import { both } from './api.js';
 import { LIST, claim, parse, run } from './commands.js';
 import { setEmoji } from './emoji.js';
+import { gate, gateMsg, onChannel, fromPost, okMsg } from './channel.js';
 
 export const inviteUrl = (bot, u) => `https://t.me/${bot}?start=i_${u.link}`;
 export const shareUrl = (bot, u) => 'https://t.me/share/url?url=' + encodeURIComponent(inviteUrl(bot, u)) + '&text=' + encodeURIComponent('Давай держать огонёк 🔥 Каждый день без пропусков');
@@ -44,6 +45,7 @@ export async function onUpdate(env, up, later = p => p) {
     else if (up.callback_query) await onCallback(env, up.callback_query, later);
     else if (up.inline_query) await onInline(env, up.inline_query);
     else if (up.business_connection) await onBizConn(env, up.business_connection);
+    else if (up.my_chat_member?.chat.type === 'channel') { if (await onChannel(env, up.my_chat_member)) await say(env, Number(env.ADMIN_ID), okMsg(up.my_chat_member.chat.title), [[app(env, 'Открыть админку', '?admin=1')]]); }
     else if (up.my_chat_member?.chat.type === 'private') await env.DB.prepare('UPDATE users SET blocked=? WHERE id=?').bind(up.my_chat_member.new_chat_member.status === 'kicked' ? 1 : 0, up.my_chat_member.chat.id).run();
   } catch (e) {
     /* Telegram пришлёт событие ещё раз */
@@ -56,10 +58,12 @@ async function onMessage(env, m) {
   if (m.chat.type !== 'private' || !m.from || m.from.is_bot) return;
   if (m.contact) return; /* номер пришёл из входа в приложении */
   const me = await E.touchUser(env, m.from, true), bot = (await botInfo(env)).username;
+  if (m.forward_origin?.type === 'channel' && String(me.id) === env.ADMIN_ID) return await fromPost(env, m.forward_origin.chat) ? say(env, me.id, okMsg(m.forward_origin.chat.title), [[app(env, 'Открыть админку', '?admin=1')]]) : say(env, me.id, 'Бот ещё не администратор этого канала. Добавьте его и перешлите пост снова.');
   /* Владелец присылает премиум-эмодзи и выбирает, что им заменить */
   const own = String(me.id) === env.ADMIN_ID && !/^\//.test(m.text || '') && ((m.entities || []).find(e => e.type === 'custom_emoji')?.custom_emoji_id || m.sticker?.custom_emoji_id);
   if (own) return say(env, me.id, '<b>Что заменить этим эмодзи?</b>\n\nОн появится во всех сообщениях бота.', Object.entries(SLOTS).map(([k, [g, t]]) => ({ text: `${g} ${t}`, callback_data: `em:${k}:${own}` })).reduce((a, x, i) => (i % 2 ? a.at(-1).push(x) : a.push([x]), a), []));
   const [cmd, arg] = (m.text || '').trim().split(/\s+/), c = cmd.split('@')[0];
+  if (c !== '/privacy') { const g = await gate(env, me.id); if (g) return say(env, me.id, gateMsg(g, c === '/start' && /^i_\w{16}$/.test(arg || '') ? arg : '')); }
   if (c === '/start' && arg?.startsWith('i_')) return showInvite(env, me, arg.slice(2));
   if (c === '/start' && arg?.startsWith('p_')) return say(env, me.id, 'Откройте профиль в приложении.', [[app(env, 'Открыть профиль', '?p=' + encodeURIComponent(arg.slice(2)))]]);
   if (c === '/start' && arg === 'how') return say(env, me.id, 'Огонёк горит, пока вы пишете друг другу. Посмотрите, что будет, если замолчать.', [[app(env, 'Как это работает', '?how=1')]]);
@@ -97,6 +101,12 @@ async function onCallback(env, q, later) {
   const me = await E.touchUser(env, q.from, true), d = q.data || '', msg = q.message;
   const answer = (text, alert) => tg(env, 'answerCallbackQuery', { callback_query_id: q.id, text, show_alert: !!alert });
   const A = (...x) => app(env, ...x), edit = (m, rows) => editMsg(env, msg, m, rows);
+  if (d.startsWith('sub:')) {
+    if (await gate(env, me.id, true)) return answer('Подписки пока не видно. Откройте канал и нажмите «Подписаться».', true);
+    await answer('Спасибо!'); if (msg) await tg(env, 'deleteMessage', { chat_id: msg.chat.id, message_id: msg.message_id });
+    return onMessage(env, { chat: { id: me.id, type: 'private' }, from: q.from, text: '/start ' + d.slice(4) });
+  }
+  if (d !== 'no') { const g = await gate(env, me.id); if (g) { await say(env, me.id, gateMsg(g, d.startsWith('ac:') ? 'i_' + d.slice(3) : '')); return answer(); } }
   if (d === 'nopromo') { await env.DB.prepare('UPDATE users SET ub_skip=1 WHERE id=?').bind(me.id).run(); if (msg) await tg(env, 'deleteMessage', { chat_id: msg.chat.id, message_id: msg.message_id }); return answer('Больше не предложим. Включить можно в профиле.'); }
   if (d.startsWith('em:') && String(me.id) === env.ADMIN_ID) {
     const [, k, id] = d.split(':'); if (!SLOTS[k] || !/^\d{5,25}$/.test(id)) return answer();
