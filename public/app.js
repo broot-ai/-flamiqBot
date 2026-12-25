@@ -516,9 +516,9 @@ let EM = 'orange';
 const eimg = (k, cls = '') => `<img class="${cls}" src="/emoji/${k}.webp" alt="" draggable="false">`;
 function emojiPage() {
   const P = S.pack, prem = !!tg?.initDataUnsafe?.user?.is_premium;
-  if (!P) { root.innerHTML = '<h1 class="mid">Стеклянный огонёк</h1><p class="dim mid">Набор ещё создаётся. Загляните через пару минут.</p>'; return; }
+  if (!P) { root.innerHTML = '<h1 class="mid">Эмодзи с огоньками</h1><p class="dim mid">Набор ещё создаётся. Загляните через пару минут.</p>'; return; }
   const c = P.list.find(x => x.k === EM) || P.list[0];
-  root.innerHTML = `<h1 class="mid">Стеклянный огонёк</h1><div class="ebig e-${c.k}">${eimg(c.k)}</div><div class="ename"><b>${esc(S.me.name)}</b>${eimg(c.k)}</div><p class="dim small mid">Так вас увидят в Telegram</p>
+  root.innerHTML = `<h1 class="mid">Эмодзи с огоньками</h1><div class="ebig e-${c.k}">${eimg(c.k)}</div><div class="ename"><b>${esc(S.me.name)}</b>${eimg(c.k)}</div><p class="dim small mid">Так вас увидят в Telegram</p>
     <div class="egrid">${P.list.map(x => `<button data-a="epick" data-k="${x.k}" aria-pressed="${x.k === c.k}">${eimg(x.k)}<span class="small">${x.t}</span></button>`).join('')}</div>
     ${prem ? '<button class="btn" data-a="eset">Поставить рядом с именем</button>' : '<p class="note mid">Значок рядом с именем и анимированные эмодзи в чатах Telegram даёт только с Premium. Без него работает обычный 🔥 у имени: Профиль, «У моего имени».</p>'}
     <button class="btn${prem ? ' alt' : ''}" data-a="epack">Добавить набор в Telegram</button>
@@ -530,7 +530,7 @@ const eprev = x => { const k = EA.pack && Object.keys(EA.ids).find(k => EA.ids[k
 async function adminEmoji(fresh) {
   if (!fresh) { root.innerHTML = '<div class="sk"></div>'; try { EA = await call('admin/emoji'); } catch (e) { open = trail.pop() || null; toast(e.message); return render(); } if (open !== 'emoji') return; }
   root.innerHTML = `<h1 class="mid">Эмодзи в сообщениях</h1><p class="dim">Нажмите на эмодзи, чтобы заменить его во всех сообщениях бота. Чтобы поставить любой другой премиум-эмодзи, просто пришлите его боту.</p>
-    <div class="box">${EA.slots.map(x => `<button class="row" data-a="eslot" data-k="${x.k}">${eprev(x)}<span class="t"><b>${x.t}</b><span class="dim small">${x.id ? (Object.values(EA.ids).includes(x.id) ? 'Стеклянный огонёк' : 'Ваш премиум-эмодзи') : 'Обычный'}</span></span>${ARR}</button>`).join('')}</div>
+    <div class="box">${EA.slots.map(x => `<button class="row" data-a="eslot" data-k="${x.k}">${eprev(x)}<span class="t"><b>${x.t}</b><span class="dim small">${x.id ? (Object.values(EA.ids).includes(x.id) ? 'Из набора Flamiq' : 'Ваш премиум-эмодзи') : 'Обычный'}</span></span>${ARR}</button>`).join('')}</div>
     <button class="btn" data-a="etest">Прислать примеры в чат</button><button class="btn alt" data-a="ebot">Прислать боту свой эмодзи</button>${EA.pack ? '' : '<p class="note" style="margin-top:12px">Фирменный набор ещё создаётся.</p>'}`;
 }
 function slotSheet(k) {
@@ -545,7 +545,7 @@ const acts = {
   mustcheck: b => run(b, async () => { A.ch = await call('admin/channel'); if (!A.ch.ready) throw new Error('Бот пока не администратор канала.'); hap('ok'); closeSheet(); drawMust(); toast('Канал подключён. Теперь можно включить'); }),
   why: () => { hap(); helpSheet('why'); }, help: b => { hap(); helpSheet(b.dataset.k); },
   sticks: () => { hap(); const u = S.stickers.url; tg?.openTelegramLink ? tg.openTelegramLink(u) : window.open(u); }, emoji: () => { hap(); go('glass'); }, epick: b => { hap(); EM = b.dataset.k; emojiPage(); },
-  epack: () => { hap(); const u = 'https://t.me/addemoji/' + S.pack.name; tg?.openTelegramLink ? tg.openTelegramLink(u) : window.open(u); },
+  epack: () => { hap(); const u = 'https://t.me/addemoji/' + (S.pack.kids && /^kid/.test(EM) ? S.pack.kids : S.pack.name); tg?.openTelegramLink ? tg.openTelegramLink(u) : window.open(u); },
   eset: b => run(b, async () => {
     if (!can('8.0') || !tg.setEmojiStatus) throw new Error('Обновите Telegram, чтобы ставить значок рядом с именем.');
     const why = await new Promise(r => { const off = e => { tg.offEvent('emojiStatusFailed', off); r(e?.error || 'UNKNOWN_ERROR'); }; tg.onEvent('emojiStatusFailed', off); tg.setEmojiStatus(S.pack.list.find(x => x.k === EM).id, {}, ok => { if (ok) { tg.offEvent('emojiStatusFailed', off); r(null); } else setTimeout(() => off(), 300); }); });

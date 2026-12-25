@@ -1,0 +1,45 @@
+import { tg, say, app, dropEmojis, KIDS } from './tg.js';
+import { botInfo, meta } from './bot.js';
+import * as M from './msgs.js';
+/* Серийчики дополняют готовые наборы. Если Telegram не даёт менять старый набор, собираем для них отдельный */
+export const KID_STICKERS = [['kid', '🔥'], ['kidhi', '👋'], ['kidlove', '🥰'], ['kidparty', '🎉'], ['kidtalk', '🥺'], ['kidsad', '😢'], ['kidsleep', '😴'], ['kidgold', '💛'], ['kidred', '❤️'], ['kidpink', '🩷'], ['kidviolet', '💜'], ['kidblue', '💙'], ['kidmint', '🩵'], ['kidgreen', '💚']];
+const PART = 5, put = (env, k, v) => env.DB.prepare('INSERT INTO meta(k,v) VALUES(?1,?2) ON CONFLICT(k) DO UPDATE SET v=?2').bind(k, JSON.stringify(v)).run();
+async function send(env, method, dir, fields, files) {
+  const d = new FormData(); for (const [k, v] of Object.entries(fields)) d.set(k, typeof v === 'string' ? v : JSON.stringify(v));
+  for (const k of files) { const r = await env.ASSETS.fetch(new Request(`${env.PUBLIC_URL}/${dir}/${k}.webm`)); if (!r.ok) return { ok: false, description: 'нет файла ' + k }; d.set(k, new Blob([await r.arrayBuffer()], { type: 'video/webm' }), k + '.webm'); }
+  return fetch(`${env.TG_API || 'https://api.telegram.org'}/bot${env.BOT_TOKEN}/${method}`, { method: 'POST', body: d }).then(x => x.json()).catch(() => ({ ok: false, description: 'network' }));
+}
+/* st: name — набор, base — сколько в нём было до нас, n — сколько уже добавили. Возвращает готовый список новых или null */
+async function grow(env, key, { main, alt, dir, list, type, title }) {
+  const st = JSON.parse(await meta(env, key) || '{}'); if (st.done) return null;
+  if (st.err && Date.now() - st.at < 10 * 6e4) return null;
+  const save = x => put(env, key, Object.assign(st, x)), fail = r => save({ err: `${r.error_code || ''} ${r.description}`.trim(), at: Date.now() }).then(() => null), one = ([k, e]) => ({ sticker: 'attach://' + k, format: 'video', emoji_list: [e] });
+  if (!st.name) { const s = await tg(env, 'getStickerSet', { name: main }); if (!s.ok) return fail(s); await save({ name: main, base: s.result.stickers.length, n: 0 }); }
+  if (st.name !== main && !st.made) {
+    const l = list.slice(0, PART), r = await send(env, 'createNewStickerSet', dir, { user_id: env.ADMIN_ID, name: st.name, title, sticker_type: type, stickers: l.map(one) }, l.map(x => x[0]));
+    if (!r.ok && !/occupied/i.test(r.description || '')) return fail(r); await save({ made: true, n: l.length, err: null }); return null;
+  }
+  const now = await tg(env, 'getStickerSet', { name: st.name }); if (!now.ok) return fail(now);
+  /* Telegram отдаёт набор с задержкой, поэтому верим большему из двух счётчиков */
+  st.n = Math.max(st.n, now.result.stickers.length - st.base);
+  for (const x of list.slice(st.n, st.n + PART)) {
+    const r = await send(env, 'addStickerToSet', dir, { user_id: env.ADMIN_ID, name: st.name, sticker: one(x) }, [x[0]]);
+    if (!r.ok) { if (r.error_code === 400 && !st.n && st.name === main) { await save({ name: alt, base: 0, n: 0, why: r.description }); return null; } return fail(r); }
+    await save({ n: st.n + 1, err: null });
+  }
+  if (st.n < list.length) return null;
+  const all = (await tg(env, 'getStickerSet', { name: st.name })).result?.stickers.slice(st.base) || []; if (all.length < list.length) return null; /* набор ещё не обновился */
+  return { st, all, save, own: st.name !== main };
+}
+export async function ensureKids(env) {
+  if (!env.ASSETS) return; const bot = (await botInfo(env)).username, main = await meta(env, 'stk'), pack = JSON.parse(await meta(env, 'pack') || 'null'); if (!bot || !main || !pack) return;
+  const e = await grow(env, 'kidemo', { main: pack.name, alt: `seriychik_emoji_by_${bot}`, dir: 'emoji', list: Object.entries(KIDS).map(([k, v]) => [k, v[1]]), type: 'custom_emoji', title: `Серийчик @${bot}` });
+  if (e) { Object.keys(KIDS).forEach((k, i) => { pack.ids[k] = e.all[i].custom_emoji_id; }); if (e.own) pack.kids = e.st.name; await put(env, 'pack', pack); dropEmojis(env); await e.save({ done: true }); }
+  const s = await grow(env, 'kidstk', { main, alt: `seriychik_by_${bot}`, dir: 'stickers', list: KID_STICKERS, type: 'regular', title: `Серийчик @${bot}` });
+  if (s) {
+    await env.DB.prepare('INSERT INTO meta(k,v) VALUES(?1,?2) ON CONFLICT(k) DO UPDATE SET v=?2').bind('stkfile', s.all[0].file_id).run(); await s.save({ done: true });
+    /* Новые ставим в начало набора, с последнего к первому */
+    if (!s.own) for (const x of s.all.slice(0, KID_STICKERS.length).reverse()) await tg(env, 'setStickerPositionInSet', { sticker: x.file_id, position: 0 });
+  }
+  if (e || s) { const a = JSON.parse(await meta(env, 'kidemo') || '{}'), b = JSON.parse(await meta(env, 'kidstk') || '{}'); if (a.done && b.done) await say(env, Number(env.ADMIN_ID), M.kids((...x) => app(env, ...x), b.name, a.name)); }
+}

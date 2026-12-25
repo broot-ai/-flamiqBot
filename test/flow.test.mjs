@@ -348,3 +348,17 @@ test('вид огонька: общий, чужой не меняет, втор�
   assert.equal((await t.api(2, 'look', { id, title: '' })).title, ''); assert.equal(to(1).length, 1);
   for (let i = 0; i < 14; i++) assert.equal((await t.api(1, 'look', { id, title: 'n' + i })).s, 200); assert.equal((await t.api(1, 'look', { id, title: 'ещё' })).s, 400);
 });
+
+test('Серийчики: дополняют старые наборы без дублей, а если нельзя — уходят в новый', async () => {
+  const { ensureKids, KID_STICKERS } = await import('../src/kids.js'); const { KIDS } = await import('../src/tg.js'); const E11 = Object.keys(KIDS).length;
+  for (const deny of [false, true]) {
+    at('2026-12-25T10:00:00Z'); const sets = { old_s: Array.from({ length: 18 }, (_, i) => ({ file_id: 'o' + i })), old_e: Array.from({ length: 8 }, (_, i) => ({ custom_emoji_id: 'o' + i })) }; let seq = 0, flaky = 0;
+    const mkS = () => ({ file_id: 'f' + ++seq, custom_emoji_id: 'c' + seq }), t = mk({ tg: { getStickerSet: b => sets[b.name] ? { ok: true, result: { stickers: sets[b.name] } } : { ok: false, error_code: 400, description: 'STICKERSET_INVALID' }, createNewStickerSet: b => { sets[b.name] = JSON.parse(b.stickers).map(mkS); return { ok: true, result: true }; },
+      addStickerToSet: b => { if (deny && b.name.startsWith('old')) return { ok: false, error_code: 400, description: 'Bad Request: STICKERSET_INVALID' }; if (++flaky === 4) return { ok: false, error_code: 500, description: 'x' }; sets[b.name].push(mkS()); return { ok: true, result: true }; } } });
+    await t.pair(); t.env.ASSETS = { fetch: async r => new Response(readFileSync(new URL('../public' + new URL(r.url).pathname, import.meta.url))) }; const put = (k, v) => t.env.DB.prepare('INSERT OR REPLACE INTO meta(k,v) VALUES(?,?)').bind(k, v).run();
+    await ensureKids(t.env); await put('stk', 'old_s'); await put('pack', JSON.stringify({ name: 'old_e', ids: { orange: 'o0' } })); t.calls.length = 0;
+    for (let i = 0; i < 12; i++) { at(new Date(Date.parse('2026-12-25T10:00:00Z') + i * 11 * 6e4).toISOString()); await ensureKids(t.env); }
+    const S = deny ? 'seriychik_by_testbot' : 'old_s', Em = deny ? 'seriychik_emoji_by_testbot' : 'old_e'; assert.equal(sets[S].length, KID_STICKERS.length + (deny ? 0 : 18)); assert.equal(sets[Em].length, E11 + (deny ? 0 : 8)); assert.equal(sets.old_s.length, deny ? 18 : 18 + KID_STICKERS.length);
+    const p = (await t.api(1, 'me')).pack; assert.equal(p.list.length, 1 + E11); assert.equal(p.list.find(x => x.k === 'kid').id, sets[Em][deny ? 0 : 8].custom_emoji_id); assert.equal(p.kids, deny ? Em : null); assert.equal(t.calls.filter(([m, b]) => m === 'sendMessage' && /Серийчик в стикерах/.test(b.text)).length, 1);
+  }
+});
