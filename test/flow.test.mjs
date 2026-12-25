@@ -3,7 +3,7 @@ import { DatabaseSync } from 'node:sqlite'; import { readFileSync } from 'node:f
 import worker from '../src/index.js'; import * as E from '../src/engine.js'; import { hmac, hex, hookSecret, resetOff, rich, SLOTS } from '../src/tg.js'; import { ensureSetup } from '../src/bot.js'; import { nice, picture } from '../src/promo.js'; import { Userbot, saveApi } from '../src/userbot.js';
 
 function d1() {
-  const db = new DatabaseSync(':memory:'); for (const f of ['0001_init', '0002_userbot', '0003_stories', '0004_admin', '0005_promo', '0006_tag_style', '0007_points', '0008_tree']) db.exec(readFileSync(new URL(`../migrations/${f}.sql`, import.meta.url), 'utf8'));
+  const db = new DatabaseSync(':memory:'); for (const f of ['0001_init', '0002_userbot', '0003_stories', '0004_admin', '0005_promo', '0006_tag_style', '0007_points', '0008_tree', '0009_mail']) db.exec(readFileSync(new URL(`../migrations/${f}.sql`, import.meta.url), 'utf8'));
   const st = (sql, a = []) => ({ bind: (...x) => st(sql, x), first: async () => db.prepare(sql).get(...a) ?? null, all: async () => ({ results: db.prepare(sql).all(...a) }), run: async () => ({ meta: { changes: Number(db.prepare(sql).run(...a).changes) } }) });
   return { prepare: s => st(s), batch: async l => { const r = []; for (const x of l) r.push(await x.run()); return r; }, raw: db };
 }
@@ -298,4 +298,18 @@ test('ёлка: чужой вешает подарок, видно кто; та�
   const v = await t.api(8, 'tree?p=' + own.slug); assert.equal(v.self, false); assert.deepEqual(v.toys.map(x => x.from).sort(), ['Лена', 'Тайный друг']); const x = v.toys.find(x => x.id === a); assert.ok(x.y <= .68 && Math.abs(x.a) < 3.15); assert.ok(!JSON.stringify(v).includes('"uid"'));
   assert.equal((await t.api(8, 'takeoff', { id: a })).s, 404); assert.equal((await t.api(1, 'takeoff', { id: a })).s, 200); assert.equal((await t.api(7, 'takeoff', { id: b })).s, 200); assert.equal((await t.api(1, 'tree')).toys.length, 0); assert.equal((await t.api(1, 'tree?p=aaaaaaaaaa')).s, 404);
   await hang(1, {}); assert.equal(pts(t, 1), 5); assert.equal((await t.api(1, 'tree')).toys.length, 1); /* сам себе — без очков */
+});
+
+test('рассылка: проба себе, потом всем по одному разу; только владелец; лимит, блокировка и остановка', async () => {
+  const { step, link, markup } = await import('../src/mail.js'); at('2026-12-25T10:00:00Z'); let hot = null; const got = [];
+  const send = b => { const id = Number(b.chat_id); if (id === hot) return { ok: false, error_code: 429, parameters: { retry_after: 30 }, description: 'Too Many' }; if (id === 9) return { ok: false, error_code: 403, description: 'blocked' }; got.push(id); return { ok: true, result: { photo: [{ file_id: 'a' }, { file_id: 'BIG' }] } }; };
+  const t = mk({ tg: { sendPhoto: send, sendMessage: send } }); await t.pair(); for (const i of [3, 9]) await t.api(i, 'me'); for (let i = 100; i < 145; i++) await t.api(i, 'me'); t.env.DB.raw.exec('UPDATE users SET notify=0 WHERE id=3'); t.env.ADMINS = '2'; got.length = 0;
+  for (const p of ['', '/test', '/send', '/stop']) assert.equal((await t.api(2, 'admin/mail' + p, p ? {} : undefined)).s, 404); assert.equal((await t.api(1, 'admin/mail/test', {})).s, 400); assert.equal((await t.api(1, 'admin/mail/test', { text: 'x'.repeat(4097) })).s, 400); assert.equal((await t.api(1, 'admin/mail/test', { text: 'a', btns: [{ t: 'b', to: 'url', url: 'javascript:alert(1)' }] })).s, 400);
+  const r = await t.api(1, 'admin/mail/test', { text: '**Привет** <i>', pic: 'data:image/jpeg;base64,/9j/4AAQ', btns: [{ t: 'Ёлка', to: 'tree' }, { t: 'Канал', to: 'url', url: '@flamiq' }] }); assert.equal(r.s, 200); assert.deepEqual(got, [1]); got.length = 0; assert.equal((await t.api(1, 'admin/mail')).people, 48);
+  hot = 110; assert.equal((await t.api(1, 'admin/mail/send', { id: r.id })).s, 200); await new Promise(f => setTimeout(f, 1500)); assert.equal((await t.api(1, 'admin/mail/send', { id: r.id })).s, 400); const n = got.length; hot = null; await step(t.env); assert.equal(got.length, n); /* ждём, сколько просит Telegram */
+  at('2026-12-25T10:01:00Z'); await step(t.env); await step(t.env); const b = t.calls.findLast(c => c[0] === 'sendPhoto')[1]; assert.equal(b.photo, 'BIG'); assert.equal(b.caption, '<b>Привет</b> &lt;i&gt;'); assert.equal(b.reply_markup.inline_keyboard[1][0].url, 'https://t.me/flamiq');
+  const l = got.filter((x, i) => got.indexOf(x) === i); assert.equal(l.length, 47); assert.ok(!got.includes(3)); assert.equal(got.length, 48); /* 47 писем и итог владельцу */
+  const m = (await t.api(1, 'admin/mail')).list[0]; assert.deepEqual([m.status, m.sent, m.failed], ['done', 47, 1]); assert.equal((await t.api(1, 'admin/mail')).people, 47);
+  const q = await t.api(1, 'admin/mail/test', { text: 'два' }); got.length = 0; t.env.DB.raw.exec("UPDATE mailings SET lock=9e15 WHERE status='draft'"); await t.api(1, 'admin/mail/send', { id: q.id }); assert.equal((await t.api(1, 'admin/mail/stop', { id: q.id })).list[0].status, 'stopped'); await step(t.env); assert.equal(got.length, 0);
+  assert.equal(link('t.me/x1'), 'https://t.me/x1'); assert.equal(link('просто'), null); assert.equal(markup('my__name__x'), 'my__name__x');
 });

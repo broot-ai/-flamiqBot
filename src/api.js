@@ -2,6 +2,7 @@ import { checkInit, rid, once, say, esc, days, tg, emojis, SLOTS, COLORS } from 
 import * as E from './engine.js';
 import * as M from './msgs.js';
 import { getApi, isAdmin, isOwner, ubCall } from './userbot.js';
+import * as Mail from './mail.js';
 import { sendPromo, userPhoto } from './promo.js';
 import { admin } from './admin.js';
 import { emojiAdmin, setEmoji } from './emoji.js';
@@ -68,6 +69,15 @@ export async function api(env, req, url, later = p => p) {
     const A = (text, path = '') => ({ text, web_app: { url: env.PUBLIC_URL + '/' + path } }), demo = { id: 'demo', streak: 7, best: 12, freezes: 2 };
     let r; for (const m of [await flamesMsg(env, me), M.award(A, 'Аня', demo), M.remind(A, [{ id: 'demo', pname: 'Аня', streak: 12 }, { id: 'demo', pname: 'Мурад', streak: 5 }], 0, 225), M.lost(A, 'Аня', demo)]) r = await say(env, me.id, m);
     return r.ok ? json({ ok: true }) : bad('Не отправилось: ' + r.description);
+  }
+  /* Рассылка уходит всем от имени бота, поэтому она только у владельца */
+  if (path.startsWith('admin/mail')) {
+    if (!isOwner(env, me.id)) return bad('Нет такого адреса.', 404); if (!post) return json(await Mail.mailState(env));
+    const x = await req.json().catch(() => ({})), op = path.slice(11); let r = {};
+    if (op === 'test') { r = await Mail.draft(env, me.id, x); return r.error ? bad(r.error) : json(r); }
+    if (op === 'send') { r = await Mail.start(env, me.id, x.id); if (r.error) return bad(r.error); later(Mail.step(env).catch(e => console.warn('mail', e.message))); }
+    else if (op === 'stop') await Mail.stop(env, x.id); else return bad('Нет такого адреса.', 404);
+    return json(await Mail.mailState(env));
   }
   if (path.startsWith('admin/')) return isAdmin(env, me.id) && !post ? admin(env, path.slice(6), url.searchParams, json, bad) : bad('Нет такого адреса.', 404);
   if (!post) {

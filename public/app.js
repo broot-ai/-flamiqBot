@@ -277,6 +277,7 @@ const IC = {
   mega: ['#2aabee', '<path d="M4 9.500v5h3l7.500 4.500V5L7 9.500Z"/><path d="M17.500 9a4.500 4.500 0 0 1 0 6" fill="none" stroke="#fff" stroke-width="2.200" stroke-linecap="round"/>'],
   info: ['#5ac8fa', '<circle cx="12" cy="6.500" r="1.700"/><path d="M12 11v7.500" stroke="#fff" stroke-width="3" stroke-linecap="round"/>'],
   brush: ['#ff375f', '<path d="M14.500 4.200 19.800 9.500 11 18.300 5.700 13ZM5 14.500l4.500 4.500c-1.200 1.500-3.500 2-6 1.500-.5-2.500 0-4.800 1.500-6Z"/>'],
+  mail: ['#0a84ff', '<path d="M21.500 3.300 2.800 10.600c-.9.4-.9 1.600.1 1.900l4.700 1.500 1.800 5.700c.3.9 1.400 1.100 2 .4l2.600-2.700 4.600 3.400c.7.5 1.700.1 1.900-.7l3-15.400c.2-1-.9-1.800-2-1.400ZM9 13.300l8.600-5.500-6.900 6.900-.3 2.600Z"/>'],
   shield: ['#5e5ce6', '<path d="M12 2.500 20 5.500v6c0 5-3.300 8.500-8 10-4.700-1.500-8-5-8-10v-6Z"/>'],
   globe: ['#8e8e93', '<circle cx="12" cy="12" r="8" fill="none" stroke="#fff" stroke-width="2"/><path d="M12 7.500V12l3 2" fill="none" stroke="#fff" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round"/>'] };
 const tile = k => `<span class="tile" style="background:${IC[k][0]}"><svg viewBox="0 0 24 24" fill="#fff" aria-hidden="true">${IC[k][1]}</svg></span>`;
@@ -331,12 +332,48 @@ const watch = () => document.querySelectorAll('[data-u]:not([data-w])').forEach(
 const drawMust = () => { const e = $('#am'); if (e && A.ch) e.innerHTML = tog('must', 'Обязательная подписка', 'must', A.ch.must, 'mega'); };
 const channelSheet = () => sheet(`<h2>Сначала подключите канал</h2><p>Telegram покажет боту, кто подписан, только если бот — администратор канала.</p><ol><li>Нажмите кнопку ниже и выберите канал Flamiq.</li><li>Подтвердите. Права можно оставить самые простые.</li><li>Вернитесь и нажмите «Проверить».</li></ol><button class="btn" data-a="channel" data-k="${esc(A.ch?.add || 'https://t.me/' + S.bot)}">Добавить бота в канал</button><button class="btn alt" data-a="mustcheck">Проверить</button><p class="dim small mid" style="margin-top:12px">Бот уже администратор? Перешлите ему любой пост из канала.</p>`);
 async function adminPage() {
-  root.innerHTML = `<h1 class="mid">Админка</h1><div class="tiles" id="as"></div><div class="box" id="am"></div><input id="aq" class="search" type="search" placeholder="@username, имя или ID" value="${esc(A.q)}" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="search" aria-label="Поиск">
+  root.innerHTML = `<h1 class="mid">Админка</h1><div class="tiles" id="as"></div>${S.me.owner ? `<div class="box"><button class="row" data-a="mail">${tile('mail')}<span class="t">Рассылка</span>${ARR}</button></div>` : ''}<div class="box" id="am"></div><input id="aq" class="search" type="search" placeholder="@username, имя или ID" value="${esc(A.q)}" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="search" aria-label="Поиск">
     <div class="seg" id="at"></div><div class="tpls" id="ao"></div><div id="al"></div>`;
   $('#aq').oninput = e => { clearTimeout(aT); aT = setTimeout(() => { A.q = e.target.value; A.page = 0; adminList(true); }, 300); };
   drawMust(); call('admin/channel').then(x => { A.ch = x; drawMust(); }).catch(() => {});
   call('admin/stats').then(x => { const e = $('#as'); if (e) e.innerHTML = [[x.users, 'всего людей'], ['+' + x.fresh, 'новых за сутки'], [x.day, 'заходили сегодня'], [x.week, 'за неделю'], [x.burning, 'огоньков горит'], [x.frozen, 'во льду'], [x.longest, 'самая долгая серия'], [x.biz, 'серия растёт сама'], [x.ub, 'огонёк у имён'], [x.blocked, 'остановили бота'], [x.gifts, 'подарков подарено'], ...(x.stars == null ? [] : [[x.stars, 'звёзд у бота']])].map(([n, t]) => `<div><b>${n}</b><span class="dim small">${t}</span></div>`).join(''); }).catch(e => toast(e.message));
   await adminList(true);
+}
+/* ---- рассылка: черновик живёт в памяти, поэтому не пропадает, пока владелец смотрит письмо в чате ---- */
+const L = { text: '', pic: null, btns: [], id: null, d: null }; let lT;
+const TO = [['app', 'Открыть Flamiq'], ['tree', 'Ёлка'], ['gifts', 'Подарки'], ['awards', 'Награды'], ['url', 'Своя ссылка']];
+const people = n => `${n} ${n % 10 === 1 && n % 100 !== 11 ? 'человеку' : 'людям'}`;
+const fmt = s => esc(s).replace(/\[([^\]\n]{1,200})\]\((https?:\/\/[^\s)]{1,500})\)/g, '<u>$1</u>').replace(/\*\*(\S(?:[\s\S]*?\S)?)\*\*/g, '<b>$1</b>').replace(/(^|[\s(>])__(\S(?:[\s\S]*?\S)?)__(?=$|[\s.,!?:;)<])/g, '$1<i>$2</i>');
+function mailView() {
+  const e = $('#lv'); if (!e) return; const t = L.text.trim(), max = L.pic ? 1024 : 4096;
+  e.innerHTML = L.pic || t || L.btns.length ? `<div class="tgm">${L.pic ? `<img src="${L.pic}" alt="">` : ''}${t ? `<p>${fmt(t)}</p>` : ''}</div>${L.btns.map(b => `<span class="tgb">${esc(b.t || 'Кнопка')}</span>`).join('')}` : '<p class="dim mid small">Здесь появится ваше сообщение</p>';
+  $('#lc').textContent = L.text.length > max * .8 ? `${L.text.length} из ${max}` : ''; $('#lgo').disabled = !L.id;
+}
+const touched = () => { L.id = null; mailView(); };
+function mailPage() {
+  root.innerHTML = `<h1 class="mid">Рассылка</h1><div id="ls"></div><div class="chatbg" id="lv"></div>
+    <h2>Картинка</h2><div class="box">${L.pic ? '<button class="row" data-a="lnopic"><span class="t red">Убрать картинку</span></button>' : `<label class="row pickf"><span class="t sky2">Выбрать картинку</span><input type="file" accept="image/*" id="lf"></label>`}</div>
+    <h2>Текст</h2><div class="box ltext"><textarea id="lt" rows="5" placeholder="Напишите сообщение" aria-label="Текст рассылки"></textarea><div class="ltools"><button data-a="lfmt" data-k="**" aria-label="Жирный"><b>Ж</b></button><button data-a="lfmt" data-k="__" aria-label="Курсив"><i>К</i></button><button data-a="lfmt" data-k="[" aria-label="Ссылка">Ссылка</button><span class="dim small" id="lc"></span></div></div>
+    <h2>Кнопки</h2>${L.btns.map((b, i) => `<div class="box lb"><input data-l="t" data-i="${i}" maxlength="60" placeholder="Текст на кнопке" value="${esc(b.t)}" aria-label="Текст на кнопке"><div class="lto"><span>Куда ведёт</span><select data-l="to" data-i="${i}" aria-label="Куда ведёт">${TO.map(([k, t]) => `<option value="${k}"${k === b.to ? ' selected' : ''}>${t}</option>`).join('')}</select></div>${b.to === 'url' ? `<input data-l="url" data-i="${i}" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="t.me/канал или сайт" value="${esc(b.url || '')}" aria-label="Ссылка">` : ''}<button class="row" data-a="ldel" data-k="${i}"><span class="t red">Удалить кнопку</span></button></div>`).join('')}
+    ${L.btns.length < 6 ? '<button class="btn alt" data-a="ladd">Добавить кнопку</button>' : ''}
+    <div class="lgo"><button class="btn alt" data-a="ltest">Сначала отправить себе</button><button class="btn" id="lgo" data-a="lsend">Отправить всем</button><p class="dim small mid">Всем уйдёт ровно то, что пришло вам. Не получат те, кто остановил бота или выключил уведомления.</p></div><div id="lh"></div>`;
+  $('#lt').value = L.text; $('#lt').oninput = e => { L.text = e.target.value; touched(); };
+  if ($('#lf')) $('#lf').onchange = e => { const f = e.target.files[0]; if (f) run(null, async () => { L.pic = await shrink(f); touched(); mailPage(); }); };
+  root.querySelectorAll('[data-l]').forEach(e => e.addEventListener('input', () => { L.btns[e.dataset.i][e.dataset.l] = e.value; touched(); if (e.dataset.l === 'to') mailPage(); }));
+  mailView(); mailLoad();
+}
+async function shrink(f) {
+  const u = URL.createObjectURL(f), m = new Image(); m.src = u; try { await m.decode(); } catch { throw new Error('Картинка не открылась. Выберите другую.'); } finally { setTimeout(() => URL.revokeObjectURL(u), 5e3); }
+  const k = Math.min(1, 1600 / Math.max(m.naturalWidth, m.naturalHeight)), c = document.createElement('canvas'); c.width = Math.max(1, Math.round(m.naturalWidth * k)); c.height = Math.max(1, Math.round(m.naturalHeight * k));
+  const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(m, 0, 0, c.width, c.height); return c.toDataURL('image/jpeg', .9);
+}
+async function mailLoad() { clearTimeout(lT); try { mailDraw(await call('admin/mail')); } catch {} }
+function mailDraw(d) {
+  L.d = d; if (open !== 'mail' || !$('#ls')) return; const now = d.list.find(x => x.status === 'sending'), was = d.list.filter(x => x !== now);
+  $('#ls').innerHTML = now ? `<div class="box pad"><b>Отправляем</b><span class="bar"><i style="width:${Math.round((now.sent + now.failed) / Math.max(1, now.total) * 100)}%"></i></span><span class="dim small">${now.sent + now.failed} из ${now.total}</span><button class="link red" data-a="lstop" data-k="${now.id}">Остановить</button></div>` : '';
+  $('#lgo').textContent = `Отправить ${people(d.people)}`;
+  $('#lh').innerHTML = was.length ? `<h2>Прошлые</h2><div class="box">${was.map(x => `<div class="row"><span class="t"><b>${esc(x.title)}</b><span class="dim small wrap">${when(x.created)}${x.status === 'stopped' ? ', остановлена' : ''}. Дошло ${x.sent} из ${x.total}</span></span></div>`).join('')}</div>` : '';
+  if (now) lT = setTimeout(mailLoad, 2500);
 }
 async function adminList(reset) {
   const box = $('#al'); if (!box) return; const n = ++A.n; if (reset) A.page = 0;
@@ -376,7 +413,7 @@ function render() {
   back(); nav.hidden = !!open; clearTimeout(demoT);
   letGo(); stopGifts(); Y?.end(); Y = null;
   nav.innerHTML = [['home', 'Огоньки', IC.me[1]], ['awards', 'Награды', '<path d="M7 3h10v2h3.500v2.500A4.500 4.500 0 0 1 16.500 12 5 5 0 0 1 13.200 14v3H16v3H8v-3h2.800v-3a5 5 0 0 1-3.300-2A4.500 4.500 0 0 1 3.500 7.500V5H7Zm0 4H5.500c0 1.300.6 2.200 1.600 2.600ZM17 7v2.600c1-.4 1.500-1.300 1.500-2.600Z"/>'], ['tree', 'Ёлка', '<path d="M12 1.800 7 8.500h2.200L5.300 14h2.500L3.500 19.500h7V22h3v-2.500h7L16.200 14h2.500l-3.900-5.500H17z"/>'], ['gifts', 'Подарки', GIFT], ['me', 'Профиль', '<circle cx="12" cy="7.500" r="4.200"/><path d="M3.800 20.500c0-4.200 3.500-7 8.200-7s8.200 2.800 8.200 7z"/>']].map(([k, t, p]) => `<button data-a="tab" data-k="${k}"${k === tab ? ' aria-current="page"' : ''}><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">${p}</svg>${t}</button>`).join('');
-  if (open === 'how') return howPage(); if (open === 'links') return linksPage(); if (open === 'cmds') return cmdsPage(); if (open === 'admin') return adminPage(); if (open === 'glass') return emojiPage(); if (open === 'emoji') return adminEmoji(); if (open?.startsWith('u:')) return personPage(open.slice(2)); if (open?.startsWith('t:')) return fir(open.slice(2)); if (open?.startsWith('p:')) return profilePage(open.slice(2)); if (open?.startsWith('s:')) return storyPage(open.slice(2)); if (open) return flamePage(); ({ home, awards, tree: () => fir(), gifts, me: profile }[tab] || home)();
+  if (open === 'how') return howPage(); if (open === 'links') return linksPage(); if (open === 'cmds') return cmdsPage(); if (open === 'admin') return adminPage(); if (open === 'mail') return mailPage(); if (open === 'glass') return emojiPage(); if (open === 'emoji') return adminEmoji(); if (open?.startsWith('u:')) return personPage(open.slice(2)); if (open?.startsWith('t:')) return fir(open.slice(2)); if (open?.startsWith('p:')) return profilePage(open.slice(2)); if (open?.startsWith('s:')) return storyPage(open.slice(2)); if (open) return flamePage(); ({ home, awards, tree: () => fir(), gifts, me: profile }[tab] || home)();
 }
 const refresh = async () => { S = await call('me'); if ($('#sheet').hidden && !Y) render(); };
 
@@ -475,6 +512,12 @@ const acts = {
   gift: b => { hap(); giftSheet(GL.find(x => x.id === b.dataset.k)); }, pay: b => run(b, () => pay(b).finally(() => { if (b.isConnected && b.textContent === 'Отправляем…') closeSheet(); })),
   tab: b => { hap(); $('#sheet').hidden = true; tab = b.dataset.k; open = null; trail = []; scrollTo(0, 0); render(); },
   open: b => { hap(); go(b.dataset.id); },
+  mail: () => { hap(); go('mail'); }, lnopic: () => { L.pic = null; touched(); mailPage(); }, ladd: () => { hap(); L.btns.push({ t: '', to: 'app' }); touched(); mailPage(); [...root.querySelectorAll('[data-l=t]')].at(-1)?.focus(); }, ldel: b => { L.btns.splice(+b.dataset.k, 1); touched(); mailPage(); },
+  lfmt: b => { const e = $('#lt'), a = e.selectionStart, z = e.selectionEnd, s = e.value.slice(a, z).trim() || 'текст', k = b.dataset.k, r = k === '[' ? `[${s}](https://)` : k + s + k; e.setRangeText(r, a, z, 'end'); e.focus(); if (k === '[') e.setSelectionRange(a + r.length - 1, a + r.length - 1); L.text = e.value; touched(); },
+  ltest: b => run(b, async () => { const r = await call('admin/mail/test', { text: L.text, pic: L.pic, btns: L.btns }); L.id = r.id; mailView(); hap('ok'); toast('Отправлено вам. Посмотрите чат с ботом'); }),
+  lsend: () => { hap(); sheet(`<h2 class="mid big">Отправить ${people(L.d?.people ?? 0)}?</h2><p class="mid">Отменить отправленное не получится.</p><button class="btn" data-a="lgo">Отправить</button><button class="btn alt" data-a="close">Пока нет</button>`); },
+  lgo: b => run(b, async () => { const d = await call('admin/mail/send', { id: L.id }); Object.assign(L, { text: '', pic: null, btns: [], id: null }); closeSheet(); hap('ok'); scrollTo(0, 0); mailPage(); mailDraw(d); }),
+  lstop: b => run(b, async () => { mailDraw(await call('admin/mail/stop', { id: b.dataset.k })); toast('Рассылка остановлена'); }),
   admin: () => { hap(); go('admin'); }, person: b => { hap(); go('u:' + b.dataset.k); }, atab: b => { hap(); A.tab = b.dataset.k; A.page = 0; adminList(true); }, asort: b => { hap(); A.sort = b.dataset.k; A.page = 0; adminList(true); }, amore: b => run(b, async () => { A.page++; await adminList(); }),
   tgopen: b => { const u = 'https://t.me/' + b.dataset.k; tg?.openTelegramLink ? tg.openTelegramLink(u) : window.open(u); },
   how: () => { hap(); go('how'); }, links: () => { hap(); go('links'); }, cmds: () => { hap(); go('cmds'); },
