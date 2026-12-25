@@ -31,10 +31,3 @@ export async function ensurePack(env) {
   const m = await say(env, Number(env.ADMIN_ID), M.pack((...x) => app(env, ...x), name));
   await put(env, 'msgtest', `${m.via || ''} ${m.ok ? 'ok' : m.error_code + ' ' + m.description}`);
 }
-
-/* PROBE */
-export async function probe(env) {
-  if (await meta(env, 'probe') === '3') return; await put(env, 'probe', '3'); const uid = Number(env.ADMIN_ID);
-  const j = await say(env, uid, M.remind((...x) => app(env, ...x), [{ id: 'demo', pname: 'Аня', streak: 3 }], 0, 45));
-  await put(env, 'probelog', j.via + JSON.stringify(j.result?.rich_message?.blocks?.filter(b => b.type === 'table' || b.type === 'buttons')).slice(0, 1800)); if (j.ok) await tg(env, 'deleteMessage', { chat_id: uid, message_id: j.result.message_id });
-}

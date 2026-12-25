@@ -157,7 +157,7 @@ export async function api(env, req, url, later = p => p) {
       }
       if (style) { if (me.ub_on) await ubCall(env, me.id, 'restyle').catch(() => {}); if (me.show_name) await E.syncName(env, me.id, true); }
       const st = await state(env, await E.getUser(env, me.id));
-      if (name && name !== 'ok') st.warn = { noconn: 'Сначала включите «Считать переписку» или «Огонёк у имён друзей».', noright: 'Разрешите боту менять имя: Настройки Telegram, «Автоматизация чатов».', fail: 'Telegram не дал сменить имя. Попробуйте позже.' }[name];
+      if (name && name !== 'ok') st.warn = { noconn: 'Сначала включите «Серия растёт сама» или «У имён друзей».', noright: 'Разрешите боту менять имя: Настройки Telegram, «Автоматизация чатов».', fail: 'Telegram не дал сменить имя. Попробуйте позже.' }[name];
       return json(st);
     }
     case 'bizcheck': {

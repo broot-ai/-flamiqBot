@@ -1,4 +1,5 @@
 import { flame, cube, icon, NAMES } from './fire.js';
+import { helps } from './help.js';
 import { TEMPLATES, render as paint } from './story.js';
 const tg = window.Telegram?.WebApp, $ = s => document.querySelector(s), root = $('#app'), nav = $('#nav');
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -26,7 +27,7 @@ const closeSheet = () => { $('#sheet').hidden = true; back(); };
 $('#sheet').onclick = e => { if (e.target.id === 'sheet') closeSheet(); };
 function back() { try { open || !$('#sheet').hidden ? tg.BackButton.show() : tg.BackButton.hide(); } catch {} }
 let trail = [];
-const go = to => { trail.push(open); open = to; scrollTo(0, 0); render(); };
+const go = to => { $('#sheet').hidden = true; trail.push(open); open = to; scrollTo(0, 0); render(); };
 const goBack = () => { if (!$('#sheet').hidden) return closeSheet(); open = trail.pop() || null; scrollTo(0, 0); render(); };
 
 /* Тепло огонька: 1 — горит, 0 — почти погас. Первые 12 часов дня горит ровно, потом сереет к полуночи */
@@ -141,7 +142,7 @@ function howPage() {
     <div class="steps">${DEMO.map((x, i) => `<button data-a="demo" data-k="${i}" aria-label="${x.t}"><i></i></button>`).join('')}</div><div class="say"><h2></h2><p class="dim"></p></div>
     <h2>Правила</h2><div class="box"><div class="row"><span class="t"><b>Заморозка</b><span class="dim small wrap">Спасает один пропущенный день. Одна есть сразу, новая даётся за каждые 7 дней, хранится до двух.</span></span><span class="n">❄︎</span></div>
     <div class="row"><span class="t"><b>Награды</b><span class="dim small wrap">За 3, 7, 14, 30, 50, 100, 200 и 365 дней подряд.</span></span>${icon()}</div>
-    <div class="row"><span class="t"><b>Отмечаться не обязательно</b><span class="dim small wrap">Включите в профиле «Считать переписку», и обычные сообщения засчитаются сами.</span></span></div></div>
+    <div class="row"><span class="t"><b>Отмечаться не обязательно</b><span class="dim small wrap">Включите в профиле «Серия растёт сама», и обычные сообщения засчитаются сами.</span></span></div></div>
     <button class="btn" data-a="share">Позвать друга</button>`;
   fillPhotos(); demoStep(0);
 }
@@ -197,39 +198,39 @@ const IC = {
   globe: ['#8e8e93', '<circle cx="12" cy="12" r="8" fill="none" stroke="#fff" stroke-width="2"/><path d="M12 7.500V12l3 2" fill="none" stroke="#fff" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round"/>'] };
 const tile = k => `<span class="tile" style="background:${IC[k][0]}"><svg viewBox="0 0 24 24" fill="#fff" aria-hidden="true">${IC[k][1]}</svg></span>`;
 const ARR = '<svg class="arr" viewBox="0 0 8 14" aria-hidden="true"><path d="m1 1 6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-/* Функция: что получит человек, работает ли она и нужно ли от него что-то */
-const feat = (ic, a, t, sub, on, id = '') => `<button class="row" data-a="${a}">${tile(ic)}<span class="t"><b>${t}</b><span class="dim small wrap"${id && ` id="${id}"`}>${sub}</span></span>${on ? '<span class="on">Включено</span>' : '<span class="get">Включить</span>'}</button>`;
-const nav2 = (ic, a, t, sub = '') => `<button class="row" data-a="${a}">${tile(ic)}<span class="t"><b>${t}</b>${sub && `<span class="dim small wrap">${sub}</span>`}</span>${ARR}</button>`;
-const sws = (k, on, t, sub = '', ic = '') => `<button class="row" role="switch" aria-checked="${!!on}" data-a="set" data-k="${k}">${ic && tile(ic)}<span class="t"><b>${t}</b>${sub && `<span class="dim small wrap">${sub}</span>`}</span><span class="sw"></span></button>`;
 const CITY = { Kaliningrad: 'Калининград', Moscow: 'Москва', Samara: 'Самара', Yekaterinburg: 'Екатеринбург', Omsk: 'Омск', Novosibirsk: 'Новосибирск', Krasnoyarsk: 'Красноярск', Irkutsk: 'Иркутск', Yakutsk: 'Якутск', Vladivostok: 'Владивосток', Magadan: 'Магадан', Kamchatka: 'Камчатка', Volgograd: 'Волгоград', Saratov: 'Саратов', Minsk: 'Минск', Kiev: 'Киев', Kyiv: 'Киев', Almaty: 'Алматы', Tashkent: 'Ташкент', Baku: 'Баку', Tbilisi: 'Тбилиси', Yerevan: 'Ереван', Istanbul: 'Стамбул', Dubai: 'Дубай', Berlin: 'Берлин', London: 'Лондон', Paris: 'Париж' };
 const zone = z => { const c = z.split('/').pop(); let g = ''; try { g = new Intl.DateTimeFormat('en', { timeZone: z, timeZoneName: 'shortOffset' }).formatToParts().find(p => p.type === 'timeZoneName').value.replace('GMT', 'UTC'); } catch {} return (CITY[c] || c.replace(/_/g, ' ')) + (g ? ', ' + g : ''); };
 
+/* Строка профиля: название, состояние и «?». Подробности — в шторке (help.js) */
+const item = (k, t, a, right, o = {}) => `<div class="row li"><button data-a="${a}"${o.attr || ''}>${o.tile || tile(o.ic)}<span class="t">${t}</span>${right}</button><button class="q" data-a="help" data-k="${k}" aria-label="Объяснить: ${t}"></button></div>`;
+const val = v => `<span class="val dim">${v}</span>${ARR}`;
+const tog = (k, t, a, on, ic, key) => item(k, t, a, '<span class="sw"></span>', { ic, attr: ` role="switch" aria-checked="${!!on}"${key ? ` data-k="${key}"` : ''}` });
+const plural = n => { const a = n % 10, b = n % 100; return a === 1 && b !== 11 ? 'огонёк' : a > 1 && a < 5 && (b < 12 || b > 14) ? 'огонька' : 'огоньков'; };
 function profile() {
-  const m = S.me, b = S.biz, auto = b.on || m.ub_on, live = S.flames.filter(f => f.streak > 0), top = live.reduce((x, f) => Math.max(x, f.streak), 0), ex = S.flames[0], done = [auto, m.ub_on, m.show_name].filter(Boolean).length;
-  root.innerHTML = `<button class="head" data-a="myprofile"><span class="av huge2${live.length ? ' warm' : ''}"${ex ? ` data-ph="${ex.id}" data-who="me"` : ''}><i>${esc(inits(m.name))}</i></span><span class="t"><h1>${esc(m.name)}</h1><span class="dim small">${live.length ? `Горит огоньков: ${live.length}, самый долгий ${days(top)}` : 'Огоньков пока нет'}</span></span>${ARR}</button>
-  <h2>Огонёк прямо в Telegram</h2>
-  <div class="demo" aria-hidden="true"><div>${ex ? ava(ex, 'peer') : '<span class="av warm"><i>А</i></span>'}<span class="t"><b>${esc(m.ub_on && (!ex || ex.streak) ? named(ex ? ex.name : 'Аня', ex ? ex.streak : 12) : ex ? ex.name : 'Аня')}</b><span class="dim small">${m.ub_on ? 'Так вы видите друга в списке чатов' : 'Сейчас друг в списке чатов без огонька'}</span></span></div></div>
-  <p class="note ${done === 3 ? 'ok' : ''}">${done === 3 ? 'Всё включено. От вас ничего не нужно, просто общайтесь.' : auto ? 'Основное работает: серия растёт сама. Остальное по желанию.' : 'Включите первый пункт, и отмечаться руками не придётся.'}</p>
-  <div class="box">
-    ${feat('chat', 'biz', 'Считать переписку', auto ? 'Написали оба, и день засчитан' : 'Серия растёт от обычных сообщений', auto)}
-    ${feat('people', 'ub', 'Огонёк у имён друзей', m.ub_on ? 'Видите только вы' : 'Вместо «Аня» будет «' + named('Аня', 12) + '». Видите только вы', m.ub_on, 'ubn')}
-    ${sws('show_name', m.show_name, 'Огонёк у моего имени', (m.name_tag ? 'Все видят: ' : 'Все увидят: ') + esc(named(m.name, top || 1)), 'me')}
-    ${nav2('brush', 'style', 'Вид огонька', `Сейчас: ${esc(named(ex ? ex.name : 'Аня', 12))}`)}
-    ${S.pack ? `<button class="row" data-a="emoji">${eimg('orange', 'e36')}<span class="t"><b>Стеклянный огонёк</b><span class="dim small wrap">Премиум-эмодзи рядом с именем и в чатах</span></span>${ARR}</button>` : ''}
-  </div>
+  const m = S.me, live = S.flames.filter(f => f.streak > 0), ex = S.flames[0];
+  root.innerHTML = `<button class="head" data-a="myprofile"><span class="av huge2${live.length ? ' warm' : ''}"${ex ? ` data-ph="${ex.id}" data-who="me"` : ''}><i>${esc(inits(m.name))}</i></span><span class="t"><h1>${esc(m.name)}</h1><span class="dim small">${live.length ? `Горит ${live.length} ${plural(live.length)}` : 'Огоньков пока нет'}</span></span>${ARR}</button>
+  <h2>Огонёк в Telegram</h2><div class="box">
+    ${tog('auto', 'Серия растёт сама', 'biz', S.biz.on || m.ub_on, 'chat')}
+    ${tog('ub', 'У имён друзей', 'ub', m.ub_on, 'people')}
+    ${tog('me', 'У моего имени', 'set', m.show_name, 'me', 'show_name')}
+    ${item('style', 'Вид огонька', 'style', val(mark(12)), { ic: 'brush' })}
+    ${S.pack ? item('glass', 'Стеклянный огонёк', 'emoji', ARR, { tile: eimg('orange', 'e36') }) : ''}</div>
   <h2>Напоминания</h2><div class="box">
-    ${sws('remind', m.remind, 'Если огонёк тускнеет', 'Напомним, когда вы сегодня ещё не писали', 'bell')}
+    ${tog('remind', 'Огонёк тускнеет', 'set', m.remind, 'bell', 'remind')}
     ${m.remind ? `<label class="row sub"><span class="t">Во сколько</span><select data-s="remind_hour">${Array.from({ length: 24 }, (_, i) => `<option value="${i}"${i === m.remind_hour ? ' selected' : ''}>${String(i).padStart(2, '0')}:00</option>`).join('')}</select></label>` : ''}
-    ${sws('notify', m.notify, 'Когда друг отметился', '', 'chat')}
-    ${nav2('globe', 'tz', 'Часовой пояс', esc(zone(m.tz)))}</div>
+    ${tog('notify', 'Друг отметился', 'set', m.notify, 'chat', 'notify')}
+    ${item('tz', 'Часовой пояс', 'tz', val(esc(zone(m.tz).split(',')[0])), { ic: 'globe' })}</div>
   <h2>Ещё</h2><div class="box">
-    ${nav2('link', 'links', 'Мои ссылки', 'Позвать друга, профиль для соцсетей')}
-    ${nav2('dot', 'cmds', 'Команды в чатах', 'Напишите .огонь другу, и он увидит вашу серию')}
-    ${nav2('info', 'how', 'Как это работает', 'Как огонёк горит, гаснет и замерзает')}</div>
-  ${m.owner ? `<h2>Для владельца</h2><div class="box">${nav2('shield', 'admin', 'Админка', 'Люди, огоньки и поиск')}${nav2('brush', 'aemoji', 'Эмодзи в сообщениях', 'Заменить на премиум-эмодзи')}</div>` : ''}
+    ${item('links', 'Мои ссылки', 'links', ARR, { ic: 'link' })}
+    ${item('cmds', 'Команды в чатах', 'cmds', ARR, { ic: 'dot' })}
+    ${item('rules', 'Как это работает', 'how', ARR, { ic: 'info' })}</div>
+  ${m.owner ? `<h2>Для владельца</h2><div class="box">${item('admin', 'Админка', 'admin', ARR, { ic: 'shield' })}${item('aemoji', 'Эмодзи в сообщениях', 'aemoji', ARR, { ic: 'brush' })}</div>` : ''}
   <button class="link red" data-a="del">Удалить аккаунт</button>`;
   fillPhotos();
-  if (m.ub_on) call('ub', { op: 'status' }).then(u => { const e = $('#ubn'); if (e) e.textContent = u.error || (u.tagged ? `Стоит у друзей: ${u.tagged}. Видите только вы` : 'Скоро появится. Друг должен быть в контактах'); }).catch(() => {});
+}
+function helpSheet(k) {
+  const [top, text, go] = helps({ S, esc, inits, mark, days, eimg, tile })[k]();
+  sheet(`${top}<div class="htxt">${text}</div>${go ? `<button class="btn" data-a="${go[0]}"${go[2] ? ` data-k="${go[2]}"` : ''}>${go[1]}</button>` : ''}<button class="btn alt" data-a="close">Понятно</button>`); fillPhotos();
 }
 /* ---- админка ---- */
 const A = { tab: 'users', sort: 'new', q: '', page: 0, n: 0 }; let aT;
@@ -243,7 +244,7 @@ async function adminPage() {
   root.innerHTML = `<h1 class="mid">Админка</h1><div class="tiles" id="as"></div><input id="aq" class="search" type="search" placeholder="@username, имя или ID" value="${esc(A.q)}" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="search" aria-label="Поиск">
     <div class="seg" id="at"></div><div class="tpls" id="ao"></div><div id="al"></div>`;
   $('#aq').oninput = e => { clearTimeout(aT); aT = setTimeout(() => { A.q = e.target.value; A.page = 0; adminList(true); }, 300); };
-  call('admin/stats').then(x => { const e = $('#as'); if (e) e.innerHTML = [[x.users, 'всего людей'], ['+' + x.fresh, 'новых за сутки'], [x.day, 'заходили сегодня'], [x.week, 'за неделю'], [x.burning, 'огоньков горит'], [x.frozen, 'во льду'], [x.longest, 'самая долгая серия'], [x.biz, 'считают переписку'], [x.ub, 'огонёк у имён'], [x.blocked, 'остановили бота']].map(([n, t]) => `<div><b>${n}</b><span class="dim small">${t}</span></div>`).join(''); }).catch(e => toast(e.message));
+  call('admin/stats').then(x => { const e = $('#as'); if (e) e.innerHTML = [[x.users, 'всего людей'], ['+' + x.fresh, 'новых за сутки'], [x.day, 'заходили сегодня'], [x.week, 'за неделю'], [x.burning, 'огоньков горит'], [x.frozen, 'во льду'], [x.longest, 'самая долгая серия'], [x.biz, 'серия растёт сама'], [x.ub, 'огонёк у имён'], [x.blocked, 'остановили бота']].map(([n, t]) => `<div><b>${n}</b><span class="dim small">${t}</span></div>`).join(''); }).catch(e => toast(e.message));
   await adminList(true);
 }
 async function adminList(reset) {
@@ -263,7 +264,7 @@ async function personPage(id) {
   if (open !== 'u:' + id) return; const line = (t, v) => `<div class="row"><span class="t">${t}</span><span class="dim">${v}</span></div>`;
   root.innerHTML = `<div class="card"><span class="av huge" data-u="${u.id}"><i>${esc(inits(u.name))}</i></span><h1>${esc(u.name)}</h1><p class="dim">${u.username ? '@' + esc(u.username) : 'Без username'}</p>${u.username ? `<button class="btn" data-a="tgopen" data-k="${esc(u.username)}">Написать в Telegram</button>` : ''}</div>
     <h2>С кем держит огонёк</h2>${u.flames.length ? `<div class="box">${u.flames.map(f => { const o = f.aid === u.id ? [f.bid, f.bname, f.buser] : [f.aid, f.aname, f.auser]; return `<button class="row" ${o[0] ? `data-a="person" data-k="${o[0]}"` : ''}>${face(o[0], o[1])}<span class="t"><b>${who(o[1], o[2])}</b><span class="dim small wrap">${f.status === 'active' ? (f.streak ? 'Горит' : 'Во льду') : 'Завершён'}, рекорд ${f.best}. С ${new Date(f.created).toLocaleDateString('ru', { day: 'numeric', month: 'long', year: 'numeric' })}</span></span><span class="n">${f.status !== 'active' ? '' : f.streak ? icon('mini') + f.streak : '🧊'}</span></button>`; }).join('')}</div>` : '<p class="dim">Пока ни с кем.</p>'}
-    <h2>Данные</h2><div class="box">${line('Зашёл впервые', new Date(u.created).toLocaleString('ru', { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' }))}${line('Был(а)', when(u.seen))}${line('Переписка считается', u.biz || u.ub_on ? 'да' : 'нет')}${line('Огонёк у имён друзей', u.ub_on ? 'включён' : 'нет')}${line('Уведомления', u.blocked ? 'остановил(а) бота' : 'доходят')}${line('Часовой пояс', esc(zone(u.tz)))}${line('Награды', u.awards.length ? u.awards.join(', ') : 'нет')}<button class="row" data-a="copyid" data-k="${u.id}"><span class="t">Telegram ID</span><span class="dim">${u.id}</span></button></div>`;
+    <h2>Данные</h2><div class="box">${line('Зашёл впервые', new Date(u.created).toLocaleString('ru', { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' }))}${line('Был(а)', when(u.seen))}${line('Серия растёт сама', u.biz || u.ub_on ? 'да' : 'нет')}${line('Огонёк у имён друзей', u.ub_on ? 'включён' : 'нет')}${line('Уведомления', u.blocked ? 'остановил(а) бота' : 'доходят')}${line('Часовой пояс', esc(zone(u.tz)))}${line('Награды', u.awards.length ? u.awards.join(', ') : 'нет')}<button class="row" data-a="copyid" data-k="${u.id}"><span class="t">Telegram ID</span><span class="dim">${u.id}</span></button></div>`;
   watch();
 }
 function linksPage() {
@@ -278,7 +279,7 @@ function cmdsPage() {
   root.innerHTML = `<h1 class="mid">Команды в чатах</h1><div class="bub"><span class="out">.огонь</span><span class="turn dim small">сообщение превратится в ответ</span><span class="out big">🔥 Наш огонёк горит ${days(S.flames[0]?.streak || 12)}<br>Сегодня оба на месте.<i>Открыть Flamiq</i></span></div>
     <p class="dim">Напишите команду другу в личном чате. Нажмите на неё здесь, чтобы скопировать.</p>
     <div class="box">${CMDS.map(([k, d]) => `<button class="row cmd" data-a="copycmd" data-k=".${k}"><code>.${k}</code><span class="t dim small">${d}</span></button>`).join('')}</div>
-    ${S.biz.on && S.biz.can_reply ? '' : '<p class="note">Чтобы команды работали, включите «Считать переписку» и разрешите боту отвечать на сообщения.</p><button class="btn" data-a="biz">Включить</button>'}`;
+    ${S.biz.on && S.biz.can_reply ? '' : '<p class="note">Чтобы команды работали, включите «Серия растёт сама» и разрешите боту отвечать на сообщения.</p><button class="btn" data-a="biz">Включить</button>'}`;
 }
 function render() {
   back(); nav.hidden = !!open; clearTimeout(demoT);
@@ -316,7 +317,7 @@ function ubSheet0(u) {
   if (u.stage === 'code') return sheet(`${stepper(2)}<h2 class="mid">Введите код</h2><p class="mid dim">${{ app: 'Telegram прислал его в чат «Telegram» в этом же приложении.', email: 'Telegram прислал его на вашу почту.', call: 'Telegram позвонит и продиктует его.' }[u.via] || 'Он пришёл в SMS.'}</p>${u.via === 'app' ? '<button class="btn alt" data-a="codechat">Открыть чат с кодом</button>' : ''}<label class="codebox"><input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="10" placeholder="${'•'.repeat(u.len || 5)}" aria-label="Код из Telegram"></label><button class="btn" data-a="ubgo" data-op="code">Войти</button><p class="dim small mid" style="margin-top:12px">Вводите код только здесь. Если отправить его в чат, Telegram его отменит.</p><button class="link wide" data-a="ubgo" data-op="logout">Начать заново</button>`);
   if (u.stage === 'password') return sheet(`${stepper(2)}<h2 class="mid">Облачный пароль</h2><p class="mid dim">Это ваш пароль двухэтапной проверки Telegram. Нужен один раз и не сохраняется.</p>${inp('password', 'Пароль', 'type="password" autocomplete="off"')}<button class="btn" data-a="ubgo" data-op="password">Войти</button><button class="link wide" data-a="ubgo" data-op="logout">Отменить вход</button>`);
   const setup = S.me.owner && !S.me.ub_ready;
-  if (!setup && !S.me.ub_ready) return sheet('<h2>Скоро откроется</h2><p>Владелец ещё настраивает вход. Пока включите «Считать переписку».</p><button class="btn alt" data-a="close">Понятно</button>');
+  if (!setup && !S.me.ub_ready) return sheet('<h2>Скоро откроется</h2><p>Владелец ещё настраивает вход. Пока включите «Серия растёт сама».</p><button class="btn alt" data-a="close">Понятно</button>');
   sheet(`${setup ? '' : stepper(1)}<h2 class="mid big">${setup ? 'Открыть вход для всех' : 'Огонёк у имени друга'}</h2>${err}${setup ? `<p>Это настраиваете только вы и один раз. Остальные увидят просто кнопку входа.</p><ol><li>Откройте <button class="link" data-a="mytg">my.telegram.org</button> и войдите по номеру.</li><li>API development tools: впишите название Flamiq и создайте приложение.</li><li>Скопируйте сюда api_id и api_hash.</li></ol>${inp('api_id', 'api_id', 'inputmode="numeric"')}${inp('api_hash', 'api_hash', 'autocomplete="off"')}` : sample() + '<p class="mid">Так друг будет в вашем списке чатов. Видите только вы.</p>'}
   <div id="manual" hidden>${inp('phone', 'Телефон', 'type="tel" autocomplete="tel" placeholder="+7 900 000-00-00"')}<button class="btn" data-a="ubgo" data-op="start">Получить код</button></div>
   <button class="btn" id="viatg" data-a="ubphone">Войти через Telegram</button><button class="link wide" id="other" data-a="ubmanual">Ввести номер вручную</button>
@@ -334,7 +335,7 @@ function emojiPage() {
   const c = P.list.find(x => x.k === EM) || P.list[0];
   root.innerHTML = `<h1 class="mid">Стеклянный огонёк</h1><div class="ebig e-${c.k}">${eimg(c.k)}</div><div class="ename"><b>${esc(S.me.name)}</b>${eimg(c.k)}</div><p class="dim small mid">Так вас увидят в Telegram</p>
     <div class="egrid">${P.list.map(x => `<button data-a="epick" data-k="${x.k}" aria-pressed="${x.k === c.k}">${eimg(x.k)}<span class="small">${x.t}</span></button>`).join('')}</div>
-    ${prem ? '<button class="btn" data-a="eset">Поставить рядом с именем</button>' : '<p class="note mid">Значок рядом с именем и анимированные эмодзи в чатах Telegram даёт только с Premium. Без него работает обычный 🔥 у имени: Профиль, «Огонёк у моего имени».</p>'}
+    ${prem ? '<button class="btn" data-a="eset">Поставить рядом с именем</button>' : '<p class="note mid">Значок рядом с именем и анимированные эмодзи в чатах Telegram даёт только с Premium. Без него работает обычный 🔥 у имени: Профиль, «У моего имени».</p>'}
     <button class="btn${prem ? ' alt' : ''}" data-a="epack">Добавить набор в Telegram</button>
     <p class="dim small mid" style="margin-top:12px">Набор из ${P.list.length} огоньков появится среди ваших эмодзи: их можно вставлять в сообщения.</p>`;
 }
@@ -353,7 +354,7 @@ function slotSheet(k) {
 }
 
 const acts = {
-  why: () => { hap(); const on = S.biz.on || S.me.ub_on; sheet(`<h2>Зачем отмечаться</h2><p>Отметка говорит: «сегодня я здесь». Когда за день отметились оба, серия растёт на один. Если нет, огонёк гаснет.</p><p>${on ? 'У вас сообщения засчитываются сами, поэтому отмечаться почти никогда не нужно. Кнопка пригодится, если вы виделись вживую или говорили в другом приложении.' : 'Кнопка нужна, пока Flamiq не видит вашу переписку. Включите «Считать переписку», и день будет засчитываться от обычных сообщений. Хватит, если это сделает один из вас.'}</p>${on ? '<button class="btn" data-a="close">Понятно</button>' : '<button class="btn" data-a="biz">Считать переписку</button><button class="btn alt" data-a="close">Буду отмечаться сам</button>'}`); },
+  why: () => { hap(); helpSheet('why'); }, help: b => { hap(); helpSheet(b.dataset.k); },
   emoji: () => { hap(); go('glass'); }, epick: b => { hap(); EM = b.dataset.k; emojiPage(); },
   epack: () => { hap(); const u = 'https://t.me/addemoji/' + S.pack.name; tg?.openTelegramLink ? tg.openTelegramLink(u) : window.open(u); },
   eset: b => run(b, async () => {
@@ -387,10 +388,10 @@ const acts = {
   end: async b => { if (await ask(`Завершить огонёк? Серия с ${b.dataset.n} пропадёт у обоих.`)) run(b, async () => { S = await call('end', { id: b.dataset.id }); open = null; trail = []; render(); toast('Огонёк завершён'); }); },
   set: b => run(b, async () => { hap(); S = await call('settings', { [b.dataset.k]: b.getAttribute('aria-checked') !== 'true' }); render(); if (S.warn) toast(S.warn); }),
   newlink: async b => { if (await ask('Старая ссылка перестанет работать. Сменить?')) run(b, async () => { S = await call('link', {}); render(); toast('Ссылка изменена'); }); },
-  biz: () => S.biz.on ? sheet(`<h2>Переписка считается сама</h2><ul class="chk"><li>Написали оба, и день засчитан</li><li>Текст сообщений не сохраняется</li>${S.biz.can_reply ? '<li>Команды через точку работают</li>' : ''}</ul>${S.biz.can_reply ? '' : '<p class="note">Чтобы работали команды в чатах, разрешите боту отвечать на сообщения.</p>'}<p class="dim small">${S.biz.seen ? 'Последнее сообщение: ' + new Date(S.biz.seen).toLocaleString('ru', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) + '. ' : ''}От вас ничего не нужно. Выключить можно в настройках Telegram, раздел «Автоматизация чатов».</p><button class="btn" data-a="close">Понятно</button><button class="btn alt" data-a="bizcheck">Проверить ещё раз</button>`)
-    : sheet(`<h2>Считать переписку</h2>${S.me.ub_on ? '<p>Сообщения уже считаются через вход в аккаунт. Этот способ добавит команды в чатах.</p>' : ''}${S.biz.available ? '' : '<p>Владелец бота ещё не включил этот режим. Подключение заработает после этого.</p>'}<ol><li>Скопируйте имя бота:<br><button class="chip" data-a="copybot">@${esc(S.bot)}, скопировать</button></li><li>Telegram: Настройки, «Автоматизация чатов». Вставьте имя.</li><li>Выберите друзей, с которыми держите огонёк.</li><li>Разрешите отвечать на сообщения и менять имя.</li><li>Вернитесь сюда.</li></ol><button class="btn" data-a="bizcheck">Я подключил, проверить</button><p class="dim small" style="margin-top:14px">Текст сообщений не сохраняется: только кто и в какой день писал.</p>`),
+  biz: () => S.biz.on ? sheet(`<h2>Серия растёт сама</h2><ul class="chk"><li>Написали оба, и день засчитан</li><li>Текст сообщений не сохраняется</li>${S.biz.can_reply ? '<li>Команды в чатах работают</li>' : ''}</ul>${S.biz.can_reply ? '' : '<p class="note">Чтобы работали команды в чатах, разрешите боту отвечать на сообщения.</p>'}<p class="dim small">Выключить: настройки Telegram, «Автоматизация чатов».</p><button class="btn" data-a="close">Понятно</button><button class="btn alt" data-a="help" data-k="auto">Что видит Flamiq</button><button class="btn alt" data-a="bizcheck">Проверить подключение</button>`)
+    : sheet(`<h2>Серия растёт сама</h2>${S.me.ub_on ? '<p>Это уже работает через вход в аккаунт. Подключение бота добавит в чаты ответы с кнопкой.</p>' : ''}${S.biz.available ? '' : '<p>Владелец бота ещё не включил этот режим. Подключение заработает после этого.</p>'}<ol><li>Скопируйте имя бота:<br><button class="chip" data-a="copybot">@${esc(S.bot)}, скопировать</button></li><li>Telegram: Настройки, «Автоматизация чатов». Вставьте имя.</li><li>Выберите друзей, с которыми держите огонёк.</li><li>Разрешите отвечать на сообщения и менять имя.</li><li>Вернитесь сюда.</li></ol><button class="btn" data-a="bizcheck">Я подключил, проверить</button><button class="btn alt" data-a="help" data-k="auto">Что видит Flamiq</button>`),
   copybot: () => copy('@' + S.bot, 'Имя бота скопировано'),
-  bizcheck: b => run(b, async () => { S = await call('bizcheck', {}); if (S.biz.on) { hap('ok'); closeSheet(); render(); toast('Готово, переписка считается сама'); } else toast('Подключения пока нет. Проверьте шаги выше.'); }),
+  bizcheck: b => run(b, async () => { S = await call('bizcheck', {}); if (S.biz.on) { hap('ok'); closeSheet(); render(); toast('Готово, теперь серия растёт сама'); } else toast('Подключения пока нет. Проверьте шаги выше.'); }),
   style: b => { hap(); styleSheet(b.dataset.k === 'first'); },
   pickstyle: b => { hap(); ST[b.dataset.k] = b.dataset.v; drawStyle(); },
   savestyle: b => run(b, async () => { S = await call('settings', { tag_pos: ST.pos, tag_num: ST.num }); hap('ok'); closeSheet(); render(); toast(S.me.ub_on ? 'Готово. Имена обновятся в течение минуты' : 'Вид сохранён'); }),
