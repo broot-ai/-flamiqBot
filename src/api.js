@@ -34,7 +34,7 @@ async function view(env, f, uid, p) {
   const st = await E.stats(env, f);
   /* Считает ли сообщения кто-то из двоих: тогда отмечаться руками не нужно */
   const auto = !!(await env.DB.prepare('SELECT EXISTS(SELECT 1 FROM users WHERE id IN (?1,?2) AND ub_on=1) OR EXISTS(SELECT 1 FROM biz WHERE uid IN (?1,?2) AND enabled=1) x').bind(f.a, f.b).first()).x;
-  return { id: f.id, skin: f.skin, hue: f.hue, title: f.title || '', auto, lost, msgs: st.msgs, talk: st.days, name: p?.first_name || 'Друг', username: p?.username, streak: f.streak, best: f.best, freezes: f.freezes, me: act.includes(uid), peer: act.includes(p?.id), left: 1440 - t.min, today: t.day, tz: f.tz, created: f.created };
+  return { id: f.id, wear: f.wear || null, bg: f.bg || null, skin: f.skin, hue: f.hue, title: f.title || '', auto, lost, msgs: st.msgs, talk: st.days, name: p?.first_name || 'Друг', username: p?.username, streak: f.streak, best: f.best, freezes: f.freezes, me: act.includes(uid), peer: act.includes(p?.id), left: 1440 - t.min, today: t.day, tz: f.tz, created: f.created };
 }
 async function state(env, me) {
   const rows = (await env.DB.prepare("SELECT * FROM flames WHERE (a=?1 OR b=?1) AND status='active'").bind(me.id).all()).results;

@@ -3,7 +3,7 @@ import { DatabaseSync } from 'node:sqlite'; import { readFileSync } from 'node:f
 import worker from '../src/index.js'; import * as E from '../src/engine.js'; import { hmac, hex, hookSecret, resetOff, rich, SLOTS } from '../src/tg.js'; import { ensureSetup } from '../src/bot.js'; import { nice, picture } from '../src/promo.js'; import { Userbot, saveApi } from '../src/userbot.js';
 
 function d1() {
-  const db = new DatabaseSync(':memory:'); for (const f of ['0001_init', '0002_userbot', '0003_stories', '0004_admin', '0005_promo', '0006_tag_style', '0007_points', '0008_tree', '0009_mail', '0010_shop', '0011_refs', '0012_look', '0013_trees']) db.exec(readFileSync(new URL(`../migrations/${f}.sql`, import.meta.url), 'utf8'));
+  const db = new DatabaseSync(':memory:'); for (const f of ['0001_init', '0002_userbot', '0003_stories', '0004_admin', '0005_promo', '0006_tag_style', '0007_points', '0008_tree', '0009_mail', '0010_shop', '0011_refs', '0012_look', '0013_trees', '0014_map']) db.exec(readFileSync(new URL(`../migrations/${f}.sql`, import.meta.url), 'utf8'));
   const st = (sql, a = []) => ({ bind: (...x) => st(sql, x), first: async () => db.prepare(sql).get(...a) ?? null, all: async () => ({ results: db.prepare(sql).all(...a) }), run: async () => ({ meta: { changes: Number(db.prepare(sql).run(...a).changes) } }) });
   return { prepare: s => st(s), batch: async l => { const r = []; for (const x of l) r.push(await x.run()); return r; }, raw: db };
 }
@@ -386,6 +386,11 @@ test('вид огонька: общий, чужой не меняет, втор�
   for (let i = 0; i < 14; i++) assert.equal((await t.api(1, 'look', { id, title: 'n' + i })).s, 200); assert.equal((await t.api(1, 'look', { id, title: 'ещё' })).s, 400);
 });
 
+test('карта: наряд и фон открывает лучшая серия, закрытый уровень не надеть, пропуск не отнимает', async () => {
+  at('2026-12-25T10:00:00Z'); const t = mk(), id = await t.pair(), set = (u, x) => t.api(u, 'look', { id, ...x }); assert.match((await set(1, { wear: 'cap' })).error, /не открыт/); assert.match((await set(1, { bg: 'cap' })).error, /не открыт/); assert.match((await set(1, { wear: 'constructor' })).error, /не открыт/);
+  t.env.DB.raw.prepare('UPDATE flames SET best=5, streak=1 WHERE id=?').run(id); let r = await set(1, { wear: 'cap' }); assert.deepEqual([r.wear, r.skin, r.bg], ['cap', 'kid', null]); r = await set(2, { bg: 'snow' }); assert.deepEqual([r.wear, r.bg], ['cap', 'snow']); assert.match((await set(1, { wear: 'crown' })).error, /не открыт/);
+  assert.ok(t.calls.some(([m, b]) => m === 'sendMessage' && b.chat_id === 2 && /Кепка/.test(b.text))); r = await set(1, { hue: 'blue' }); assert.equal(r.wear, 'cap'); r = await set(1, { wear: '' }); assert.deepEqual([r.wear, r.bg], [null, 'snow']); assert.equal((await t.api(3, 'look', { id, wear: '' })).s, 404);
+});
 test('Серийчики: дополняют старые наборы без дублей, а если нельзя — уходят в новый', async () => {
   const { ensureKids, KID_STICKERS } = await import('../src/kids.js'); const { KIDS } = await import('../src/tg.js'); const E11 = Object.keys(KIDS).length;
   for (const deny of [false, true]) {

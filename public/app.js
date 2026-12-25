@@ -3,6 +3,8 @@ import { grabbable, letGo, warmUp } from './grab.js';
 import { showGifts, stopGifts, loopGift, still } from './anim.js';
 import { treePage } from './tree.js';
 import { yearPage } from './year.js';
+import { mapPage } from './map.js';
+import { LEVELS, levelOf } from './levels.js';
 import { helps } from './help.js';
 import { TEMPLATES, render as paint } from './story.js';
 const tg = window.Telegram?.WebApp, $ = s => document.querySelector(s), root = $('#app'), nav = $('#nav');
@@ -93,16 +95,29 @@ const mainBtn = f => {
 };
 /* Число стоит рядом с огоньком, как в TikTok; у льда числа нет */
 const PEN = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M14.700 5.300 18.700 9.300 9 19H5v-4ZM16 4l1.600-1.600a1.400 1.400 0 0 1 2 0l2 2a1.400 1.400 0 0 1 0 2L20 8Z"/></svg>';
-const hero = f => `<button class="fname" data-a="look" data-id="${f.id}" aria-label="${esc(f.title || 'Огонёк')}. Изменить имя, персонажа и цвет"><b>${esc(f.title || 'Огонёк')}</b>${PEN}</button>${f.lost ? '<div class="stage"></div>' : `<div class="lit${isKid(f) ? ' kd' : ''}"><div class="stage"></div><b style="--n:${String(f.streak).length}">${f.streak}</b></div>`}
+/* Уровень и путь до следующего. Нажатие открывает карту */
+const lvBar = f => { const n = levelOf(f.best), x = LEVELS[n]; return `<button class="lvb" data-a="map" data-id="${f.id}"><img src="/map/i-${(x || LEVELS[n - 1]).k}.webp" alt=""><span class="t"><b>${n ? `Уровень ${n}` : 'Карта Серийчика'}</b><span class="lvp"><i style="width:${x ? Math.max(5, 100 * f.streak / x.d) : 100}%"></i></span><span class="small">${x ? `${x.t} через ${days(x.d - f.streak)}` : 'Вся карта пройдена'}</span></span><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></button>`; };
+/* Нажатие на огонёк: прыжок, а с 21 дня ещё и танец */
+let moveN = 0;
+function move(f, force) {
+  const e = $('.lit .flame'), n = levelOf(f?.best || 0); if (!e || n < 2 || e.getAnimations().length) return; hap('medium'); moveN++; const dance = force ? force === 'dance' : n >= 8 && moveN % 3 === 0;
+  e.style.transformOrigin = '50% 88%'; if (matchMedia('(prefers-reduced-motion:reduce)').matches) return;
+  e.animate(dance ? [0, -14, 12, -14, 12, -10, 0].map((r, i) => ({ transform: `translateY(${i % 2 ? -10 : 0}px) rotate(${r}deg) scale(${i % 2 ? '.97,1.04' : '1.04,.96'})` })) : [{ transform: 'none' }, { transform: 'scale(1.12,.84)', offset: .16 }, { transform: 'translateY(-46px) scale(.92,1.1)', offset: .45 }, { transform: 'translateY(0) scale(1.1,.88)', offset: .74 }, { transform: 'translateY(-8px) scale(.98,1.02)', offset: .87 }, { transform: 'none' }], { duration: dance ? 1900 : 760, easing: 'ease-in-out' });
+  const s = $('.lit .stage'); for (let i = 0; i < (dance ? 14 : 8); i++) { const p = document.createElement('i'); p.className = 'pop1'; p.textContent = dance ? ['✨', '🎵', '💛'][i % 3] : ['✨', '🧡'][i % 2]; s.append(p); const a = (i / 8 + Math.random() * .1) * Math.PI * 2, r = 80 + Math.random() * 50; p.animate([{ transform: 'translate(-50%,-50%) scale(.3)', opacity: 0 }, { opacity: 1, offset: .25 }, { transform: `translate(calc(-50% + ${Math.cos(a) * r}px),calc(-50% + ${Math.sin(a) * r - 30}px)) scale(1)`, opacity: 0 }], { duration: 900 + Math.random() * 500, delay: dance ? i * 90 : 180, easing: 'cubic-bezier(.2,.7,.3,1)', fill: 'both' }).onfinish = () => p.remove(); }
+}
+let tap = null;
+document.addEventListener('pointerdown', e => { tap = e.target.closest?.('.lit .flame') ? [e.clientX, e.clientY, e.timeStamp] : null; }, true);
+document.addEventListener('pointerup', e => { if (!tap || Math.hypot(e.clientX - tap[0], e.clientY - tap[1]) > 8 || e.timeStamp - tap[2] > 350) return; tap = null; move(open ? S.flames.find(x => x.id === open) : S.flames[0]); }, true);
+const hero = f => `${f.bg && !f.lost ? `<div class="hbg" style="background-image:url(/bg/${f.bg}.webp)" aria-hidden="true"></div>` : ''}<button class="fname" data-a="look" data-id="${f.id}" aria-label="${esc(f.title || 'Огонёк')}. Изменить имя, персонажа и цвет"><b>${esc(f.title || 'Огонёк')}</b>${PEN}</button>${f.lost ? '<div class="stage"></div>' : `<div class="lit${isKid(f) ? ' kd' : ''}"><div class="stage"></div><b style="--n:${String(f.streak).length}">${f.streak}</b></div>`}
   <div class="count${f.lost ? ' ice' : ''}">${f.lost ? `<b class="w">Огонёк погас ${ago(f.lost.days)}</b>Серия была ${days(f.lost.n)}. ${esc(blame(f))}` : `${days(f.streak, 1)} подряд`}<div class="dim small">${esc(status(f))}</div></div>
   <div class="duo">${['me', 'peer'].map(w => `<div>${ava(f, w, 'big')}<b>${w === 'me' ? 'Вы' : esc(f.name)}</b><span class="small${f[w] ? ' hot' : cold(f, w) > .05 ? ' cool' : ' dim'}">${mood(f, w)}</span></div>`).join('')}</div>
-${mainBtn(f)}`;
+${mainBtn(f)}${lvBar(f)}`;
 function light(f) { const p = $('.stage'); fillPhotos(); if (p) burn(p, f); }
 /* Ставит на место огонёк нужного вида. Пока грузился один, могли открыть другой: тогда первый не показываем */
 let burnN = 0;
 function burn(p, f, h = f ? heat(f) : 1) {
   const n = ++burnN;
-  if (isKid(f)) { F = null; return kid(p, h, f.hue, () => n === burnN && p.isConnected).then(x => { if (x) F = x; }).catch(() => { if (n === burnN && p.isConnected) p.innerHTML = lookIcon(f, 'still', h); }); }
+  if (isKid(f)) { F = null; return kid(p, h, f.hue, () => n === burnN && p.isConnected, f.lost ? null : f.wear).then(x => { if (x) F = x; }).catch(() => { if (n === burnN && p.isConnected) p.innerHTML = lookIcon(f, 'still', h); }); }
   if (f?.lost) { const c = Math.min(1, .35 + .22 * f.lost.days) * (f.me || f.peer ? .5 : 1); F = null; return pair(f, x => { if (n === burnN && p.isConnected) F = cube(p, c, x); }); }
   F = flame(p, h, f?.hue);
 }
@@ -114,7 +129,7 @@ function lookSheet(f) {
     <label class="fld"><span>Имя огонька</span><input name="ltitle" maxlength="20" placeholder="Огонёк" value="${esc(f.title)}" autocomplete="off" enterkeyhint="done"></label>
     <h3>Персонаж</h3><div class="pick p2 lks">${[['std', 'Стеклянный'], ['kid', 'С глазами']].map(([k, t]) => `<button data-a="lkskin" data-k="${k}">${lookIcon({ skin: k, hue: 'fire' }, 'lkic')}<span>${t}</span></button>`).join('')}</div>
     <h3>Цвет</h3><div class="hues">${Object.entries(TONES).map(([k, t]) => `<button data-a="lkhue" data-k="${k}" aria-label="${t[0]}" style="--h:${t[4]}"></button>`).join('')}</div>
-    <p class="dim small mid">Огонёк у вас общий. ${esc(f.name)} увидит то же самое и получит уведомление.</p><button class="btn" data-a="lksave">Сохранить</button>`);
+    <button class="btn alt" data-a="map" data-id="${f.id}">Наряды и фоны</button><p class="dim small mid">Огонёк у вас общий. ${esc(f.name)} увидит то же самое и получит уведомление.</p><button class="btn" data-a="lksave">Сохранить</button>`);
   shut = () => { LK = null; const x = S.flames.find(y => y.id === f.id) || f; light(x); }; drawLook();
 }
 function drawLook() {
@@ -277,7 +292,7 @@ async function demoStep(i) {
 let tplId = 'fire', story = null;
 async function storyPage(id) {
   const f = S.flames.find(x => x.id === id); if (!f) { open = trail.pop() || null; return render(); }
-  const d = { name: S.me.name, peer: f.name, streak: f.streak, best: f.best, msgs: f.msgs, talk: f.talk, lost: f.lost, link: S.app.split('?')[0], look: { skin: f.skin, hue: f.hue } }, list = TEMPLATES.filter(t => t.ok(d));
+  const d = { name: S.me.name, peer: f.name, streak: f.streak, best: f.best, msgs: f.msgs, talk: f.talk, lost: f.lost, link: S.app.split('?')[0], look: { skin: f.skin, hue: f.hue, wear: f.wear } }, list = TEMPLATES.filter(t => t.ok(d));
   story = { f, d, list, cards: {} }; if (!list.some(t => t.id === tplId)) tplId = f.lost ? 'ice' : list[0].id;
   root.innerHTML = `<h1 class="mid">Сторис</h1><div class="prev"><div class="sk"></div></div><div class="tpls" role="tablist">${list.map(t => `<button data-a="tpl" data-k="${t.id}">${t.name}</button>`).join('')}</div>
     <button class="btn" data-a="poststory">Выложить в сторис</button><div class="two"><button class="btn alt" data-a="sendstory">Отправить в чат</button><button class="btn alt" data-a="savestory">Скачать</button></div>
@@ -486,7 +501,7 @@ function render() {
   back(); nav.hidden = !!open; clearTimeout(demoT);
   letGo(); stopGifts(); Y?.end(); Y = null;
   nav.innerHTML = [['home', 'Огоньки', IC.me[1]], ['awards', 'Награды', '<path d="M7 3h10v2h3.500v2.500A4.500 4.500 0 0 1 16.500 12 5 5 0 0 1 13.200 14v3H16v3H8v-3h2.800v-3a5 5 0 0 1-3.300-2A4.500 4.500 0 0 1 3.500 7.500V5H7Zm0 4H5.500c0 1.300.6 2.200 1.600 2.600ZM17 7v2.600c1-.4 1.500-1.300 1.500-2.600Z"/>'], ['tree', 'Ёлка', '<path d="M12 1.800 7 8.500h2.200L5.300 14h2.500L3.500 19.500h7V22h3v-2.500h7L16.200 14h2.500l-3.900-5.500H17z"/>'], ['gifts', 'Подарки', GIFT], ['me', 'Профиль', '<circle cx="12" cy="7.500" r="4.200"/><path d="M3.800 20.500c0-4.200 3.500-7 8.200-7s8.200 2.800 8.200 7z"/>']].map(([k, t, p]) => `<button data-a="tab" data-k="${k}"${k === tab ? ' aria-current="page"' : ''}><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">${p}</svg>${t}</button>`).join('');
-  if (open === 'how') return howPage(); if (open === 'links') return linksPage(); if (open === 'cmds') return cmdsPage(); if (open === 'trees') return treesPage(); if (open === 'year') { Y = yearPage({ call, esc, hap, toast, run, pic, upload, storyOut, sendOut: c => sendOut(c, { year: true }), saveOut, isPrem, me: () => S.me.name, bot: () => S.bot }, root); return; } if (open === 'admin') return adminPage(); if (open === 'mail') return mailPage(); if (open === 'toys') return toysPage(); if (open === 'ads') return adsAdmin(); if (open === 'glass') return emojiPage(); if (open === 'emoji') return adminEmoji(); if (open?.startsWith('u:')) return personPage(open.slice(2)); if (open?.startsWith('t:')) return fir(open.slice(2)); if (open?.startsWith('pr:')) return adsPage(open.slice(3)); if (open?.startsWith('p:')) return profilePage(open.slice(2)); if (open?.startsWith('s:')) return storyPage(open.slice(2)); if (open) return flamePage(); ({ home, awards, tree: () => fir(), gifts, me: profile }[tab] || home)();
+  if (open === 'how') return howPage(); if (open === 'links') return linksPage(); if (open === 'cmds') return cmdsPage(); if (open === 'trees') return treesPage(); if (open?.startsWith('m:')) { const f = S.flames.find(x => x.id === open.slice(2)); if (f) { Y = mapPage({ days, esc, hap, toast, run, ava, fillPhotos, play: (f, k) => { go(f.id === S.flames[0].id ? null : f.id); setTimeout(() => move(f, k), 1300); }, name: f => { goBack(); setTimeout(() => lookSheet(f), 60); }, save: async (f, x) => { const r = await call('look', { id: f.id, ...x }); S.flames = S.flames.map(y => y.id === r.id ? { ...y, skin: r.skin, wear: r.wear, bg: r.bg } : y); return r; } }, root, f); return; } open = null; } if (open === 'year') { Y = yearPage({ call, esc, hap, toast, run, pic, upload, storyOut, sendOut: c => sendOut(c, { year: true }), saveOut, isPrem, me: () => S.me.name, bot: () => S.bot }, root); return; } if (open === 'admin') return adminPage(); if (open === 'mail') return mailPage(); if (open === 'toys') return toysPage(); if (open === 'ads') return adsAdmin(); if (open === 'glass') return emojiPage(); if (open === 'emoji') return adminEmoji(); if (open?.startsWith('u:')) return personPage(open.slice(2)); if (open?.startsWith('t:')) return fir(open.slice(2)); if (open?.startsWith('pr:')) return adsPage(open.slice(3)); if (open?.startsWith('p:')) return profilePage(open.slice(2)); if (open?.startsWith('s:')) return storyPage(open.slice(2)); if (open) return flamePage(); ({ home, awards, tree: () => fir(), gifts, me: profile }[tab] || home)();
 }
 const refresh = async () => { S = await call('me'); if ($('#sheet').hidden && !Y) render(); };
 
@@ -636,9 +651,9 @@ const acts = {
   how: () => { hap(); go('how'); }, links: () => { hap(); go('links'); }, cmds: () => { hap(); go('cmds'); },
   tz: () => { let z = []; try { z = Intl.supportedValuesOf('timeZone'); } catch {} if (!z.includes(S.me.tz)) z.unshift(S.me.tz); sheet(`<h2>Часовой пояс</h2><p class="dim">По нему приходят напоминания и заканчивается день у новых огоньков.</p><label class="row sub"><span class="t">Сейчас</span><select data-s="tz">${z.map(x => `<option value="${esc(x)}"${x === S.me.tz ? ' selected' : ''}>${esc(zone(x))}</option>`).join('')}</select></label><button class="btn" data-a="close">Готово</button>`); }, story: b => { hap(); go('s:' + b.dataset.id); }, myprofile: () => { hap(); go('p:' + S.web.split('/').pop()); },
   tpl: b => { hap(); tplId = b.dataset.k; showStory(); }, demo: b => { hap(); demoAuto = false; demoStep(+b.dataset.k); },
-  look: b => { const f = S.flames.find(x => x.id === b.dataset.id); if (f) { hap(); lookSheet(f); } },
+  map: b => { hap(); shut = null; go('m:' + b.dataset.id); }, look: b => { const f = S.flames.find(x => x.id === b.dataset.id); if (f) { hap(); lookSheet(f); } },
   lkskin: b => { hap(); LK.skin = b.dataset.k; drawLook(); F?.kick(); }, lkhue: b => { hap(); LK.hue = b.dataset.k; drawLook(); }, lkout: b => { hap(); LK.out = !!b.dataset.k; drawLook(); },
-  lksave: b => run(b, async () => { const r = await call('look', { id: LK.f.id, skin: LK.skin, hue: LK.hue, title: $('#sheet [name=ltitle]').value }); shut = null; closeSheet(); hap('ok'); S.flames = S.flames.map(x => x.id === r.id ? { ...x, skin: r.skin, hue: r.hue, title: r.title } : x); render(); if (!r.same) toast(`Готово. ${r.name} получит уведомление`); }),
+  lksave: b => run(b, async () => { const r = await call('look', { id: LK.f.id, skin: LK.skin, hue: LK.hue, title: $('#sheet [name=ltitle]').value }); shut = null; closeSheet(); hap('ok'); S.flames = S.flames.map(x => x.id === r.id ? { ...x, skin: r.skin, hue: r.hue, title: r.title, wear: r.wear, bg: r.bg } : x); render(); if (!r.same) toast(`Готово. ${r.name} получит уведомление`); }),
   share, copylink: () => copy(S.link, 'Ссылка скопирована'), close: closeSheet,
   check: b => run(b, async () => { hap('medium'); const f = await call('checkin', { id: b.dataset.id }); hap('ok'); if (!f.lost) F?.set(heat(f)); F?.kick(); toast(f.done ? (f.streak === 1 ? 'Огонёк снова горит' : `День засчитан. Серия: ${days(f.streak)}`) : `Вы отметились. Ждём: ${f.name}`); await new Promise(r => setTimeout(r, 1500)); await refresh(); }),
   nudge: b => run(b, async () => { await call('nudge', { id: b.dataset.id }); hap('ok'); toast('Напоминание отправлено'); }),

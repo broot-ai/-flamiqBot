@@ -116,7 +116,7 @@ void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.-
     /* Кадр для сторис: рисуем в нужном размере и сразу возвращаем экранный */
     async snap(px, v, asIs) {
       for (let i = 0; i < 60 && !ready; i++) await new Promise(r => setTimeout(r, 100)); if (!ready) return null;
-      const s = [yaw, pit]; if (!asIs) { yaw = sc.TURN; pit = sc.HOME; } else if (typeof asIs === 'object') { yaw = asIs.yaw; pit = sc.HOME; } cv.width = cv.height = px; gl.viewport(0, 0, px, px); gl.uniform2f(uRes, px, px); gl.uniformMatrix3fv(uRot, true, mat()); gl.uniform1f(uV, v); dye(); gl.drawArrays(gl.TRIANGLES, 0, 3);
+      const s = [yaw, pit]; if (!asIs) { yaw = sc.TURN; pit = sc.HOME; } else if (typeof asIs === 'object') { yaw = asIs.yaw; pit = sc.HOME; } cv.width = cv.height = px; gl.viewport(0, 0, px, px); gl.uniform2f(uRes, px, px); gl.uniformMatrix3fv(uRot, true, mat()); gl.uniform1f(uV, v); if (sc.value === 'lit' && uT) gl.uniform1f(uT, 0); dye(); gl.drawArrays(gl.TRIANGLES, 0, 3);
       const c = document.createElement('canvas'); c.width = c.height = px; c.getContext('2d').drawImage(cv, 0, 0); [yaw, pit] = s; size(); return c;
     } };
 }
@@ -211,12 +211,22 @@ const kids = {
     wink(t) { const b = t % 5.2; return b > .95 ? 0 : Math.pow(Math.sin(Math.PI * b / .95), .7); } }) };
 const KS = {};
 async function kidScene(n) { const m = await import('./kid-shader.js'); return KS[n] ||= make({ ...kids[n](), fs: n === 'live' ? m.LIVE : m.SAD }); }
+/* Наряды: каждый снят с 36 сторон. Берём кадр под нынешний поворот, остаток поворота досчитываем сдвигом */
+const WEAR = {"cap": [0.0464, 0.1679, 0.9071, 0.3982], "glasses": [0.1321, 0.5321, 0.7339, 0.2857], "beanie": [0.2232, -0.0036, 0.5536, 0.4839], "phones": [0.1143, 0.2286, 0.7714, 0.4929], "crown": [0.1786, 0.1321, 0.6429, 0.3286]}, WN = 36, YAW0 = -.10, PIT0 = .05;
+const rotm = (y, p) => { const a = Math.cos(y), b = Math.sin(y), c = Math.cos(p), s = Math.sin(p); return [a, 0, b, s * b, c, -s * a, -c * b, s, c * a]; };
+function dress(s, k) {
+  let e = s.el.querySelector('.wear'); if (!s.mat || !WEAR[k]) { e?.remove(); s.onTick(null); return; }
+  if (!e) { e = document.createElement('div'); e.className = 'wear'; s.el.append(e); } const [x, y, w, h] = WEAR[k], A = [0, k === 'glasses' ? -.33 : k === 'phones' ? 0 : .4, 0];
+  Object.assign(e.style, { left: x * 100 + '%', top: y * 100 + '%', width: w * 100 + '%', height: h * 100 + '%', backgroundImage: `url(/wear/${k}.webp)` }); let was = -1;
+  s.onTick((m, vy, t) => { const yaw = Math.atan2(m[2], m[0]), i = ((Math.round((yaw - YAW0) / (Math.PI * 2) * WN) % WN) + WN) % WN, p = s.proj(mul(m, A)), q = s.proj(mul(rotm(YAW0 + i / WN * Math.PI * 2, PIT0), A)), W = s.el.clientWidth;
+    if (i !== was) { was = i; e.style.backgroundPosition = `${i % 6 * 20}% ${Math.floor(i / 6) * 20}%`; } e.style.transform = `translate(${((p[0] - q[0]) * W).toFixed(2)}px,${((p[1] - q[1] - (calm ? 0 : .0175 * Math.sin(t % 6283))) * W).toFixed(2)}px)`; });
+}
 /* Меньше половины тепла — уже гаснет */
 export const kidMood = heat => heat < .5 ? 'sad' : 'live';
-export async function kid(place, heat, tone, alive) { const s = await kidScene(kidMood(heat)); if (!alive()) return null; place.replaceChildren(s.el); s.tone(tone); s.set(heat); return s; }
+export async function kid(place, heat, tone, alive, wear) { const s = await kidScene(kidMood(heat)); if (!alive()) return null; place.replaceChildren(s.el); if (kidMood(heat) === 'live') dress(s, wear); s.tone(tone); s.set(heat); return s; }
 export function flame(place, heat, tone) { F ||= make(fireScene); place.replaceChildren(F.el); F.tone(tone); F.set(heat); return F; }
 /* Картинка выбранного огонька для сторис */
-export async function snapLook(look, px) { let s; if (look.skin === 'kid') s = await kidScene('live'); else s = F ||= make(fireScene); s.tone(look.hue); const c = await s.snap(px, 1); return c; }
+export async function snapLook(look, px) { let s; if (look.skin === 'kid') s = await kidScene('live'); else s = F ||= make(fireScene); s.tone(look.hue); const c = await s.snap(px, 1), w = look.skin === 'kid' && WEAR[look.wear]; if (c && w) { const m = new Image(); m.src = `/wear/${look.wear}.webp`; try { await m.decode(); c.getContext('2d').drawImage(m, 0, 0, m.naturalWidth / 6, m.naturalHeight / 6, w[0] * px, w[1] * px, w[2] * px, w[3] * px); } catch {} } return c; }
 /* Маленький огонёк в списках */
 export const lookIcon = (look, cls = 'mini', heat = 1, out) => { const kd = look.skin === 'kid', t = TONES[look.hue]?.[5] || '', c = !out && heat < 1 ? ` grayscale(${(1 - heat).toFixed(2)}) brightness(${(.75 + .25 * heat).toFixed(2)})` : ''; return `<img class="${cls}" src="/${kd ? out || heat < .5 ? 'kid-out' : 'kid' : 'flame'}.webp" alt="" draggable="false"${t || c ? ` style="filter:${t}${kd && heat < .5 ? '' : c}"` : ''}>`; };
 export async function snapCube(pic, px, cold) { I ||= make(iceScene); I.picture(pic); return I.snap(px, cold); }
