@@ -12,7 +12,7 @@ import { emojiAdmin, setEmoji } from './emoji.js';
 import { board } from './points.js';
 import * as G from './gifts.js';
 import { stickers } from './stickers.js';
-import { tree, treeUrl, takeOff, toyGiver, spot } from './tree.js';
+import { tree, trees, moveToy, treeUrl, takeOff, toyGiver, spot } from './tree.js';
 import { gate, channel, channelAdmin } from './channel.js';
 import { flamesMsg, appUrl, profileUrl, botInfo, inviteUrl, shareUrl, checkin } from './bot.js';
 
@@ -93,6 +93,7 @@ export async function api(env, req, url, later = p => p) {
   if (!post) {
     if (path === 'me') return json(await state(env, me));
     if (path === 'tree') { const x = await tree(env, me, url.searchParams.get('p')); return x ? json(x) : bad('Ёлка не найдена. Возможно, хозяин сменил ссылку.', 404); }
+    if (path === 'trees') return json(await trees(env, me));
     if (path === 'ads') { const x = await Ads.panel(env, me, url.searchParams.get('k')); return x ? json(x) : bad('Ссылка на панель больше не действует.', 404); }
     if (path === 'toys') return json({ list: await Shop.shop(env) });
     if (path === 'gifts') return json({ list: (await G.catalog(env)).map(({ file, ...g }) => g) });
@@ -158,6 +159,7 @@ export async function api(env, req, url, later = p => p) {
       return r.ok ? json({ id: o.id, ...(!body.chat && { link: r.result }) }) : bad('Telegram не создал счёт. Попробуйте ещё раз.');
     }
     case 'takeoff': return await takeOff(env, me.id, String(body.id || '')) ? json({ ok: true }) : bad('Игрушка не найдена.', 404);
+    case 'movetoy': return await moveToy(env, me.id, String(body.id || ''), body.a, body.y) ? json({ ok: true }) : bad('Эту игрушку перевесить нельзя.', 404);
     case 'nudge': {
       const f = await flame(); if (!f) return bad('Огонёк не найден или завершён.', 404);
       const p = await E.getUser(env, E.other(f, me.id)), v = await view(env, f, me.id, p);
@@ -193,7 +195,7 @@ export async function api(env, req, url, later = p => p) {
     case 'link': me = await E.newLink(env, me.id); return json(await state(env, me));
     case 'settings': {
       const set = [], val = [];
-      for (const k of ['remind', 'notify', 'show_name', 'ub_skip']) if (typeof body[k] === 'boolean') { set.push(k + '=?'); val.push(body[k] ? 1 : 0); }
+      for (const k of ['remind', 'notify', 'show_name', 'ub_skip', 'tree_pub']) if (typeof body[k] === 'boolean') { set.push(k + '=?'); val.push(body[k] ? 1 : 0); }
       if (Number.isInteger(body.remind_hour) && body.remind_hour >= 0 && body.remind_hour < 24) { set.push('remind_hour=?'); val.push(body.remind_hour); }
       if (body.tz && E.validTz(body.tz)) { set.push('tz=?', 'tz_set=1'); val.push(body.tz); }
       const style = ['end', 'start'].includes(body.tag_pos) && ['sup', 'sub', 'norm'].includes(body.tag_num);

@@ -3,7 +3,7 @@ import { DatabaseSync } from 'node:sqlite'; import { readFileSync } from 'node:f
 import worker from '../src/index.js'; import * as E from '../src/engine.js'; import { hmac, hex, hookSecret, resetOff, rich, SLOTS } from '../src/tg.js'; import { ensureSetup } from '../src/bot.js'; import { nice, picture } from '../src/promo.js'; import { Userbot, saveApi } from '../src/userbot.js';
 
 function d1() {
-  const db = new DatabaseSync(':memory:'); for (const f of ['0001_init', '0002_userbot', '0003_stories', '0004_admin', '0005_promo', '0006_tag_style', '0007_points', '0008_tree', '0009_mail', '0010_shop', '0011_refs', '0012_look']) db.exec(readFileSync(new URL(`../migrations/${f}.sql`, import.meta.url), 'utf8'));
+  const db = new DatabaseSync(':memory:'); for (const f of ['0001_init', '0002_userbot', '0003_stories', '0004_admin', '0005_promo', '0006_tag_style', '0007_points', '0008_tree', '0009_mail', '0010_shop', '0011_refs', '0012_look', '0013_trees']) db.exec(readFileSync(new URL(`../migrations/${f}.sql`, import.meta.url), 'utf8'));
   const st = (sql, a = []) => ({ bind: (...x) => st(sql, x), first: async () => db.prepare(sql).get(...a) ?? null, all: async () => ({ results: db.prepare(sql).all(...a) }), run: async () => ({ meta: { changes: Number(db.prepare(sql).run(...a).changes) } }) });
   return { prepare: s => st(s), batch: async l => { const r = []; for (const x of l) r.push(await x.run()); return r; }, raw: db };
 }
@@ -291,6 +291,18 @@ test('стикеры: набор собирается частями, без д�
   assert.equal(t.calls.filter(c => /addstickers/.test(JSON.stringify(c[1].reply_markup || ''))).length, 1);
 });
 
+test('ёлка: перевешивает хозяин или даритель; в списке только друзья, свои подарки и открытые', async () => {
+  const t = await shop(() => ({ ok: true, result: true })), own = await t.api(1, 'tree');
+  const o = await t.api(7, 'hang', { p: own.slug, gift: '5170', a: 1, y: 0 }, 'Лена'); await t.hook({ message: { chat: { id: 7, type: 'private' }, from: { id: 7, first_name: 'Лена' }, successful_payment: { currency: 'XTR', total_amount: 50, invoice_payload: t.bill.payload, telegram_payment_charge_id: 'c1' } } });
+  const toy = async () => (await t.api(1, 'tree')).toys[0], mv = (id, x) => t.api(id, 'movetoy', { id: o.id, ...x });
+  assert.equal((await mv(8, { a: 2, y: .1 })).s, 404); assert.equal((await mv(7, { a: 'x', y: .1 })).s, 404); assert.equal((await toy()).a, 1);
+  assert.equal((await mv(7, { a: 2, y: .1 })).s, 200); assert.equal((await toy()).a, 2); assert.equal((await mv(1, { a: -1, y: 9 })).s, 200); assert.deepEqual([(await toy()).a, (await toy()).y], [-1, .68]);
+  await t.api(8, 'me'); let l = await t.api(8, 'trees'); assert.deepEqual([l.pub, l.friends.length, l.hung.length, l.open.length], [false, 0, 0, 0]);
+  assert.deepEqual((await t.api(7, 'trees')).hung.map(x => x.slug), [own.slug]);
+  await t.api(1, 'settings', { tree_pub: true }); l = await t.api(8, 'trees'); assert.deepEqual(l.open.map(x => [x.slug, x.n]), [[own.slug, 1]]); assert.ok(!JSON.stringify(l).includes('"id"')); assert.equal((await t.api(1, 'trees')).pub, true); assert.equal((await t.api(7, 'trees')).open.length, 0);
+  await t.api(1, 'settings', { tree_pub: false }); assert.equal((await t.api(8, 'trees')).open.length, 0);
+  await t.api(8, 'accept', { t: (await t.api(1, 'me')).link.split('i_')[1] }); assert.deepEqual((await t.api(8, 'trees')).friends.map(x => x.slug), [own.slug]);
+});
 test('ёлка: чужой вешает подарок, видно кто; тайный друг скрыт; снять могут только двое', async () => {
   const t = await shop(() => ({ ok: true, result: true })), own = await t.api(1, 'tree'); assert.ok(own.self); assert.match(own.link, /t_/); assert.equal(own.toys.length, 0);
   const hang = async (id, x) => { const o = await t.api(id, 'hang', { p: own.slug, gift: '5170', ...x }, 'Лена'); await t.hook({ message: { chat: { id, type: 'private' }, from: { id, first_name: 'Лена' }, successful_payment: { currency: 'XTR', total_amount: 50, invoice_payload: t.bill.payload, telegram_payment_charge_id: 'c' + o.id } } }); return o.id; };
