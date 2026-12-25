@@ -1,5 +1,6 @@
 import { live } from './live.js';
 import { flame, cube, kid, kidMood, icon, lookIcon, TONES, NAMES, award } from './fire.js';
+import { chip } from './chip.js';
 import { grabbable, letGo, warmUp } from './grab.js';
 import { showGifts, stopGifts, loopGift, still } from './anim.js';
 import { treePage } from './tree.js';
@@ -92,7 +93,8 @@ function photo(id, who) {
   return photos.get(k);
 }
 const ava = (f, who, cls = '') => { const c = cold(f, who); return `<span class="av ${cls}${f[who] ? ' warm' : ''}" style="--c:${c.toFixed(2)}" data-ph="${f.id}" data-who="${who}"><i>${esc(inits(who === 'me' ? S.me.name : f.name))}</i></span>`; };
-function fillPhotos() { document.querySelectorAll('[data-ph]').forEach(async e => { const m = await photo(e.dataset.ph, e.dataset.who); if (m && e.isConnected && !e.querySelector('img')) { const x = new Image(); x.src = m.src; x.alt = ''; x.draggable = false; e.prepend(x); } }); }
+function fillPhotos() { document.querySelectorAll('[data-ph]').forEach(async e => { const m = await photo(e.dataset.ph, e.dataset.who); if (m && e.isConnected && !e.querySelector('img')) { const x = new Image(); x.src = m.src; x.alt = ''; x.draggable = false; e.prepend(x); } });
+  document.querySelectorAll('.duo .av.big[data-ph][style]').forEach(e => chip(e, () => photo(e.dataset.ph, e.dataset.who), hap)); }
 function half(g, x, name, m) { if (m) { const s = Math.min(m.naturalWidth, m.naturalHeight); g.drawImage(m, (m.naturalWidth - s) / 2, (m.naturalHeight - s) / 2, s, s, x, 0, 512, 512); } else { const l = g.createLinearGradient(x, 0, x, 512); l.addColorStop(0, '#5f86a0'); l.addColorStop(1, '#2f4a60'); g.fillStyle = l; g.fillRect(x, 0, 512, 512); g.fillStyle = '#e9f5fc'; g.font = '700 240px system-ui'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(inits(name), x + 256, 270); } }
 /* Картинка для кубика льда: слева ваше фото, справа второго */
 async function pair(f, done) {
