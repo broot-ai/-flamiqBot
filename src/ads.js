@@ -5,16 +5,34 @@ import { appUrl, botInfo, meta } from './bot.js';
 /* go: куда попадёт новый человек. Картинки лежат в public/promo: k.jpg — под стикер Premium, k-l.jpg — с именем бота */
 const F = '🔥 Зажечь огонёк', T = '🎄 Поставить ёлку';
 export const ADS = [
+  { k: 'kid', g: 'kid', name: 'Знакомство', text: 'Знакомьтесь, это Серийчик 🔥 Он горит, пока вы с другом пишете друг другу каждый день', btn: F },
+  { k: 'kcolors', g: 'kid', name: '8 цветов', text: 'А какого цвета ваш Серийчик? 🔥 Выберите вместе с другом', btn: F },
+  { k: 'ksad', g: 'kid', name: 'Не молчи', text: 'Не молчи, Серийчик всё чувствует 🥺 Одно сообщение, и он снова горит', btn: F },
+  { k: 'kname', g: 'kid', name: 'Дай имя', text: 'Как вы назовёте свой огонёк? 🔥', btn: F },
+  { k: 'klove', g: 'kid', name: 'Каждый день', text: 'Кому ты пишешь каждый день? Держите серию вместе 💗', btn: F },
+  { k: 'ksleep', g: 'kid', name: 'Перед сном', text: 'Перед сном напиши другу, а то огонёк погаснет в полночь 😴', btn: F },
+  { k: 'kparty', g: 'kid', name: '100 дней', text: '100 дней подряд! А у вас сколько? 🎉', btn: F },
+  { k: 'kswitch', g: 'kid', name: 'Горит или гаснет', text: 'Пишете — горит, молчите — гаснет 🔥', btn: F },
   { k: 'fire', g: 'fire', name: 'Сколько дней', text: 'Сколько дней подряд вы пишете друг другу? Seriychik считает сам 🔥', btn: F },
   { k: 'telegram', g: 'fire', name: 'Огоньки в Telegram', text: 'Огоньки теперь и в Telegram 🔥 Держите серию с друзьями в обычных чатах', btn: F },
   { k: 'names', g: 'fire', name: 'Список чатов', text: 'Огонёк прямо у имени друга: сразу видно, с кем ты на связи каждый день 🔥', btn: F },
   { k: 'ice', g: 'fire', name: 'Во льду', text: 'Промолчали день, и огонёк замёрз 🧊 Не дайте ему погаснуть', btn: F },
   { k: 'grow', g: 'fire', name: 'Цветные огоньки', text: 'Чем дольше дружите, тем ярче огонёк. Соберите все цвета 🔥', btn: F },
+  { k: 'top', g: 'fire', name: 'Чья серия длиннее', text: 'У кого серия длиннее? Проверьте с друзьями 🔥', btn: F },
+  { k: 'first', g: 'fire', name: 'Кто первый', text: 'Кто замолчит первым, тот и потушит 🔥 Рискнёте?', btn: F },
+  { k: 'week', g: 'fire', name: 'Семь дней', text: 'Семь дней, и вы привыкнете писать друг другу 🔥', btn: F },
   { k: 'tree', g: 'tree', name: 'Ёлка с друзьями', text: 'Ёлка, которую наряжают друзья 🎄 Поставь свою', btn: T },
   { k: 'gifts', g: 'tree', name: 'Подарок на ёлку', text: 'Повесь другу подарок на ёлку 🎁🎄', btn: T },
   { k: 'own', g: 'tree', name: 'Своя ёлка', text: 'Поставь свою ёлку, а друзья её нарядят 🎄', btn: T },
-  { k: 'vtree', g: 'video', to: 'tree', video: 19, name: 'Ролик: ёлка', text: 'Ёлка, которую наряжают друзья 🎄 Поставь свою', btn: T },
-  { k: 'vfire', g: 'video', video: 24, name: 'Ролик: огонёк', text: 'Пишите друг другу каждый день, и огонёк не погаснет 🔥', btn: F }
+  { k: 'secret', g: 'tree', name: 'Тайный друг', text: 'Тайный друг уже выбрал подарок 🎁 Поставь ёлку, и он его повесит', btn: T },
+  { k: 'wish', g: 'tree', name: 'Поздравление', text: 'Поздравь друга на его ёлке 🎄', btn: T },
+  { k: 'globe', g: 'tree', name: 'Сколько подарков', text: 'Сколько подарков соберёт твоя ёлка? 🎄', btn: T },
+  { k: 'vkid', g: 'video', video: 24, name: 'Новый Серийчик', text: 'Новый Серийчик 🔥 Дайте ему имя, выберите цвет и не забывайте писать друг другу', btn: F },
+  { k: 'vtree', g: 'video', to: 'tree', video: 19, name: 'Ёлка', text: 'Ёлка, которую наряжают друзья 🎄 Поставь свою', btn: T },
+  { k: 'vfire', g: 'video', video: 24, name: 'Огонёк, синий', text: 'Пишите друг другу каждый день, и огонёк не погаснет 🔥', btn: F },
+  { k: 'vred', g: 'video', video: 22, name: 'Огонёк, красный', text: 'Напиши другу. Он ответит, и загорится ваш огонёк 🔥', btn: F },
+  { k: 'vsun', g: 'video', video: 22, name: 'Огонёк, яркий', text: 'Собери огоньки со всеми друзьями 🔥', btn: F },
+  { k: 'vsq', g: 'video', video: 28, sq: true, name: 'Огонёк, квадрат', text: 'Огонёк на двоих: пишите друг другу каждый день, и серия растёт 🔥', btn: F }
 ];
 const isTree = a => (a.to || a.g) === 'tree';
 async function token(env, fresh) {
@@ -37,7 +55,7 @@ export async function prepare(env, me, { key, k }) {
   if (key !== await token(env)) return { error: 'Ссылка на панель больше не действует.' };
   const a = ADS.find(x => x.k === k); if (!a) return { error: 'Такой рекламы нет.' };
   const p = `${env.PUBLIC_URL}/promo/${a.k}`, kb = { reply_markup: { inline_keyboard: [[{ text: a.btn, url: await link(env, me, a) }]] } };
-  const result = a.video ? { type: 'video', id: a.k, video_url: p + '.mp4', mime_type: 'video/mp4', thumbnail_url: p + '.jpg', title: a.name, caption: a.text, video_width: 1080, video_height: 1920, video_duration: a.video, ...kb } : { type: 'photo', id: a.k, photo_url: p + '-l.jpg', thumbnail_url: p + '-l.jpg', photo_width: 1080, photo_height: 1920, caption: a.text, ...kb };
+  const result = a.video ? { type: 'video', id: a.k, video_url: p + '.mp4', mime_type: 'video/mp4', thumbnail_url: p + '.jpg', title: a.name, caption: a.text, video_width: 1080, video_height: a.sq ? 1080 : 1920, video_duration: a.video, ...kb } : { type: 'photo', id: a.k, photo_url: p + '-l.jpg', thumbnail_url: p + '-l.jpg', photo_width: 1080, photo_height: 1920, caption: a.text, ...kb };
   const r = await tg(env, 'savePreparedInlineMessage', { user_id: me.id, allow_user_chats: true, allow_group_chats: true, allow_channel_chats: true, result }); return r.ok ? { id: r.result.id } : { error: 'Telegram не принял сообщение. Попробуйте ещё раз.' };
 }
 export async function adsAdmin(env, fresh) {

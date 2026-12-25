@@ -92,7 +92,7 @@ const mainBtn = f => {
 };
 /* Число стоит рядом с огоньком, как в TikTok; у льда числа нет */
 const PEN = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M14.700 5.300 18.700 9.300 9 19H5v-4ZM16 4l1.600-1.600a1.400 1.400 0 0 1 2 0l2 2a1.400 1.400 0 0 1 0 2L20 8Z"/></svg>';
-const hero = f => `<button class="nm" data-a="look" data-id="${f.id}" aria-label="${esc(f.title || 'Огонёк')}. Изменить имя, персонажа и цвет"><b>${esc(f.title || 'Огонёк')}</b>${PEN}</button>${f.lost ? '<div class="stage"></div>' : `<div class="lit${isKid(f) ? ' kd' : ''}"><div class="stage"></div><b style="--n:${String(f.streak).length}">${f.streak}</b></div>`}
+const hero = f => `<button class="fname" data-a="look" data-id="${f.id}" aria-label="${esc(f.title || 'Огонёк')}. Изменить имя, персонажа и цвет"><b>${esc(f.title || 'Огонёк')}</b>${PEN}</button>${f.lost ? '<div class="stage"></div>' : `<div class="lit${isKid(f) ? ' kd' : ''}"><div class="stage"></div><b style="--n:${String(f.streak).length}">${f.streak}</b></div>`}
   <div class="count${f.lost ? ' ice' : ''}">${f.lost ? `<b class="w">Огонёк погас ${ago(f.lost.days)}</b>Серия была ${days(f.lost.n)}. ${esc(blame(f))}` : `${days(f.streak, 1)} подряд`}<div class="dim small">${esc(status(f))}</div></div>
   <div class="duo">${['me', 'peer'].map(w => `<div>${ava(f, w, 'big')}<b>${w === 'me' ? 'Вы' : esc(f.name)}</b><span class="small${f[w] ? ' hot' : cold(f, w) > .05 ? ' cool' : ' dim'}">${mood(f, w)}</span></div>`).join('')}</div>
 ${mainBtn(f)}`;
@@ -325,7 +325,7 @@ function profile() {
     ${tog('ub', 'У имён друзей', 'ub', m.ub_on, 'people')}
     ${tog('me', 'У моего имени', 'set', m.show_name, 'me', 'show_name')}
     ${item('style', 'Вид огонька', 'style', val(mark(12)), { ic: 'brush' })}
-    ${S.pack ? item('glass', 'Стеклянный огонёк', 'emoji', ARR, { tile: eimg('orange', 'e36') }) : ''}
+    ${S.pack ? item('glass', 'Эмодзи-статус', 'emoji', ARR, { tile: eimg('kid', 'e36') }) : ''}
     ${S.stickers ? item('sticks', 'Анимированные стикеры', 'sticks', ARR, { tile: award(100, false, 'e36 stk') }) : ''}</div>
   <h2>Напоминания</h2><div class="box">
     ${tog('remind', 'Огонёк тускнеет', 'set', m.remind, 'bell', 'remind')}
@@ -350,7 +350,8 @@ const A = { tab: 'users', sort: 'new', q: '', page: 0, n: 0 }; let aT;
 const when = t => { if (!t) return 'нет данных'; const m = (Date.now() - t) / 6e4; return m < 2 ? 'только что' : m < 60 ? Math.floor(m) + ' мин назад' : m < 1440 ? Math.floor(m / 60) + ' ч назад' : new Date(t).toLocaleDateString('ru', { day: 'numeric', month: 'short', year: 'numeric' }); };
 const who = (n, u) => esc(n || 'Удалён') + (u ? ` <span class="dim">@${esc(u)}</span>` : '');
 /* Галочка: человек вошёл в аккаунт Telegram («У имён друзей») */
-const seal = on => on ? '&NoBreak;<svg class="seal" viewBox="0 0 24 24" role="img" aria-label="Вошёл в аккаунт"><path d="M8.94 2.58Q12.00 -1.00 15.06 2.58Q19.64 1.48 20.01 6.18Q24.36 7.98 21.90 12.00Q24.36 16.02 20.01 17.82Q19.64 22.52 15.06 21.42Q12.00 25.00 8.94 21.42Q4.36 22.52 3.99 17.82Q-0.36 16.02 2.10 12.00Q-0.36 7.98 3.99 6.18Q4.36 1.48 8.94 2.58z" fill="#3e88f7" stroke="#3e88f7" stroke-width="1" stroke-linejoin="round"/><path d="M7.700 12.300l3 3 5.700-6.100" fill="none" stroke="#fff" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round"/></svg>' : '';
+/* Галочка — вошёл в аккаунт, звезда — подключил Business Mode */
+const seal = (on, biz) => (on ? '&NoBreak;<svg class="seal" viewBox="0 0 24 24" role="img" aria-label="Вошёл в аккаунт"><path d="M8.94 2.58Q12.00 -1.00 15.06 2.58Q19.64 1.48 20.01 6.18Q24.36 7.98 21.90 12.00Q24.36 16.02 20.01 17.82Q19.64 22.52 15.06 21.42Q12.00 25.00 8.94 21.42Q4.36 22.52 3.99 17.82Q-0.36 16.02 2.10 12.00Q-0.36 7.98 3.99 6.18Q4.36 1.48 8.94 2.58z" fill="#3e88f7" stroke="#3e88f7" stroke-width="1" stroke-linejoin="round"/><path d="M7.700 12.300l3 3 5.700-6.100" fill="none" stroke="#fff" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round"/></svg>' : '') + (biz ? '&NoBreak;<img class="seal" src="/biz.webp" alt="Подключил Business Mode" draggable="false">' : '');
 const face = (id, n) => `<span class="av" data-u="${id || ''}"><i>${esc(inits(n || '?'))}</i></span>`;
 /* Фото грузим по очереди и только видимые, чтобы не упереться в лимиты Telegram */
 const seenU = new Map(), eye = new IntersectionObserver(l => l.forEach(x => { if (!x.isIntersecting) return; eye.unobserve(x.target); const e = x.target, id = e.dataset.u; if (!seenU.has(id)) seenU.set(id, fetch('/api/photo?u=' + id, { headers: { 'x-init-data': tg?.initData || '' } }).then(async r => r.status === 200 ? URL.createObjectURL(await r.blob()) : null).catch(() => null)); seenU.get(id).then(u => { if (u && e.isConnected && !e.querySelector('img')) { const m = new Image(); m.src = u; m.alt = ''; e.prepend(m); } }); }));
@@ -370,12 +371,12 @@ let AD = null;
 async function adsPage(key) {
   if (AD?.key !== key) { root.innerHTML = '<div class="sk"></div>'; try { AD = { ...await call('ads?k=' + encodeURIComponent(key)), key }; } catch (e) { if (open === 'pr:' + key) root.innerHTML = `<div class="empty"><h1>Панель не открылась</h1><p class="dim">${esc(e.message)}</p><button class="btn" data-a="tab" data-k="home">В приложение</button></div>`; return; } if (open !== 'pr:' + key) return; }
   const strip = (g, t) => `<h2>${t}</h2><div class="adl">${AD.list.filter(a => a.g === g).map(a => `<button data-a="ad" data-k="${a.k}"><span class="adp"><img src="/promo/${a.k}-s.webp" alt="" loading="lazy">${a.video ? '<i class="play"></i>' : ''}</span><span class="small">${esc(a.name)}</span></button>`).join('')}</div>`;
-  root.innerHTML = `<h1 class="mid adh">Расскажите о Seriychik</h1><p class="dim mid">Выберите картинку или ролик. Выложите в сторис или отправьте контактам.</p>${strip('tree', 'Ёлка')}${strip('fire', 'Огонёк')}${strip('video', 'Ролики')}
+  root.innerHTML = `<h1 class="mid adh">Расскажите о Seriychik</h1><p class="dim mid">Выберите картинку или ролик. Выложите в сторис или отправьте контактам.</p>${strip('video', 'Ролики')}${strip('kid', 'Серийчик')}${strip('fire', 'Огонёк')}${strip('tree', 'Ёлка')}
     <h2>Просто ссылка</h2><div class="box"><button class="row" data-a="adlink"><span class="t">Отправить контактам</span>${ARR}</button><button class="row" data-a="copyurl" data-k="${esc(AD.link)}"><span class="t">Скопировать</span></button></div><h2>Результат</h2><div class="box"><div class="row"><span class="t">Новых людей по вашей ссылке</span><b>${AD.came}</b></div></div>`;
 }
 function adSheet(a) {
   const f = a.k + (isPrem() ? '' : '-l');
-  sheet(`<h2 class="mid big">${esc(a.name)}</h2><div class="prev tprev">${a.video ? `<video src="/promo/${a.k}.mp4" poster="/promo/${a.k}.jpg" autoplay muted loop playsinline></video>` : `<img src="/promo/${f}.jpg" alt="">`}</div><p class="dim mid small">${esc(a.text)}</p><button class="btn" data-a="adstory" data-k="${a.k}">Выложить в сторис</button><button class="btn alt" data-a="adsend" data-k="${a.k}">Отправить контактам</button><button class="btn alt" data-a="adsave" data-k="${a.k}">Скачать</button>`);
+  sheet(`<h2 class="mid big">${esc(a.name)}</h2><div class="prev tprev${a.sq ? ' sq' : ''}">${a.video ? `<video src="/promo/${a.k}.mp4" poster="/promo/${a.k}.jpg" autoplay muted loop playsinline></video>` : `<img src="/promo/${f}.jpg" alt="">`}</div><p class="dim mid small">${esc(a.text)}</p><button class="btn" data-a="adstory" data-k="${a.k}">Выложить в сторис</button><button class="btn alt" data-a="adsend" data-k="${a.k}">Отправить контактам</button><button class="btn alt" data-a="adsave" data-k="${a.k}">Скачать</button>`);
 }
 async function adsAdmin(d) {
   if (!d) { root.innerHTML = '<div class="sk"></div>'; try { d = await call('admin/ads'); } catch (e) { open = trail.pop() || null; toast(e.message); return render(); } if (open !== 'ads') return; }
@@ -437,18 +438,18 @@ async function adminList(reset) {
   $('#ao').innerHTML = A.tab === 'users' ? [['new', 'Новые'], ['seen', 'Недавно заходили'], ['top', 'Долгая серия']].map(([k, t]) => `<button data-a="asort" data-k="${k}" aria-selected="${k === A.sort}">${t}</button>`).join('') : ''; $('#ao').hidden = A.tab !== 'users';
   let d; try { d = await call(`admin/${A.tab}?q=${encodeURIComponent(A.q)}&sort=${A.sort}&page=${A.page}`); } catch (e) { if (n === A.n) box.innerHTML = `<p class="dim mid">${esc(e.message)}</p>`; return; }
   if (n !== A.n || !box.isConnected) return; /* пришёл ответ на старый запрос */
-  const html = d.rows.map(A.tab === 'users' ? x => `<button class="row" data-a="person" data-k="${x.id}">${face(x.id, x.name)}<span class="t"><b>${who(x.name, x.username)}${seal(x.ub_on)}</b><span class="dim small wrap">${x.flames ? `Огоньков: ${x.flames}. ` : 'Без огоньков. '}Был(а): ${when(x.seen)}${x.blocked ? '. Остановил(а) бота' : ''}</span></span><span class="n">${x.top ? icon('mini') + x.top : ''}</span></button>` : pairRowA).join('');
+  const html = d.rows.map(A.tab === 'users' ? x => `<button class="row" data-a="person" data-k="${x.id}">${face(x.id, x.name)}<span class="t"><b>${who(x.name, x.username)}${seal(x.ub_on, x.biz)}</b><span class="dim small wrap">${x.flames ? `Огоньков: ${x.flames}. ` : 'Без огоньков. '}Был(а): ${when(x.seen)}${x.blocked ? '. Остановил(а) бота' : ''}</span></span><span class="n">${x.top ? icon('mini') + x.top : ''}</span></button>` : pairRowA).join('');
   $('#amore')?.remove(); if (!A.page) box.innerHTML = '<div class="box" id="ab"></div>';
   if (!A.page && !d.rows.length) box.innerHTML = `<p class="dim mid">${A.q ? 'Никого не нашли. Проверьте написание.' : 'Пока пусто.'}</p>`; else $('#ab').insertAdjacentHTML('beforeend', html);
   if (d.more) box.insertAdjacentHTML('beforeend', '<button class="btn alt" id="amore" data-a="amore">Показать ещё</button>'); watch();
 }
-const pairRowA = x => `<div class="row pr"><button data-a="person" data-k="${x.aid}">${face(x.aid, x.aname)}<b>${esc(x.aname || 'Удалён')}${seal(x.aub)}</b><span class="dim small">${x.auser ? '@' + esc(x.auser) : '\u00a0'}</span></button><span class="mid"><span class="n">${x.streak ? icon('mini') + x.streak : '🧊'}</span><span class="dim small">рекорд ${x.best}</span></span><button data-a="person" data-k="${x.bid}">${face(x.bid, x.bname)}<b>${esc(x.bname || 'Удалён')}${seal(x.bub)}</b><span class="dim small">${x.buser ? '@' + esc(x.buser) : '\u00a0'}</span></button></div>`;
+const pairRowA = x => `<div class="row pr"><button data-a="person" data-k="${x.aid}">${face(x.aid, x.aname)}<b>${esc(x.aname || 'Удалён')}${seal(x.aub, x.abz)}</b><span class="dim small">${x.auser ? '@' + esc(x.auser) : '\u00a0'}</span></button><span class="mid"><span class="n">${x.streak ? icon('mini') + x.streak : '🧊'}</span><span class="dim small">рекорд ${x.best}</span></span><button data-a="person" data-k="${x.bid}">${face(x.bid, x.bname)}<b>${esc(x.bname || 'Удалён')}${seal(x.bub, x.bbz)}</b><span class="dim small">${x.buser ? '@' + esc(x.buser) : '\u00a0'}</span></button></div>`;
 async function personPage(id) {
   root.innerHTML = '<div class="sk"></div>'; let u; try { u = await call('admin/user?id=' + encodeURIComponent(id)); } catch (e) { open = trail.pop() || null; toast(e.message); return render(); }
   if (open !== 'u:' + id) return; const line = (t, v) => `<div class="row"><span class="t">${t}</span><span class="dim">${v}</span></div>`;
-  root.innerHTML = `<div class="card"><span class="av huge" data-u="${u.id}"><i>${esc(inits(u.name))}</i></span><h1>${esc(u.name)}${seal(u.ub_on)}</h1><p class="dim">${u.username ? '@' + esc(u.username) : 'Без username'}</p>${u.username ? `<button class="btn" data-a="tgopen" data-k="${esc(u.username)}">Написать в Telegram</button>` : ''}</div>
-    <h2>С кем держит огонёк</h2>${u.flames.length ? `<div class="box">${u.flames.map(f => { const o = f.aid === u.id ? [f.bid, f.bname, f.buser, f.bub] : [f.aid, f.aname, f.auser, f.aub]; return `<button class="row" ${o[0] ? `data-a="person" data-k="${o[0]}"` : ''}>${face(o[0], o[1])}<span class="t"><b>${who(o[1], o[2])}${seal(o[3])}</b><span class="dim small wrap">${f.status === 'active' ? (f.streak ? 'Горит' : 'Во льду') : 'Завершён'}, рекорд ${f.best}. С ${new Date(f.created).toLocaleDateString('ru', { day: 'numeric', month: 'long', year: 'numeric' })}</span></span><span class="n">${f.status !== 'active' ? '' : f.streak ? icon('mini') + f.streak : '🧊'}</span></button>`; }).join('')}</div>` : '<p class="dim">Пока ни с кем.</p>'}
-    <h2>Данные</h2><div class="box">${line('Зашёл впервые', new Date(u.created).toLocaleString('ru', { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' }))}${line('Был(а)', when(u.seen))}${line('Серия растёт сама', u.biz || u.ub_on ? 'да' : 'нет')}${line('Вошёл в аккаунт Telegram', u.ub_on ? 'да' + seal(1) : 'нет')}${line('Уведомления', u.blocked ? 'остановил(а) бота' : 'доходят')}${line('Часовой пояс', esc(zone(u.tz)))}${line('Награды', u.awards.length ? u.awards.join(', ') : 'нет')}<button class="row" data-a="copyid" data-k="${u.id}"><span class="t">Telegram ID</span><span class="dim">${u.id}</span></button></div>`;
+  root.innerHTML = `<div class="card"><span class="av huge" data-u="${u.id}"><i>${esc(inits(u.name))}</i></span><h1>${esc(u.name)}${seal(u.ub_on, u.biz)}</h1><p class="dim">${u.username ? '@' + esc(u.username) : 'Без username'}</p>${u.username ? `<button class="btn" data-a="tgopen" data-k="${esc(u.username)}">Написать в Telegram</button>` : ''}</div>
+    <h2>С кем держит огонёк</h2>${u.flames.length ? `<div class="box">${u.flames.map(f => { const o = f.aid === u.id ? [f.bid, f.bname, f.buser, f.bub, f.bbz] : [f.aid, f.aname, f.auser, f.aub, f.abz]; return `<button class="row" ${o[0] ? `data-a="person" data-k="${o[0]}"` : ''}>${face(o[0], o[1])}<span class="t"><b>${who(o[1], o[2])}${seal(o[3], o[4])}</b><span class="dim small wrap">${f.status === 'active' ? (f.streak ? 'Горит' : 'Во льду') : 'Завершён'}, рекорд ${f.best}. С ${new Date(f.created).toLocaleDateString('ru', { day: 'numeric', month: 'long', year: 'numeric' })}</span></span><span class="n">${f.status !== 'active' ? '' : f.streak ? icon('mini') + f.streak : '🧊'}</span></button>`; }).join('')}</div>` : '<p class="dim">Пока ни с кем.</p>'}
+    <h2>Данные</h2><div class="box">${line('Зашёл впервые', new Date(u.created).toLocaleString('ru', { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' }))}${line('Был(а)', when(u.seen))}${line('Серия растёт сама', u.biz || u.ub_on ? 'да' : 'нет')}${line('Вошёл в аккаунт Telegram', u.ub_on ? 'да' + seal(1) : 'нет')}${line('Business Mode', u.biz ? 'подключён' + seal(0, 1) : 'нет')}${line('Уведомления', u.blocked ? 'остановил(а) бота' : 'доходят')}${line('Часовой пояс', esc(zone(u.tz)))}${line('Награды', u.awards.length ? u.awards.join(', ') : 'нет')}<button class="row" data-a="copyid" data-k="${u.id}"><span class="t">Telegram ID</span><span class="dim">${u.id}</span></button></div>`;
   watch();
 }
 function linksPage() {
@@ -479,17 +480,20 @@ const DG = { sup: '⁰¹²³⁴⁵⁶⁷⁸⁹', sub: '₀₁₂₃₄₅₆₇�
 const mark = (n, num = S.me.tag_num) => '🔥' + String(n).replace(/\d/g, d => DG[num][d]);
 const named = (name, n, pos = S.me.tag_pos, num = S.me.tag_num) => pos === 'start' ? `${mark(n, num)} ${name}` : `${name} ${mark(n, num)}`;
 let ST = null;
+/* Строка из списка чатов Telegram: видно ровно то, что увидят в нём */
+const chatRow = (o, b, sub, time = '12:30') => `<div class="crow">${o}<span class="t"><b>${b}</b><span class="dim">${sub}</span></span><time>${time}</time></div>`;
+const ghost = w => `<div class="crow gho" aria-hidden="true"><i></i><span class="t"><u style="width:${w}px"></u><u style="width:${w + 70}px"></u></span></div>`;
 function styleSheet(first) {
-  ST = { pos: S.me.tag_pos, num: S.me.tag_num, first }; const f = S.flames.find(x => x.streak > 0);
-  sheet(`${first ? stepper(3) : ''}<h2 class="mid big">Как показывать огонёк</h2><div class="chats"><div class="hot2">${f ? `<span class="av warm" data-ph="${f.id}" data-who="peer"><i>${esc(inits(f.name))}</i></span>` : '<span class="av warm"><i>А</i></span>'}<span class="t"><b id="sv" aria-live="polite"></b><span class="dim small">Так будет в списке чатов</span></span></div></div>
-    <h3>Где поставить</h3><div class="pick p2" id="sp"></div><h3>Какие цифры</h3><div class="pick p3" id="sn"></div><button class="btn" data-a="savestyle">Готово</button>`);
+  ST = { pos: S.me.tag_pos, num: S.me.tag_num, first }; const f = S.flames.find(x => x.streak > 0), av = f ? `<span class="av" data-ph="${f.id}" data-who="peer"><i>${esc(inits(f.name))}</i></span>` : '<span class="av"><i>А</i></span>';
+  sheet(`${first ? stepper(3) : ''}<h2 class="mid big">Огонёк у имени</h2><div class="clist">${ghost(86)}${chatRow(av, '<span id="sv" aria-live="polite"></span>', 'Доброе утро! Как дела?')}${ghost(120)}</div>
+    <div class="opts"><div class="opt"><span>Место</span><div class="seg" id="sp" role="tablist"></div></div><div class="opt"><span>Цифры</span><div class="seg s3" id="sn" role="tablist"></div></div></div><button class="btn" data-a="savestyle">Готово</button>`);
   drawStyle(); fillPhotos();
 }
 function drawStyle() {
-  const f = S.flames.find(x => x.streak > 0), nm = f?.name || 'Аня', n = f?.streak || 12, opt = (k, v, ex, t) => `<button data-a="pickstyle" data-k="${k}" data-v="${v}" aria-pressed="${ST[k] === v}"><span class="ex">${ex}</span><span class="small">${t}</span></button>`;
-  $('#sv').textContent = named(nm, n, ST.pos, ST.num);
-  $('#sp').innerHTML = opt('pos', 'start', `<span class="nm">${esc(named(nm, n, 'start', ST.num))}</span>`, 'В начале имени') + opt('pos', 'end', `<span class="nm">${esc(named(nm, n, 'end', ST.num))}</span>`, 'В конце имени');
-  $('#sn').innerHTML = opt('num', 'sup', mark(12, 'sup'), 'Сверху') + opt('num', 'sub', mark(12, 'sub'), 'Снизу') + opt('num', 'norm', mark(12, 'norm'), 'Обычные');
+  const f = S.flames.find(x => x.streak > 0), opt = (k, v, t, a) => `<button role="tab" data-a="pickstyle" data-k="${k}" data-v="${v}" aria-selected="${ST[k] === v}"${a ? ` aria-label="${a}"` : ''}>${t}</button>`;
+  $('#sv').textContent = named(f?.name || 'Аня', f?.streak || 12, ST.pos, ST.num);
+  $('#sp').innerHTML = opt('pos', 'start', 'До имени') + opt('pos', 'end', 'После имени');
+  $('#sn').innerHTML = opt('num', 'sup', mark(12, 'sup'), 'Маленькие сверху') + opt('num', 'sub', mark(12, 'sub'), 'Маленькие снизу') + opt('num', 'norm', mark(12, 'norm'), 'Обычные');
 }
 /* Пример из списка чатов: стрелка показывает, где появится огонёк */
 const sample = on => { const f = S.flames.find(x => x.streak > 0), n = f?.name || 'Аня'; return `<div class="chats" aria-hidden="true"><div class="gh"><i></i><span><u></u><u></u></span></div><div class="hot2">${f ? `<span class="av warm" data-ph="${f.id}" data-who="peer"><i>${esc(inits(n))}</i></span>` : '<span class="av warm"><i>А</i></span>'}<span class="t"><b>${S.me.tag_pos === 'start' ? `<em class="l">${mark(f?.streak || 12)}</em><span class="nm">${esc(n)}</span>` : `<span class="nm">${esc(n)}</span><em>${mark(f?.streak || 12)}</em>`}${on ? '' : '<svg class="arrow" viewBox="0 0 84 60"><path d="M78 6C76 34 50 42 10 40M28 22 8 40l22 13" fill="none" stroke="#ffd23d" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/></svg>'}</b><span class="dim small">Сегодня вы оба на месте</span></span></div><div class="gh"><i></i><span><u></u><u></u></span></div></div>`; };
@@ -512,17 +516,25 @@ function ubSheet0(u) {
 }
 
 /* ---- фирменный огонёк: премиум-эмодзи ---- */
-let EM = 'orange';
+let EM = 'kid', ED = 0;
 const eimg = (k, cls = '') => `<img class="${cls}" src="/emoji/${k}.webp" alt="" draggable="false">`;
+const TERM = [[0, 'Навсегда'], [3600, '1 час'], [28800, '8 часов'], [86400, '1 день'], [604800, '1 неделя'], [2592000, '1 месяц']];
+const myAva = cls => `<span class="av ${cls}"${S.flames[0] ? ` data-ph="${S.flames[0].id}" data-who="me"` : ''}><i>${esc(inits(S.me.name))}</i></span>`;
 function emojiPage() {
-  const P = S.pack, prem = !!tg?.initDataUnsafe?.user?.is_premium;
-  if (!P) { root.innerHTML = '<h1 class="mid">Эмодзи с огоньками</h1><p class="dim mid">Набор ещё создаётся. Загляните через пару минут.</p>'; return; }
-  const c = P.list.find(x => x.k === EM) || P.list[0];
-  root.innerHTML = `<h1 class="mid">Эмодзи с огоньками</h1><div class="ebig e-${c.k}">${eimg(c.k)}</div><div class="ename"><b>${esc(S.me.name)}</b>${eimg(c.k)}</div><p class="dim small mid">Так вас увидят в Telegram</p>
-    <div class="egrid">${P.list.map(x => `<button data-a="epick" data-k="${x.k}" aria-pressed="${x.k === c.k}">${eimg(x.k)}<span class="small">${x.t}</span></button>`).join('')}</div>
-    ${prem ? '<button class="btn" data-a="eset">Поставить рядом с именем</button>' : '<p class="note mid">Значок рядом с именем и анимированные эмодзи в чатах Telegram даёт только с Premium. Без него работает обычный 🔥 у имени: Профиль, «У моего имени».</p>'}
-    <button class="btn${prem ? ' alt' : ''}" data-a="epack">Добавить набор в Telegram</button>
-    <p class="dim small mid" style="margin-top:12px">Набор из ${P.list.length} огоньков появится среди ваших эмодзи: их можно вставлять в сообщения.</p>`;
+  const P = S.pack; if (!P) { root.innerHTML = '<h1 class="mid">Эмодзи-статус</h1><p class="dim mid">Набор ещё создаётся. Загляните через пару минут.</p>'; return; }
+  if (!P.list.some(x => x.k === EM)) EM = P.list[0].k;
+  const cell = x => `<button data-a="epick" data-k="${x.k}">${eimg(x.k)}<span class="small">${x.t}</span></button>`, kid = P.list.filter(x => /^kid/.test(x.k)), old = P.list.filter(x => !/^kid/.test(x.k));
+  root.innerHTML = `<h1 class="mid">Эмодзи-статус</h1><p class="dim mid">Значок рядом с вашим именем в Telegram. Нажмите на любой, чтобы примерить.</p>
+    ${kid.length ? `<h2>Серийчик</h2><div class="egrid">${kid.map(cell).join('')}</div>` : ''}<h2>Огоньки</h2><div class="egrid">${old.map(cell).join('')}</div>
+    <button class="btn alt" data-a="epack">Добавить набор в Telegram</button><p class="dim small mid" style="margin-top:12px">Эти же эмодзи можно вставлять в сообщения.</p>`;
+}
+/* Примерка: профиль и список чатов, как в Telegram, и срок */
+function emojiSheet(k) {
+  const x = S.pack.list.find(y => y.k === k); EM = k;
+  sheet(`<div class="tprof">${myAva('tp')}<div class="tn"><b>${esc(S.me.name)}</b>${eimg(k)}</div><span>в сети</span></div>
+    <div class="clist one">${chatRow(myAva(''), `<span>${esc(S.me.name)}</span>${eimg(k)}`, 'Так в списке чатов')}</div>
+    ${isPrem() ? `<h3>На какой срок</h3><div class="terms" role="tablist">${TERM.map(([v, t]) => `<button role="tab" data-a="eterm" data-k="${v}" aria-selected="${ED === v}">${t}</button>`).join('')}</div><button class="btn" data-a="eset">Установить «${esc(x.t)}»</button>` : `<p class="note mid">Эмодзи-статус Telegram даёт только с Premium. Без него можно поставить обычный 🔥 у имени: Профиль, «Вид огонька».</p><button class="btn" data-a="close">Понятно</button>`}`);
+  fillPhotos();
 }
 /* ---- эмодзи в сообщениях бота, только владелец ---- */
 let EA = null;
@@ -544,12 +556,12 @@ const acts = {
   must: b => run(b, async () => { const on = b.getAttribute('aria-checked') !== 'true'; if (on && !A.ch?.ready) return channelSheet(); A.ch = await call('admin/channel', { must: on }); hap('ok'); drawMust(); toast(on ? 'Включено. Без подписки бот не откроется' : 'Выключено'); }),
   mustcheck: b => run(b, async () => { A.ch = await call('admin/channel'); if (!A.ch.ready) throw new Error('Бот пока не администратор канала.'); hap('ok'); closeSheet(); drawMust(); toast('Канал подключён. Теперь можно включить'); }),
   why: () => { hap(); helpSheet('why'); }, help: b => { hap(); helpSheet(b.dataset.k); },
-  sticks: () => { hap(); const u = S.stickers.url; tg?.openTelegramLink ? tg.openTelegramLink(u) : window.open(u); }, emoji: () => { hap(); go('glass'); }, epick: b => { hap(); EM = b.dataset.k; emojiPage(); },
+  sticks: () => { hap(); const u = S.stickers.url; tg?.openTelegramLink ? tg.openTelegramLink(u) : window.open(u); }, emoji: () => { hap(); go('glass'); }, epick: b => { hap(); emojiSheet(b.dataset.k); }, eterm: b => { hap(); ED = +b.dataset.k; document.querySelectorAll('#sheet [data-a=eterm]').forEach(x => x.setAttribute('aria-selected', x === b)); },
   epack: () => { hap(); const u = 'https://t.me/addemoji/' + (S.pack.kids && /^kid/.test(EM) ? S.pack.kids : S.pack.name); tg?.openTelegramLink ? tg.openTelegramLink(u) : window.open(u); },
   eset: b => run(b, async () => {
     if (!can('8.0') || !tg.setEmojiStatus) throw new Error('Обновите Telegram, чтобы ставить значок рядом с именем.');
-    const why = await new Promise(r => { const off = e => { tg.offEvent('emojiStatusFailed', off); r(e?.error || 'UNKNOWN_ERROR'); }; tg.onEvent('emojiStatusFailed', off); tg.setEmojiStatus(S.pack.list.find(x => x.k === EM).id, {}, ok => { if (ok) { tg.offEvent('emojiStatusFailed', off); r(null); } else setTimeout(() => off(), 300); }); });
-    if (!why) { hap('ok'); toast('Готово. Огонёк стоит рядом с вашим именем'); } else if (why !== 'USER_DECLINED') throw new Error('Telegram не поставил значок. Попробуйте ещё раз.');
+    const why = await new Promise(r => { const off = e => { tg.offEvent('emojiStatusFailed', off); r(e?.error || 'UNKNOWN_ERROR'); }; tg.onEvent('emojiStatusFailed', off); tg.setEmojiStatus(S.pack.list.find(x => x.k === EM).id, ED ? { duration: ED } : {}, ok => { if (ok) { tg.offEvent('emojiStatusFailed', off); r(null); } else setTimeout(() => off(), 300); }); });
+    if (!why) { hap('ok'); closeSheet(); toast(ED ? `Готово. Статус пропадёт через ${TERM.find(t => t[0] === ED)[1].replace('неделя', 'неделю')}` : 'Готово. Статус стоит рядом с вашим именем'); } else if (why !== 'USER_DECLINED') throw new Error('Telegram не поставил значок. Попробуйте ещё раз.');
   }),
   aemoji: () => { hap(); go('emoji'); }, eslot: b => { hap(); slotSheet(b.dataset.k); },
   eput: b => run(b, async () => { EA = await call('admin/emoji', { k: b.dataset.k, v: b.dataset.v }); hap('ok'); closeSheet(); adminEmoji(true); }),

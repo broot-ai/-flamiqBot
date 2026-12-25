@@ -1,6 +1,6 @@
 /* Админка владельца: люди и огоньки. Переписку, телефоны и сессии не показывает: их здесь нет */
 const PER = 30;
-const PAIR = `f.id, f.streak, f.best, f.status, f.created, f.last_day, f.ended, f.tz, a.id aid, a.first_name aname, a.username auser, a.ub_on aub, b.id bid, b.first_name bname, b.username buser, b.ub_on bub
+const PAIR = `f.id, f.streak, f.best, f.status, f.created, f.last_day, f.ended, f.tz, a.id aid, a.first_name aname, a.username auser, a.ub_on aub, EXISTS(SELECT 1 FROM biz WHERE uid=a.id AND enabled=1) abz, b.id bid, b.first_name bname, b.username buser, b.ub_on bub, EXISTS(SELECT 1 FROM biz WHERE uid=b.id AND enabled=1) bbz
   FROM flames f LEFT JOIN users a ON a.id=f.a LEFT JOIN users b ON b.id=f.b`;
 /* Поиск по username, имени или ID. SQLite не знает регистр кириллицы, поэтому проверяем варианты */
 function find(q, t) {
