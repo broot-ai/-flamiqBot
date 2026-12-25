@@ -1,4 +1,5 @@
 import { rid, say, once, esc, days, app, tg } from './tg.js';
+import * as M from './msgs.js';
 
 export const MILESTONES = [3, 7, 14, 30, 50, 100, 200, 365];
 export const MAX_FREEZES = 2, MAX_FLAMES = 50;
@@ -50,13 +51,10 @@ export async function settle(env, f, today) {
     const ins = env.DB.prepare('INSERT OR IGNORE INTO events(flame,day,kind,n,ts) VALUES(?,?,?,?,?)');
     if (saved) await env.DB.batch(Array.from({ length: miss }, (_, i) => ins.bind(f.id, f.last_day + 1 + i, 'frozen', f.streak, Date.now())));
     if (lost) await ins.bind(f.id, today - 1, 'lost', f.streak, Date.now()).run();
+    const A = (...x) => app(env, ...x);
     if (saved || lost) for (const uid of [f.a, f.b]) {
       const me = await getUser(env, uid), p = await getUser(env, other(f, uid));
-      if (me && !me.blocked && (me.notify || me.remind)) await say(env, uid, saved
-        ? `❄️ <b>Серия спасена заморозкой</b>\n\nВчера вы с ${esc(p?.first_name)} не отметились оба. ${days(f.streak)} сохранены, заморозок осталось: ${f.freezes - miss}.`
-        : `🧊 <b>Огонёк с ${esc(p?.first_name)} погас</b>\n\nСерия была ${days(f.streak)}. Ваши профили замерзают. Напишите друг другу сегодня, и лёд растает.`,
-        [[{ text: '🔥 Отметиться', callback_data: 'ck:' + f.id }], [app(env, 'Открыть огонёк', '?f=' + f.id)]],
-        lost && { k: 'ice', n: f.streak, w: days(f.streak).replace(/^\d+ /, '') + ', и огонёк погас' });
+      if (me && !me.blocked && (me.notify || me.remind)) await say(env, uid, saved ? M.frozen(A, p?.first_name, f, f.freezes - miss) : M.lost(A, p?.first_name, f));
       if (lost) await syncName(env, uid);
     }
   }
@@ -96,7 +94,7 @@ async function onDay(env, f, day) {
     for (const uid of [f.a, f.b]) {
       const me = await getUser(env, uid), p = await getUser(env, other(f, uid));
       if (me && !me.blocked && await once(env, uid, `ms:${f.id}:${day}`))
-        await say(env, uid, `🏆 <b>${days(f.streak)} вместе с ${esc(p?.first_name)}</b>\n\nОгонёк вырос, а награда уже в коллекции.`, [[app(env, 'Посмотреть награду', '?tab=awards')]], { k: 'cup', n: f.streak, w: days(f.streak).replace(/^\d+ /, '') + ' вместе' });
+        await say(env, uid, M.award((...x) => app(env, ...x), p?.first_name, f));
     }
   }
   for (const uid of [f.a, f.b]) await syncName(env, uid);
@@ -131,14 +129,14 @@ export async function accept(env, me, owner) {
   /* Приглашение и согласие — взаимное действие, это первый день серии */
   await mark(env, f, owner.id, now, 'start');
   f = (await mark(env, f, me.id, now, 'start')).flame;
-  await say(env, owner.id, `🔥 <b>${esc(me.first_name)} теперь держит с вами огонёк</b>\n\nСерия: 1 день. Завтра отметьтесь оба, и будет 2.`, [[app(env, 'Открыть огонёк', '?f=' + f.id)]], { k: 'lit', n: 1, w: 'день вместе' });
+  await say(env, owner.id, M.lit((...x) => app(env, ...x), me.first_name, f, true));
   return { flame: f };
 }
 export async function endFlame(env, f, uid) {
   const r = await env.DB.prepare("UPDATE flames SET status='ended', ended=? WHERE id=? AND status='active'").bind(Date.now(), f.id).run();
   if (!r.meta.changes) return;
   const me = await getUser(env, uid), p = await getUser(env, other(f, uid));
-  if (p && !p.blocked) await say(env, p.id, `${esc(me?.first_name)} завершил(а) ваш огонёк. Лучшая серия: ${days(f.best)}.`);
+  if (p && !p.blocked) await say(env, p.id, M.ended((...x) => app(env, ...x), me?.first_name, f));
   await syncName(env, f.a); await syncName(env, f.b);
 }
 
@@ -205,10 +203,8 @@ export async function cron(env) {
     for (const [uid, l] of per) {
       if (!await once(env, uid, 'rem:' + local(now, tz).day)) continue;
       l.sort((x, y) => y.streak - x.streak);
-      const top = l.slice(0, 8), hrs = Math.floor(l[0].left / 60), m = l[0].left % 60;
-      await say(env, uid, `⏳ <b>Огонёк тускнеет</b>\n\n` + top.map(r => `${esc(r.pname)}: ${days(r.streak)}`).join('\n') + (l.length > 8 ? `\nи ещё ${l.length - 8}` : '') + `\n\nДо конца дня ${hrs ? hrs + ' ч ' : ''}${m} мин.`,
-        [...top.map(r => [{ text: `🔥 Отметиться: ${r.pname}`, callback_data: 'ck:' + r.id }]), [app(env, 'Открыть Flamiq')]],
-        { k: 'dim', n: `${hrs ? hrs + ' ч ' : ''}${m} мин`, w: 'до конца дня' });
+      const top = l.slice(0, 8);
+      await say(env, uid, M.remind((...x) => app(env, ...x), top, Math.max(0, l.length - 8), l[0].left));
     }
   }
   if (env.USERBOT) {

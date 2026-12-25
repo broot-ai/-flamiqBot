@@ -2,7 +2,7 @@ import { hookSecret, same, esc } from './tg.js';
 import { cron, bySlug } from './engine.js';
 import { ensureSetup, onUpdate, botInfo, meta, profileUrl } from './bot.js';
 import { api } from './api.js';
-import { ensurePack } from './emoji.js';
+import { ensurePack, probe } from './emoji.js';
 export { Userbot } from './userbot.js';
 
 /* Лишние пробелы и переносы при вставке токена не должны ломать бота */
@@ -24,6 +24,12 @@ export default {
       if (card) {
         const r = await env.DB.prepare('SELECT data FROM cards WHERE id=?').bind(card[1]).first(); if (!r) return new Response('Карточка устарела', { status: 404 });
         return new Response(new Uint8Array(r.data), { headers: { 'content-type': 'image/jpeg', 'cache-control': 'public, max-age=86400', 'x-content-type-options': 'nosniff', 'access-control-allow-origin': 'https://web.telegram.org', ...(url.searchParams.has('dl') && { 'content-disposition': 'attachment; filename="flamiq.jpg"' }) } });
+      }
+      const pic = /^\/b\/(lit|cup|ice|ash)-(\d{1,4})\.png$/.exec(url.pathname);
+      if (pic) {
+        const store = globalThis.caches?.default, key = new Request(env.PUBLIC_URL + url.pathname), hit = await store?.match(key); if (hit) return hit;
+        const { banner } = await import('./promo.js'), res = new Response(await banner(env, pic[1], Number(pic[2])), { headers: { 'content-type': 'image/png', 'cache-control': 'public, max-age=604800', 'x-content-type-options': 'nosniff' } });
+        if (store) later(store.put(key, res.clone())); return res;
       }
       /* Ссылка на профиль для соцсетей: карточка с превью ведёт в Telegram */
       const prof = /^\/u\/([A-Za-z0-9]{10})$/.exec(url.pathname);
@@ -49,6 +55,7 @@ export default {
     const min = Math.floor(ev.scheduledTime / 6e4);
     if (await ensureSetup(env, min % 10 === 0) !== true) return;
     await ensurePack(env).catch(e => console.warn('pack', e.message));
+    await probe(env).catch(e => console.warn('probe', e.message));
     if (min % 5 === 0) await cron(env);
   }
 };

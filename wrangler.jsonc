@@ -6,7 +6,7 @@
   "keep_vars": true,
   "workers_dev": true,
   "observability": { "enabled": true },
-  "assets": { "directory": "./public", "binding": "ASSETS", "run_worker_first": ["/api/*", "/s/*", "/u/*", "/tg", "/health"] },
+  "assets": { "directory": "./public", "binding": "ASSETS", "run_worker_first": ["/api/*", "/s/*", "/b/*", "/u/*", "/tg", "/health"] },
   "d1_databases": [{ "binding": "DB", "database_name": "flamiq", "database_id": "8da252ae-4006-4a41-856f-0a938243f7c7", "migrations_dir": "migrations" }],
   "durable_objects": { "bindings": [{ "name": "USERBOT", "class_name": "Userbot" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Userbot"] }],

@@ -62,3 +62,12 @@ export async function sendPromo(env, uid, f) {
   } catch (e) { console.warn('promo', e.message); }
   await say(env, uid, caption, rows);
 }
+
+/* Картинка в шапке сообщения: огонёк и число дней. Имён на ней нет, поэтому адрес открытый */
+const KIND = { lit: ['orange', '#7a3014', '#ff7a2f'], cup: ['gold', '#6d4a0c', '#ffc22e'], ice: ['blue', '#1c4668', '#5fb4e0'], ash: ['ash', '#3f383a', '#a99d98'] };
+export async function banner(env, k, n) {
+  const [img, glow, c] = KIND[k], r = await env.ASSETS.fetch(new Request(`${env.PUBLIC_URL}/emoji/${img}.png`)); if (!r.ok) throw new Error(img);
+  const a = n % 10, h = n % 100, w = a === 1 && h !== 11 ? 'день' : a > 1 && a < 5 && (h < 12 || h > 14) ? 'дня' : 'дней', sub = { lit: ' вместе', cup: ' без пропусков', ice: ', и огонёк погас', ash: '' }[k];
+  const text = n ? `<text x="520" y="262" font-size="210" font-weight="800" fill="#fff4ea" letter-spacing="-6">${n}</text><text x="528" y="336" font-size="50" font-weight="500" fill="#e9d3c5">${w}${sub}</text>` : `<text x="520" y="205" font-size="88" font-weight="800" fill="#fff4ea">${k === 'ash' ? 'Нужны двое' : 'Огонёк'}</text><text x="520" y="${k === 'ash' ? 275 : 300}" font-size="${k === 'ash' ? 46 : 88}" font-weight="${k === 'ash' ? 500 : 800}" fill="${k === 'ash' ? '#cfc2bb' : '#fff4ea'}">${k === 'ash' ? 'чтобы зажечь огонёк' : 'на двоих'}</text>`;
+  return draw(env, `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 1200 440" font-family="Inter"><defs><radialGradient id="g" cx=".22" cy=".5" r=".75"><stop offset="0" stop-color="${glow}"/><stop offset="1" stop-color="#171315"/></radialGradient></defs><rect width="1200" height="440" fill="url(#g)"/><image x="80" y="30" width="380" height="380" xlink:href="data:image/png;base64,${b64(await r.arrayBuffer())}"/>${text}<rect x="0" y="432" width="1200" height="8" fill="${c}"/></svg>`);
+}

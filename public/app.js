@@ -6,7 +6,7 @@ const days = (n, only) => { const a = n % 10, b = n % 100, w = a === 1 && b !== 
 const left = m => { const h = Math.floor(m / 60), r = m % 60; return [h && h + ' ч', (r || !h) && r + ' мин'].filter(Boolean).join(' '); };
 const hap = (t = 'light') => { try { t === 'ok' ? tg.HapticFeedback.notificationOccurred('success') : t === 'err' ? tg.HapticFeedback.notificationOccurred('error') : tg.HapticFeedback.impactOccurred(t); } catch {} };
 const q = new URLSearchParams(location.search);
-let S, tab = q.get('tab') || 'home', open = q.get('f') || (q.get('how') ? 'how' : q.get('emoji') ? 'glass' : q.get('admin') === 'emoji' ? 'emoji' : q.get('p') ? 'p:' + q.get('p') : null), F, busy = false, tt;
+let S, tab = q.get('tab') || 'home', open = q.get('f') || (q.get('how') ? 'how' : q.get('emoji') ? 'glass' : q.get('admin') === 'emoji' ? 'emoji' : q.get('admin') ? 'admin' : q.get('p') ? 'p:' + q.get('p') : null), F, busy = false, tt;
 
 async function call(path, body) {
   let r; try { r = await fetch('/api/' + path, { method: body ? 'POST' : 'GET', headers: { 'x-init-data': tg?.initData || '', 'content-type': 'application/json' }, body: body && JSON.stringify(body) }); } catch { throw new Error('Нет связи. Проверьте интернет и попробуйте ещё раз.'); }
@@ -345,7 +345,7 @@ async function adminEmoji(fresh) {
   if (!fresh) { root.innerHTML = '<div class="sk"></div>'; try { EA = await call('admin/emoji'); } catch (e) { open = trail.pop() || null; toast(e.message); return render(); } if (open !== 'emoji') return; }
   root.innerHTML = `<h1 class="mid">Эмодзи в сообщениях</h1><p class="dim">Нажмите на эмодзи, чтобы заменить его во всех сообщениях бота. Чтобы поставить любой другой премиум-эмодзи, просто пришлите его боту.</p>
     <div class="box">${EA.slots.map(x => `<button class="row" data-a="eslot" data-k="${x.k}">${eprev(x)}<span class="t"><b>${x.t}</b><span class="dim small">${x.id ? (Object.values(EA.ids).includes(x.id) ? 'Стеклянный огонёк' : 'Ваш премиум-эмодзи') : 'Обычный'}</span></span>${ARR}</button>`).join('')}</div>
-    <button class="btn" data-a="etest">Прислать пример в чат</button><button class="btn alt" data-a="ebot">Прислать боту свой эмодзи</button>${EA.pack ? '' : '<p class="note" style="margin-top:12px">Фирменный набор ещё создаётся.</p>'}`;
+    <button class="btn" data-a="etest">Прислать примеры в чат</button><button class="btn alt" data-a="ebot">Прислать боту свой эмодзи</button>${EA.pack ? '' : '<p class="note" style="margin-top:12px">Фирменный набор ещё создаётся.</p>'}`;
 }
 function slotSheet(k) {
   const x = EA.slots.find(y => y.k === k);

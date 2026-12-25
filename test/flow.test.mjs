@@ -179,8 +179,10 @@ test('сообщения: карточка с подписью, Rich Message, п
   at('2026-12-25T10:00:00Z'); const t = mk({ rich: true }); await t.pair(); const put = (k, v) => t.env.DB.raw.prepare('INSERT OR REPLACE INTO meta(k,v) VALUES(?,?)').run(k, v);
   const w = t.calls.find(c => c[0] === 'sendWidget'); assert.match(w[1].html, /<svg/); assert.match(w[1].caption, /держит с вами огонёк/); assert.ok(!/clipPath|<image|fetch\(|src=/.test(w[1].html));
   put('pack', JSON.stringify({ name: 'g_by_testbot', ids: { orange: '111111', ice: '222222', gold: '333333', ash: '444444' } })); const { dropEmojis } = await import('../src/tg.js'); dropEmojis(t.env);
-  t.calls.length = 0; await t.hook({ message: { chat: { id: 1, type: 'private' }, from: { id: 1, first_name: 'U1' }, text: '/flames' } });
-  const r = t.calls.find(c => c[0] === 'sendRichMessage')[1]; assert.match(r.rich_message.html, /^<h3>Ваши огоньки<\/h3>/); assert.equal(r.reply_markup.inline_keyboard[0][0].icon_custom_emoji_id, '111111'); assert.ok(!r.reply_markup.inline_keyboard[0][0].text.includes('🔥'));
+  at('2026-12-26T10:00:00Z'); dropEmojis(t.env); t.calls.length = 0; await t.hook({ message: { chat: { id: 1, type: 'private' }, from: { id: 1, first_name: 'U<1>' }, text: '/flames' } });
+  const r = t.calls.find(c => c[0] === 'sendRichMessage')[1], H = r.rich_message.html; assert.match(H, /<table bordered striped><tr><th/); assert.match(H, /<td align="right"><tg-button type="callback_data" data="cl:\w+" style="primary">Отметиться/); assert.match(H, /<tg-button type="web_app" url="https:\/\/x\.test\/" style="primary"><tg-emoji emoji-id="111111">/); assert.match(H, /<footer>/); assert.equal(r.reply_markup, undefined);
+  /* кнопка в строке обновляет сам список */
+  t.calls.length = 0; await t.hook({ callback_query: { id: 'z', from: { id: 1, first_name: 'U1' }, data: /cl:\w+/.exec(H)[0], message: { message_id: 7, chat: { id: 1 } } } }); assert.match(t.calls.find(c => c[0] === 'editMessageText')[1].rich_message.html, /ждём друга/);
   /* владелец присылает свой эмодзи и ставит его на место огонька; другим это недоступно */
   const own = id => t.hook({ message: { chat: { id, type: 'private' }, from: { id, first_name: 'U' + id }, text: '😎', entities: [{ type: 'custom_emoji', offset: 0, length: 2, custom_emoji_id: '555555' }] } });
   t.calls.length = 0; await own(1); assert.ok(JSON.stringify(t.calls).includes('em:fire:555555')); t.calls.length = 0; await own(2); assert.ok(!JSON.stringify(t.calls).includes('em:fire'));
@@ -188,12 +190,12 @@ test('сообщения: карточка с подписью, Rich Message, п
   await cb(2, 'em:fire:666666'); await cb(1, 'em:fire:555555'); t.calls.length = 0; await t.api(1, 'admin/emojitest', {}); assert.match(JSON.stringify(t.calls), /emoji-id=\\"555555\\"/); assert.ok(!JSON.stringify(t.calls).includes('666666'));
   assert.equal((await t.api(2, 'admin/emoji')).s, 404); assert.equal((await t.api(1, 'admin/emoji', { k: 'fire', v: 'plain' })).slots[0].id, null); assert.equal((await t.api(1, 'admin/emoji', { k: 'fire', v: 'brand' })).slots[0].id, '111111');
   /* Telegram отказал в оформлении: уходит обычный текст; человек заблокировал бота: дальше не пробуем */
-  const { say } = await import('../src/tg.js'), sent = []; let code = 400;
+  const { say } = await import('../src/tg.js'), card = x => ({ card: { k: 'lit', n: 1 }, img: 'lit-1', c: [x] }), sent = []; let code = 400;
   globalThis.fetch = async (u, o) => { const m = String(u).split('/').pop(), b = JSON.parse(o.body); sent.push(m); return Response.json(code === 400 && m === 'sendMessage' && !o.body.includes('tg-emoji') ? { ok: true, result: b } : { ok: false, error_code: code, description: 'Bad Request' }); };
-  assert.equal((await say(t.env, 2, '🔥 <b>Привет</b>', null, { k: 'lit', n: 1 })).via, 'sendMessage'); assert.deepEqual(sent, ['sendWidget', 'sendRichMessage', 'sendRichMessage', 'sendMessage', 'sendMessage']);
+  assert.equal((await say(t.env, 2, card('🔥 Привет'))).via, 'sendMessage'); assert.deepEqual(sent, ['sendWidget', 'sendRichMessage', 'sendRichMessage', 'sendRichMessage', 'sendMessage', 'sendMessage']);
   const f0 = globalThis.fetch; globalThis.fetch = async (u, o) => String(u).endsWith('sendWidget') ? (sent.push('sendWidget'), Response.json({ ok: false, error_code: 400, description: 'Bad Request: INPUT_MEDIA_WIDGET_NOT_ALLOWED' })) : f0(u, o);
-  sent.length = 0; await say(t.env, 2, 'x', null, { k: 'lit', n: 1 }); await say(t.env, 2, 'x', null, { k: 'lit', n: 1 }); assert.equal(sent.filter(x => x === 'sendWidget').length, 1); globalThis.fetch = f0; resetOff();
-  sent.length = 0; code = 403; await say(t.env, 2, 'x', null, { k: 'lit', n: 1 }); assert.equal(sent.length, 1);
+  sent.length = 0; await say(t.env, 2, card('x')); await say(t.env, 2, card('x')); assert.equal(sent.filter(x => x === 'sendWidget').length, 1); globalThis.fetch = f0; resetOff();
+  sent.length = 0; code = 403; await say(t.env, 2, card('x')); assert.equal(sent.length, 1);
 });
 test('фирменный набор: создаётся один раз и попадает в приложение; «пишите» вместо отметки, когда чат считается', async () => {
   at('2026-12-25T10:00:00Z'); const t = mk(); await t.pair(); const { ensurePack } = await import('../src/emoji.js'); t.env.ASSETS = { fetch: async r => new Response(readFileSync(new URL('../public' + new URL(r.url).pathname, import.meta.url))) };
@@ -201,4 +203,13 @@ test('фирменный набор: создаётся один раз и по�
   assert.equal((await t.api(1, 'me')).pack, null); await ensurePack(t.env); await ensurePack(t.env); assert.equal(made, 1);
   let m = await t.api(1, 'me'); assert.equal(m.pack.list.length, 8); assert.equal(m.pack.list[0].id, '1000'); assert.equal(m.flames[0].auto, false);
   await t.hook({ business_connection: t.conn }); assert.equal((await t.api(2, 'me')).flames[0].auto, true);
+});
+
+test('все сообщения: теги закрыты, имена безопасны, запасной текст без лишней разметки', async () => {
+  const M = await import('../src/msgs.js'), { say, basic } = await import('../src/tg.js'), A = (text, path = '') => ({ text, web_app: { url: 'https://x.test/' + path } }), N = 'Аня <b>&"', f = { id: 'abc', streak: 7, best: 12, freezes: 2, me: false, peer: false, name: N, left: 65 };
+  const all = [M.help(A, 'https://t.me/s?a=1&b=2'), M.flames(A, [f, { ...f, streak: 0, me: true }, { ...f, me: true, peer: true }], 'https://t'), M.flames(A, [], 'https://t'), M.create('https://t.me/x', 'https://t'), M.commands(A, [['огонь', 'серия']]), M.business(A, 'b'), M.userbot(A), M.privacy(A), M.statsMsg(A, { u: 1, un: 1, ac: 1, bz: 1, f: 1, av: 2, biz: true }), M.invite(N, 'tok'), M.request({ id: 5, first_name: N, username: 'u' }), M.lit(A, N, f), M.lit(A, N, f, true), M.award(A, N, f), M.award(A, N, { ...f, streak: 365 }), M.frozen(A, N, f, 0), M.lost(A, N, f), M.remind(A, [{ id: 'a', pname: N, streak: 3 }], 2, 45), M.nudge(N, f, f), M.friendHere(A, N, f, 60), M.dayDone(A, N, f), M.waiting(A, N, f, 60), M.ended(A, N, f), M.connected(A, {}), M.pack(A, 'p')];
+  at('2026-12-25T10:00:00Z'); const t = mk({ rich: true });
+  for (const m of all) { t.calls.length = 0; await say(t.env, 5, { ...m, card: null }); const html = t.calls.find(c => c[0] === 'sendRichMessage')[1].rich_message.html, st = [];
+    for (const [, c, tag, , self] of html.matchAll(/<(\/?)([\w-]+)((?:\s+[\w-]+(?:="[^"]*")?)*)\s*(\/?)>/g)) { if (self) continue; if (c) assert.equal(st.pop(), tag, html); else st.push(tag); } assert.equal(st.length, 0); assert.ok(!html.includes('undefined') && !html.includes(N) && !html.includes('NaN'), html);
+    const b = basic(m.c.filter(x => typeof x === 'string').join('')); assert.ok(!/<(?!\/?(b|i|code|a)\b)/.test(b), b); assert.ok(b.length < 1024 || m.c.length > 5); if (process.env.SHOW) console.log(b + '\n———'); }
 });

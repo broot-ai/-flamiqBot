@@ -1,5 +1,6 @@
 import { tg, say, edit as editMsg, once, esc, days, app, sha, hookSecret, emojis, paint, SLOTS } from './tg.js';
 import * as E from './engine.js';
+import * as M from './msgs.js';
 import { both } from './api.js';
 import { LIST, claim, parse, run } from './commands.js';
 import { setEmoji } from './emoji.js';
@@ -62,23 +63,25 @@ async function onMessage(env, m) {
   if (c === '/start' && arg?.startsWith('i_')) return showInvite(env, me, arg.slice(2));
   if (c === '/start' && arg?.startsWith('p_')) return say(env, me.id, 'Откройте профиль в приложении.', [[app(env, 'Открыть профиль', '?p=' + encodeURIComponent(arg.slice(2)))]]);
   if (c === '/start' && arg === 'how') return say(env, me.id, 'Огонёк горит, пока вы пишете друг другу. Посмотрите, что будет, если замолчать.', [[app(env, 'Как это работает', '?how=1')]]);
-  if (c === '/commands') return say(env, me.id, '<b>Команды через точку</b>\n\nНапишите команду в личном чате с другом, и сообщение превратится в ответ с кнопкой.\n\n' + LIST.map(([k, d]) => `<code>.${k}</code> ${d}`).join('\n') + '\n\nЧтобы работало, подключите бота к чатам и разрешите отвечать на сообщения: /business', [[app(env, 'Подключить', '?tab=me')]]);
-  if (c === '/create') return say(env, me.id, `Отправьте другу эту ссылку. Когда он согласится, загорится ваш общий огонёк.\n\n${inviteUrl(bot, me)}\n\nСсылка действует 30 дней. Сменить её можно в профиле.`, [[{ text: 'Отправить другу', url: shareUrl(bot, me) }]]);
-  if (c === '/flames') {
-    const l = (await env.DB.prepare("SELECT f.*, p.first_name pname FROM flames f JOIN users p ON p.id=CASE WHEN f.a=?1 THEN f.b ELSE f.a END WHERE (f.a=?1 OR f.b=?1) AND f.status='active' ORDER BY f.streak DESC LIMIT 20").bind(me.id).all()).results;
-    if (!l.length) return say(env, me.id, 'Огоньков пока нет. Позовите друга, с которым общаетесь каждый день.', [[{ text: 'Отправить другу', url: shareUrl(bot, me) }]]);
-    return say(env, me.id, '<b>Ваши огоньки</b>\n\n' + l.map(f => `${esc(f.pname)}: ${days(f.streak)}`).join('\n'), [...l.slice(0, 8).map(f => [{ text: '🔥 Отметиться: ' + f.pname, callback_data: 'ck:' + f.id }]), [app(env, 'Открыть Flamiq')]]);
-  }
-  if (c === '/business') return say(env, me.id, `<b>Автоматический учёт</b>\n\nПодключите бота к аккаунту, и серия будет расти от обычной переписки. Отмечаться руками не придётся. Ещё бот сможет показывать огонёк рядом с вашим именем.\n\n1. Настройки Telegram → «Автоматизация чатов» (в старых версиях «Telegram для бизнеса» → «Чат-боты»).\n2. Вставьте <code>@${bot}</code>.\n3. Выберите чаты с теми, с кем держите огонёк.\n4. Разрешите отвечать на сообщения, чтобы работали команды через точку (/commands), и менять имя, чтобы показывать огонёк рядом с ним. Остальные права не нужны.\n\nТекст сообщений бот не сохраняет, только факт: кто и в какой день писал.`, [[{ text: 'Скопировать имя бота', copy_text: { text: '@' + bot } }], [app(env, 'Проверить подключение', '?tab=me')]]);
-  if (c === '/userbot') return say(env, me.id, `<b>Огонёк у имён друзей</b>\n\nВойдите один раз в свой аккаунт, и рядом с именами друзей появится огонёк: «Аня 🔥¹²». Переписка будет засчитываться сама. Работает на сервере, компьютер не нужен.\n\nКод входа вводите только в приложении. В чат его не присылайте, даже этому боту. Выйти можно в любой момент.`, [[app(env, 'Войти в аккаунт', '?tab=me')]]);
-  if (c === '/privacy') return say(env, me.id, '<b>Что хранится</b>\n\nИмя, username, часовой пояс, ваши огоньки и дни, когда вы отмечались. При подключении к аккаунту бот видит новые сообщения в выбранных вами чатах, но запоминает только дату и автора, и только для людей с общим огоньком.\n\nЕсли вы включили «Огонёк у имён друзей», на сервере в зашифрованном виде лежит сессия вашего аккаунта. Она удаляется при выходе.\n\nВладелец бота видит имена, username и серии, но не переписку.\n\nФото профилей показываются только вам двоим и не сохраняются.\n\nУдалить всё можно в профиле, кнопка «Удалить аккаунт».', [[app(env, 'Открыть профиль', '?tab=me')]]);
+  const A = (...x) => app(env, ...x), share = () => shareUrl(bot, me);
+  if (c === '/commands') return say(env, me.id, M.commands(A, LIST));
+  if (c === '/create') return say(env, me.id, M.create(inviteUrl(bot, me), share()));
+  if (c === '/flames') return say(env, me.id, await flamesMsg(env, me));
+  if (c === '/business') return say(env, me.id, M.business(A, bot));
+  if (c === '/userbot') return say(env, me.id, M.userbot(A));
+  if (c === '/privacy') return say(env, me.id, M.privacy(A));
   if (c === '/stats' && String(me.id) === env.ADMIN_ID) {
     const q = async (s, ...a) => (await env.DB.prepare(s).bind(...a).first()).n, d = Date.now();
     const [u, un, f, av, ac, bz, b] = [await q('SELECT COUNT(*) n FROM users'), await q('SELECT COUNT(*) n FROM users WHERE created>?', d - 864e5), await q("SELECT COUNT(*) n FROM flames WHERE status='active' AND streak>0"), await q("SELECT ROUND(AVG(streak),1) n FROM flames WHERE status='active' AND streak>0"), await q('SELECT COUNT(DISTINCT uid) n FROM activity WHERE ts>?', d - 864e5), await q('SELECT COUNT(DISTINCT uid) n FROM biz WHERE enabled=1'), await botInfo(env)];
-    return say(env, me.id, `<b>Статистика</b>\nПодробно: Профиль → Админка\n\nПользователей: ${u} (+${un} за сутки)\nАктивны за сутки: ${ac}\nГорящих огоньков: ${f}\nСредняя серия: ${av ?? 0}\nПодключили аккаунт: ${bz}\n\nBusiness Mode: ${b.biz ? 'включён' : 'выключен в BotFather'}\nInline Mode: ${b.inline ? 'включён' : 'выключен в BotFather'}`);
+    return say(env, me.id, M.statsMsg(A, { u, un, f, av, ac, bz, biz: b.biz, inline: b.inline }));
   }
-  return say(env, me.id, `<b>Огонёк на двоих</b> 🔥\n\n1. Отправьте другу ссылку.\n2. Каждый день отмечайтесь оба.\n3. Пропустили день — огонёк гаснет. Одна заморозка есть сразу, новая даётся за каждые 7 дней.\n\nЧтобы не отмечаться руками, подключите бота к аккаунту: /business`, [[{ text: 'Позвать друга', url: shareUrl(bot, me) }], [app(env, 'Открыть Flamiq')]],
-    { k: 'lit', n: 'Огонёк на двоих', w: 'Не дайте ему погаснуть' });
+  return say(env, me.id, M.help(A, share()));
+}
+/* Список огоньков: кто сегодня уже был и кнопка в строке, если вас ещё ждут */
+export async function flamesMsg(env, me) {
+  const rows = (await env.DB.prepare("SELECT f.*, p.first_name pname, p.id pid FROM flames f JOIN users p ON p.id=CASE WHEN f.a=?1 THEN f.b ELSE f.a END WHERE (f.a=?1 OR f.b=?1) AND f.status='active' ORDER BY f.streak DESC LIMIT 20").bind(me.id).all()).results;
+  const l = await Promise.all(rows.map(async f => { const t = E.local(Date.now(), f.tz), was = (await env.DB.prepare('SELECT uid FROM activity WHERE flame=? AND day=?').bind(f.id, t.day).all()).results.map(x => x.uid); return { id: f.id, name: f.pname || 'Друг', streak: f.streak, me: was.includes(me.id), peer: was.includes(f.pid), left: 1440 - t.min }; }));
+  return M.flames((...x) => app(env, ...x), l, shareUrl((await botInfo(env)).username, me));
 }
 
 async function showInvite(env, me, token) {
@@ -87,14 +90,13 @@ async function showInvite(env, me, token) {
   if (o.id === me.id) return say(env, me.id, 'Это ваша собственная ссылка. Отправьте её другу.');
   const f = await E.pairFlame(env, me.id, o.id);
   if (f) return say(env, me.id, `У вас с ${esc(o.first_name)} уже есть огонёк: ${days(f.streak)}.`, [[app(env, 'Открыть огонёк', '?f=' + f.id)]]);
-  return say(env, me.id, `🔥 <b>${esc(o.first_name)} зовёт вас держать огонёк</b>\n\nОтмечайтесь оба каждый день, и серия будет расти.`, [[{ text: 'Зажечь огонёк', callback_data: 'ac:' + token }], [{ text: 'Отказаться', callback_data: 'no' }]]);
+  return say(env, me.id, M.invite(o.first_name, token));
 }
 
-const lit = (env, o, f) => [`🔥 <b>Огонёк с ${esc(o.first_name)} горит</b>\n\nСерия: ${days(f.streak)}.`, [[app(env, 'Открыть огонёк', '?f=' + f.id)]], { k: 'lit', n: f.streak, w: days(f.streak).replace(/^\d+ /, '') + ' вместе' }];
 async function onCallback(env, q, later) {
   const me = await E.touchUser(env, q.from, true), d = q.data || '', msg = q.message;
   const answer = (text, alert) => tg(env, 'answerCallbackQuery', { callback_query_id: q.id, text, show_alert: !!alert });
-  const edit = (text, rows, card) => editMsg(env, msg, text, rows, card);
+  const A = (...x) => app(env, ...x), edit = (m, rows) => editMsg(env, msg, m, rows);
   if (d === 'nopromo') { await env.DB.prepare('UPDATE users SET ub_skip=1 WHERE id=?').bind(me.id).run(); if (msg) await tg(env, 'deleteMessage', { chat_id: msg.chat.id, message_id: msg.message_id }); return answer('Больше не предложим. Включить можно в профиле.'); }
   if (d.startsWith('em:') && String(me.id) === env.ADMIN_ID) {
     const [, k, id] = d.split(':'); if (!SLOTS[k] || !/^\d{5,25}$/.test(id)) return answer();
@@ -107,7 +109,7 @@ async function onCallback(env, q, later) {
     const r = await E.accept(env, me, o);
     if (r.error) return answer(r.error, true);
     if (!r.dup) later(both(env, r.flame));
-    await edit(...lit(env, o, r.flame));
+    await edit(M.lit(A, o.first_name, r.flame));
     return answer();
   }
   if (d.startsWith('rq:')) {
@@ -115,13 +117,16 @@ async function onCallback(env, q, later) {
     if (!u) return answer('Этот запрос уже не действует.', true);
     const r = await E.accept(env, me, u); if (r.error) return answer(r.error, true);
     if (!r.dup) later(both(env, r.flame));
-    await edit(...lit(env, u, r.flame));
+    await edit(M.lit(A, u.first_name, r.flame));
     return answer();
   }
-  if (d.startsWith('ck:')) {
+  if (d.startsWith('ck:') || d.startsWith('cl:')) {
     const f = await E.myFlame(env, d.slice(3), me.id);
     if (!f) return answer('Этот огонёк уже завершён.', true);
     const r = await checkin(env, f, me);
+    /* Из списка обновляем список, из одиночного сообщения — его само */
+    const p = await E.getUser(env, E.other(r.flame, me.id)), min = 1440 - E.local(Date.now(), r.flame.tz).min;
+    await edit(d[1] === 'l' ? await flamesMsg(env, me) : r.done ? M.dayDone(A, p?.first_name, r.flame) : M.waiting(A, p?.first_name, r.flame, min));
     return answer(r.done ? `День засчитан! Серия: ${days(r.flame.streak)}` : 'Вы отметились. Теперь очередь второго.');
   }
   return answer();
@@ -131,11 +136,8 @@ async function onCallback(env, q, later) {
 export async function checkin(env, f, me) {
   const r = await E.mark(env, f, me.id, Date.now(), 'manual'), today = E.local(Date.now(), f.tz).day;
   f = r.flame;
-  const p = await E.getUser(env, E.other(f, me.id));
-  if (r.first && p?.notify && !p.blocked && await once(env, p.id, `ck:${f.id}:${today}`)) await say(env, p.id, r.completed
-    ? `🔥 ${esc(me.first_name)} тоже на месте. День засчитан, серия: ${days(f.streak)}.`
-    : `🔥 <b>${esc(me.first_name)} уже отметился(-лась)</b>\n\nОсталось вам, чтобы день засчитался.`,
-    [r.completed ? [app(env, 'Открыть огонёк', '?f=' + f.id)] : [{ text: '🔥 Отметиться', callback_data: 'ck:' + f.id }]]);
+  const p = await E.getUser(env, E.other(f, me.id)), A = (...x) => app(env, ...x);
+  if (r.first && p?.notify && !p.blocked && await once(env, p.id, `ck:${f.id}:${today}`)) await say(env, p.id, r.completed ? M.dayDone(A, me.first_name, f) : M.friendHere(A, me.first_name, f, 1440 - E.local(Date.now(), f.tz).min));
   return { flame: f, done: f.last_day >= today };
 }
 
@@ -158,7 +160,7 @@ async function onBizConn(env, c) {
   await E.touchUser(env, c.user); await saveConn(env, c);
   if (!c.is_enabled) return say(env, c.user.id, 'Бот отключён от аккаунта. Огоньки остались, теперь отмечайтесь руками.');
   await E.syncName(env, c.user.id);
-  return say(env, c.user.id, `✅ <b>Бот подключён к аккаунту</b>\n\nТеперь переписка в выбранных чатах засчитывается сама: день закрыт, когда написали оба.` + (c.rights?.can_edit_name ? '\n\nМожно включить огонёк рядом с вашим именем.' : '\n\nЧтобы показывать огонёк рядом с именем, разрешите боту менять имя.'), [[app(env, 'Настроить', '?tab=me')]]);
+  return say(env, c.user.id, M.connected((...x) => app(env, ...x), c.rights));
 }
 async function onBizMessage(env, m) {
   if (m.chat?.type !== 'private' || !m.from || m.is_from_offline || m.sender_business_bot) return;

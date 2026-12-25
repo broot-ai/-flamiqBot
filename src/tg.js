@@ -46,8 +46,18 @@ export async function emojis(env) {
 export const dropEmojis = env => cache.delete(env.DB);
 const GL = new RegExp(Object.values(SLOTS).map(s => s[0]).join('|'), 'g'), slotOf = g => Object.keys(SLOTS).find(k => SLOTS[k][0] === g);
 export const paint = (html, map) => html.replace(GL, g => map[slotOf(g)] ? `<tg-emoji emoji-id="${map[slotOf(g)]}">${g}</tg-emoji>` : g);
-/* На кнопке премиум-эмодзи стоит отдельным значком слева */
-export const buttons = (rows, map) => rows && ({ inline_keyboard: rows.map(r => r.map(b => { const k = Object.keys(SLOTS).find(x => map[x] && b.text.startsWith(SLOTS[x][0] + ' ')); return k ? { ...b, text: b.text.slice(SLOTS[k][0].length + 1), icon_custom_emoji_id: map[k] } : b; })) });
+/* Кнопки под сообщением: премиум-эмодзи стоит значком слева. Без map убираем и цвет: это запасной вид */
+export const buttons = (rows, map) => rows && ({ inline_keyboard: rows.map(r => r.map(({ style, ...b }) => {
+  if (!map) return b; const o = style && style !== 'link' ? { ...b, style } : b, k = Object.keys(SLOTS).find(x => map[x] && b.text.startsWith(SLOTS[x][0] + ' '));
+  return k ? { ...o, text: b.text.slice(SLOTS[k][0].length + 1), icon_custom_emoji_id: map[k] } : o; })) });
+/* Те же кнопки внутри Rich Message */
+const inner = rows => rows.map(r => `<tg-button-row>${r.map(b => { const [t, a, v] = b.callback_data ? ['callback_data', 'data', b.callback_data] : b.web_app ? ['web_app', 'url', b.web_app.url] : b.copy_text ? ['copy_text', 'text', b.copy_text.text] : ['url', 'url', b.url]; return `<tg-button type="${t}" ${a}="${esc(v)}"${b.style ? ` style="${b.style}"` : ''}>${esc(b.text)}</tg-button>`; }).join('')}</tg-button-row>`).join('');
+/* Rich Message → обычный текст: таблица становится строками «имя: значение», разделы раскрываются */
+export function basic(html) {
+  return html.replace(/<tg-button.*?<\/tg-button>/g, '').replace(/<tr><th.*?<\/tr>/g, '').replace(/<h3>(.*?)<\/h3>/g, '<b>$1</b>\n\n').replace(/<(?:caption|summary)>(.*?)<\/(?:caption|summary)>/g, '<b>$1</b>\n')
+    .replace(/<tr>(.*?)<\/tr>/g, (_, r) => { const c = [...r.matchAll(/<td[^>]*>(.*?)<\/td>/g)].map(x => x[1]).filter(Boolean); return `${c[0]}${c.length > 1 ? (c[0].startsWith('<code') ? ' ' : ': ') + c.slice(1).join(', ') : ''}\n`; })
+    .replace(/<ol>(.*?)<\/ol>/g, (_, l) => [...l.matchAll(/<li>(.*?)<\/li>/g)].map((x, i) => `${i + 1}. ${x[1]}\n`).join('') + '\n').replace(/<footer>(.*?)<\/footer>/g, '<i>$1</i>').replace(/<\/(p|table|details|blockquote)>/g, '\n\n').replace(/<\/?(p|table|details|tr|td|blockquote)\b[^>]*>/g, '').replace(/\n{3,}/g, '\n\n').trim();
+}
 
 /* Обычная разметка → Rich Message: заголовок, абзацы, список шагов и таблица «имя: значение» */
 export function rich(text) {
@@ -75,27 +85,31 @@ async function chain(env, tries) {
   }
   return j;
 }
-const plain = (text, rows, map) => ({ text: paint(text, map), parse_mode: 'HTML', link_preview_options: { is_disabled: true }, ...(rows && { reply_markup: buttons(rows, map) }) });
-/* Живая карточка → Rich Message → обычный текст. card описан в bubble.js */
-export async function say(env, uid, text, rows, card) {
-  const { map } = await emojis(env), some = Object.keys(map).length, kb = m => rows && { reply_markup: buttons(rows, m) }, tries = [];
-  if (card) { const { bubble } = await import('./bubble.js'); tries.push(['sendWidget', { chat_id: uid, html: bubble(card), caption: paint(text, map), parse_mode: 'HTML', ...kb(map) }]); }
-  tries.push(['sendRichMessage', { chat_id: uid, rich_message: { html: paint(rich(text), map) }, ...kb(map) }]);
-  if (some) tries.push(['sendRichMessage', { chat_id: uid, rich_message: { html: rich(text) }, ...kb({}) }], ['sendMessage', { chat_id: uid, ...plain(text, rows, map) }]);
-  tries.push(['sendMessage', { chat_id: uid, ...plain(text, rows, {}) }]);
-  const j = await chain(env, tries);
+/* Все виды одного сообщения, от самого красивого к простому. m — из msgs.js или обычный текст с rows */
+async function forms(env, m, rows) {
+  const { map } = await emojis(env), o = typeof m === 'object';
+  const text = o ? basic(m.c.filter(x => typeof x === 'string').join('')) : m; if (o) rows = [...(m.alt || []), ...m.c.filter(Array.isArray).flat()];
+  const kb = x => ({ reply_markup: buttons(rows || [], x) }), html = o ? m.c.map(x => typeof x === 'string' ? x : inner(x)).join('') : rich(text), pic = o && m.img ? `<img src="${env.PUBLIC_URL}/b/${m.img}.png"/>` : '';
+  const full = o ? {} : kb(map), r = x => ({ rich_message: { html: x } });
+  return { map, kb, text, rich: [...(pic ? [{ ...r(pic + paint(html, map)), ...full }] : []), { ...r(paint(html, map)), ...full }, { ...r(o ? rich(text) : html), ...kb() }],
+    plain: [...(Object.keys(map).length ? [map] : []), null].map(x => ({ text: paint(text, x || {}), parse_mode: 'HTML', link_preview_options: { is_disabled: true }, ...kb(x) })) };
+}
+/* Живая карточка (bubble.js) → Rich Message → обычный текст */
+export async function say(env, uid, m, rows) {
+  const f = await forms(env, m, rows), tries = [];
+  if (m.card) { const { bubble } = await import('./bubble.js'); tries.push(['sendWidget', { html: bubble(m.card), caption: paint(f.text, f.map), parse_mode: 'HTML', ...f.kb(f.map) }]); }
+  tries.push(...f.rich.map(x => ['sendRichMessage', x]), ...f.plain.map(x => ['sendMessage', x]));
+  const j = await chain(env, tries.map(([k, x]) => [k, { chat_id: uid, ...x }]));
   if (j.error_code === 403) await env.DB.prepare('UPDATE users SET blocked=1 WHERE id=?').bind(uid).run();
   return j;
 }
-/* Меняем сообщение на месте. Карточку так не изменить: шлём новое и убираем старое */
-export async function edit(env, msg, text, rows = [], card) {
+/* Меняем сообщение на месте. Не вышло (например, это была карточка) — шлём новое и убираем старое */
+export async function edit(env, msg, m, rows) {
   if (!msg) return;
-  const { map } = await emojis(env), at = { chat_id: msg.chat.id, message_id: msg.message_id };
-  if (!card) {
-    const j = await chain(env, [['editMessageText', { ...at, rich_message: { html: paint(rich(text), map) }, reply_markup: buttons(rows, map) }], ['editMessageText', { ...at, ...plain(text, rows, {}) }]]);
-    if (j?.ok || /not modified/i.test(j?.description || '')) return j;
-  }
-  const j = await say(env, msg.chat.id, text, rows, card); if (j.ok) await tg(env, 'deleteMessage', at); return j;
+  const f = await forms(env, m, rows), at = { chat_id: msg.chat.id, message_id: msg.message_id };
+  const j = await chain(env, [...f.rich.map(x => ({ reply_markup: { inline_keyboard: [] }, ...x })), ...f.plain].map(x => ['editMessageText', { ...at, ...x }]));
+  if (j?.ok || /not modified/i.test(j?.description || '')) return j;
+  const n = await say(env, msg.chat.id, m, rows); if (n.ok) await tg(env, 'deleteMessage', at); return n;
 }
 /* Одно и то же уведомление уходит один раз */
 export async function once(env, uid, key) {

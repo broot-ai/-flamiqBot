@@ -1,10 +1,11 @@
 import { checkInit, rid, once, say, esc, days, tg, emojis, SLOTS, COLORS } from './tg.js';
 import * as E from './engine.js';
+import * as M from './msgs.js';
 import { getApi, isOwner, ubCall } from './userbot.js';
 import { sendPromo, userPhoto } from './promo.js';
 import { admin } from './admin.js';
 import { emojiAdmin, setEmoji } from './emoji.js';
-import { appUrl, profileUrl, botInfo, inviteUrl, shareUrl, checkin } from './bot.js';
+import { flamesMsg, appUrl, profileUrl, botInfo, inviteUrl, shareUrl, checkin } from './bot.js';
 
 const json = (d, s = 200) => new Response(JSON.stringify(d), { status: s, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
 const bad = (m, s = 400) => json({ error: m }, s);
@@ -56,7 +57,8 @@ export async function api(env, req, url, later = p => p) {
     return json(await emojiAdmin(env));
   }
   if (path === 'admin/emojitest' && post && isOwner(env, me.id)) {
-    const r = await say(env, me.id, Object.values(SLOTS).map(s => s[0]).join(' ') + '\n\nТак эмодзи выглядят в сообщениях бота.', [[{ text: '🔥 Кнопка с эмодзи', callback_data: 'x' }]]);
+    const A = (text, path = '') => ({ text, web_app: { url: env.PUBLIC_URL + '/' + path } }), demo = { id: 'demo', streak: 7, best: 12, freezes: 2 };
+    let r; for (const m of [await flamesMsg(env, me), M.award(A, 'Аня', demo), M.remind(A, [{ id: 'demo', pname: 'Аня', streak: 12 }, { id: 'demo', pname: 'Мурад', streak: 5 }], 0, 225), M.lost(A, 'Аня', demo)]) r = await say(env, me.id, m);
     return r.ok ? json({ ok: true }) : bad('Не отправилось: ' + r.description);
   }
   if (path.startsWith('admin/')) return isOwner(env, me.id) && !post ? admin(env, path.slice(6), url.searchParams, json, bad) : bad('Нет такого адреса.', 404);
@@ -114,7 +116,7 @@ export async function api(env, req, url, later = p => p) {
       if (v.peer) return bad('Второй уже отметился.');
       if (p.blocked) return bad('Друг остановил бота. Напишите ему лично.');
       if (!await once(env, p.id, `nd:${f.id}:${v.today}`)) return bad('Сегодня вы уже напоминали.');
-      await say(env, p.id, `👋 <b>${esc(me.first_name)} ждёт вас</b>\n\n${v.streak ? 'На кону ' + days(v.streak) + '.' : 'Отметьтесь, чтобы начать серию.'}`, [[{ text: '🔥 Отметиться', callback_data: 'ck:' + f.id }]]);
+      await say(env, p.id, M.nudge(me.first_name, f, v));
       return json({ ok: true });
     }
     case 'sendcard': {
@@ -128,7 +130,7 @@ export async function api(env, req, url, later = p => p) {
       if (await E.pairFlame(env, u.id, me.id)) return bad('У вас уже есть общий огонёк.');
       if (u.blocked) return bad('Этот человек остановил бота.');
       if (!await once(env, u.id, 'rq:' + me.id)) return bad('Вы уже отправляли запрос. Дождитесь ответа.');
-      await say(env, u.id, `🔥 <b>${esc(me.first_name)} хочет держать с вами огонёк</b>${me.username ? '\n@' + esc(me.username) : ''}\n\nЗапрос пришёл с вашего профиля.`, [[{ text: 'Зажечь огонёк', callback_data: 'rq:' + me.id }], [{ text: 'Отказаться', callback_data: 'no' }]]);
+      await say(env, u.id, M.request(me));
       return json({ ok: true });
     }
     case 'slug': await env.DB.prepare('UPDATE users SET slug=? WHERE id=?').bind(rid(10), me.id).run(); me = await E.getUser(env, me.id); return json(await state(env, me));
