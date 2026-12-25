@@ -2,9 +2,9 @@
 export const TREE = `#version 300 es
 precision highp float;
 uniform vec2 res; uniform mat3 rot; uniform float T;
-uniform vec4 ball[14]; uniform vec4 lamp[30];  // xyz и номер цвета
+uniform vec4 lamp[30];  // xyz и номер цвета
 out vec4 outc;
-const float CAM=6.0, FOV=0.198, BR=.088;
+const float CAM=6.0, FOV=0.190;
 
 float smin(float a,float b,float k){float h=max(k-abs(a-b),0.)/k;return min(a,b)-h*h*k*.25;}
 float smax(float a,float b,float k){float h=max(k-abs(a-b),0.)/k;return max(a,b)+h*h*k*.25;}
@@ -57,7 +57,6 @@ vec3 gr(vec3 a,vec3 b,vec3 c,vec3 d,vec3 e,float t){
 vec3 leafy(float t){return gr(vec3(.0,.14,.08),vec3(.0,.33,.14),vec3(.02,.62,.20),vec3(.28,.88,.30),vec3(.72,1.,.48),t);}
 vec3 golden(float t){return gr(vec3(.55,.20,.0),vec3(.86,.42,.0),vec3(1.,.66,.04),vec3(1.,.84,.22),vec3(1.,.95,.58),t);}
 vec3 amber(float t){return gr(vec3(.18,.05,.01),vec3(.36,.12,.02),vec3(.62,.27,.05),vec3(.86,.48,.14),vec3(1.,.76,.36),t);}
-vec3 hue(float i){return i<.5?vec3(1.,.74,.06):i<1.5?vec3(.96,.05,.20):i<2.5?vec3(.10,.55,1.):vec3(.72,.20,.98);}
 vec3 pal(float i){i=mod(i,5.);return i<1.?vec3(.55,1.,.30):i<2.?vec3(1.,.56,.10):i<3.?vec3(.15,.86,1.):i<4.?vec3(.90,.32,1.):vec3(1.,.88,.20);}
 
 // огоньки внутри стекла: свечение вдоль преломлённого луча
@@ -81,10 +80,6 @@ void main(){
   float bq=dot(ro,rd), h=bq*bq-dot(ro,ro)+1.46;
   if(h<0.){outc=vec4(0.);return;}
   h=sqrt(h); float t=-bq-h, te=-bq+h, md=1e3, tm=t; bool hit=false;
-  // шары: точное пересечение
-  float bt=9e3,cov=0.; vec4 bb=vec4(0.);
-  for(int i=0;i<14;i++){vec3 c=ball[i].xyz-ro; float m=dot(c,rd),e=sqrt(max(dot(c,c)-m*m,0.)),a=clamp((BR-e)/px+.5,0.,1.);
-    if(a>0.){float q=m-sqrt(max(BR*BR-e*e,0.));if(q<bt){bt=q;cov=a;bb=ball[i];}}}
   for(int i=0;i<76;i++){
     float d=map(ro+rd*t);
     if(d<md){md=d;tm=t;}
@@ -93,7 +88,7 @@ void main(){
   }
   float al=1.; vec3 col=vec3(0.);
   if(!hit){al=1.-clamp(md/px,0.,1.);t=tm;}
-  if(al>0.&&!(bt<t&&cov>=1.)){
+  if(al>0.){
     vec3 p=ro+rd*t,n=nrm(p),nv=rot*n,pv=rot*p;
     if(dot(nv,rdv)>-.03){nv=normalize(nv-rdv*(dot(nv,rdv)+.03));n=inv*nv;}
     float f=clamp(-dot(n,rd),0.,1.);
@@ -129,24 +124,8 @@ void main(){
     col=mix(col,vec3(.97,1.,.97),clamp(e*fr*mix(.35,1.,ao),0.,.92));
     float hs=max(dot(nv,normalize(vec3(-.42,.62,1.5))),0.);
     col+=vec3(.75)*smoothstep(.991,.999,hs)*ao;
-    // мягкая тень от шаров
-    for(int i=0;i<14;i++){vec3 c=p-ball[i].xyz;c.y+=.03;col*=1.-.42*smoothstep(BR*1.7,BR*.8,length(c));}
     if(id==0)col+=lt*.25;
   }
   vec4 o4=vec4(clamp(col,0.,1.)*al,al);
-  if(cov>0.&&bt<t+(hit?0.:9.)){
-    // стеклянный шар: преломляет, светлый полумесяц напротив лампы
-    vec3 p=ro+rd*bt,n=normalize(p-bb.xyz),nv=rot*n,pv=rot*p; float f=clamp(-dot(nv,rdv),0.,1.);
-    vec3 r=refract(rdv,nv,1./1.45),x=nv+r*(-2.*dot(nv,r)),o=refract(r,-x,1.45); vec3 h1=hue(bb.w);
-    float th=bands(o*1.3+bb.w), L=.50+.38*smoothstep(-.1,.85,dot(nv,normalize(vec3(.45,-.65,.45))))+.30*(th-.5)-.12*smoothstep(.75,1.,f)+.30*env(o);
-    vec3 c=mix(h1*h1*.42,h1,smoothstep(.10,.62,L)); c=mix(c,mix(h1,vec3(1.),.62),smoothstep(.62,1.15,L));
-    c=mix(c,mix(h1,vec3(1.),.45),.75*smoothstep(.50,.12,f)*(.35+.65*th));
-    c=mix(c,h1*h1*.30,.45*exp(-pow((f-.42)*8.,2.)));
-    c=mix(c,vec3(1.),clamp(env(normalize(reflect(rdv,nv)+pv*.10))*(.62+.35*pow(1.-f,3.)),0.,.95));
-    // золотой колпачок
-    float cp=length((p-bb.xyz-vec3(0.,BR*.93,0.))*vec3(1.,1.3,1.));
-    c=mix(c,golden(.45+.5*nv.x*-1.+.3*env(reflect(rdv,nv))),smoothstep(BR*.42,BR*.36,cp));
-    o4=mix(o4,vec4(clamp(c,0.,1.),1.),cov);
-  }
   outc=o4;
 }`;

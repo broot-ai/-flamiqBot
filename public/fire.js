@@ -170,17 +170,17 @@ const frozenScene = { ...iceScene, label: 'Огонёк во льду. Вращ�
 let W, Z;
 export const awardScene = free => free ? W ||= make(freeScene) : Z ||= make(frozenScene);
 /* Стеклянная ёлка: крутится свободно и остаётся там, где её оставили */
-const BALL = [], LAMP = [];
+const GLINT = [], LAMP = [];
 [[.27, .37, 2, 4, .95], [-.03, .525, 3, 6, 2.05], [-.35, .675, 4, 9, 1.0], [-.70, .82, 5, 11, 1.75]].forEach(([b, R, n, m, o], t) => {
-  for (let i = 0; i < n; i++) { const a = o + i / n * 2 * Math.PI; BALL.push([Math.cos(a) * R * .99, b + .035, Math.sin(a) * R * .99, (i * 2 + t) % 4]); }
+  for (let i = 0; i < n; i++) { const a = o + i / n * 2 * Math.PI; GLINT.push([Math.cos(a) * R * .93, b + .07, Math.sin(a) * R * .93]); }
   for (let i = 0; i < m; i++) { const a = o + .5 + (i + (i % 2) * .18) / m * 2 * Math.PI, k = .60 + .10 * (i % 2); LAMP.push([Math.cos(a) * R * k, b + .17 + .05 * (i % 2), Math.sin(a) * R * k, LAMP.length]); } });
 let TREE;
-const treeSpots = () => [...[1, -1].map(z => ({ p: [-.075 * z, .955, z * .085], n: [0, 0, z], big: 1, ph: 0 })), ...BALL.map((b, i) => { const l = Math.hypot(b[0], b[2]), n = [b[0] / l, b[2] / l]; return { p: [b[0] + n[0] * .06 - n[1] * .03, b[1] + .045, b[2] + n[1] * .06 + n[0] * .03], n: [n[0], .1, n[1]], ph: i * 2.3 }; })];
+const treeSpots = () => [...[1, -1].map(z => ({ p: [-.075 * z, .955, z * .085], n: [0, 0, z], big: 1, ph: 0 })), ...GLINT.map((b, i) => { const l = Math.hypot(b[0], b[2]), n = [b[0] / l, b[2] / l]; return { p: [b[0] + n[0] * .06 - n[1] * .03, b[1] + .045, b[2] + n[1] * .06 + n[0] * .03], n: [n[0], .1, n[1]], ph: i * 2.3 }; })];
 let X;
 export async function treeScene() {
   TREE ||= (await import('./tree-shader.js')).TREE;
-  return X ||= make({ label: 'Новогодняя 3D-ёлка. Вращается пальцем', fallback: '<div class="still iced">🎄</div>', fs: TREE, value: 'none', start: 1, free: true, low: .82, F: .198, HOME: .15, TURN: 0, star: ['255,255,235', '255,240,170', '255,225,120'], big: [.74, .90, .034], small: .05, shine: () => 1, spots: treeSpots(), async load() {},
-    textures(gl, tex, src, prog) { gl.uniform4fv(gl.getUniformLocation(prog, 'ball'), BALL.flat()); gl.uniform4fv(gl.getUniformLocation(prog, 'lamp'), LAMP.flat()); } });
+  return X ||= make({ label: 'Новогодняя 3D-ёлка. Вращается пальцем', fallback: '<div class="still iced">🎄</div>', fs: TREE, value: 'none', start: 1, free: true, low: .82, F: .190, HOME: .15, TURN: 0, star: ['255,255,235', '255,240,170', '255,225,120'], big: [.74, .90, .034], small: .05, shine: () => 1, spots: treeSpots(), async load() {},
+    textures(gl, tex, src, prog) { gl.uniform4fv(gl.getUniformLocation(prog, 'lamp'), LAMP.flat()); } });
 }
 /* По одной сцене на приложение: при смене экрана они переезжают на новое место */
 let F, I;
