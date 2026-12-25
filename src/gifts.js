@@ -3,7 +3,8 @@ import * as E from './engine.js';
 import * as M from './msgs.js';
 import { give } from './points.js';
 import { meta } from './bot.js';
-/* Подарки Telegram. Человек платит звёздами боту, бот тут же отправляет подарок другу.
+/* Два вида покупки. Подарок другу: человек платит звёздами боту, бот тут же отправляет настоящий подарок Telegram.
+   Игрушка на ёлку (tree=1): висит только на ёлке во Flamiq, звёзды остаются на балансе бота, в профиль ничего не уходит.
    Заказ идёт по шагам: new → paid → sending → sent. Не вышло — refund → refunded.
    Если Telegram не ответил, подарок мог уйти: статус check, решает владелец, второй раз сами не шлём и звёзды не возвращаем. */
 const LIVE = 30 * 6e4, FRESH = 864e5;
@@ -39,7 +40,7 @@ export async function order(env, me, f, gift, text = '', t = null) {
   const n = await env.DB.prepare('SELECT COUNT(*) n FROM gifts WHERE uid=? AND created>?').bind(me.id, Date.now() - 36e5).first(); if (n.n >= 40) return { error: 'Слишком много попыток. Попробуйте через час.' };
   const id = rid(16), now = Date.now(); text = [...String(text || '').replace(/\s+/g, ' ').trim()].slice(0, 80).join('');
   await env.DB.prepare('INSERT INTO gifts(id,uid,peer,flame,gift,stars,text,created,updated,tree,anon,a,y,e,kind) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)').bind(id, me.id, p.id, f?.id || '', g.id, g.stars, text, now, now, t ? 1 : 0, t?.anon ? 1 : 0, t?.a ?? null, t?.y ?? null, g.e, g.kind).run();
-  const to = p.first_name || 'друга', bill = { title: t ? 'Игрушка на ёлку' : 'Подарок для друга', description: `${g.e} Получит ${to}.${p.id === me.id ? '' : ` Вам +${g.stars} к очкам наград.`} Не дойдёт — звёзды вернутся.`.slice(0, 255), payload: 'gift:' + id, currency: 'XTR', prices: [{ label: 'Подарок ' + g.e, amount: g.stars }] };
+  const to = p.first_name || 'друга', bonus = p.id === me.id ? '' : ` Вам +${g.stars} к очкам наград.`, bill = t ? { title: 'Игрушка на ёлку', description: `${g.e} Повиснет на ёлке: ${to}. Это игрушка во Flamiq, в профиль Telegram она не приходит.${bonus}`.slice(0, 255), payload: 'gift:' + id, currency: 'XTR', prices: [{ label: 'Игрушка ' + g.e, amount: g.stars }] } : { title: 'Подарок для друга', description: `${g.e} Получит ${to}.${bonus} Не дойдёт — звёзды вернутся.`.slice(0, 255), payload: 'gift:' + id, currency: 'XTR', prices: [{ label: 'Подарок ' + g.e, amount: g.stars }] };
   return { id, bill };
 }
 /* Последняя проверка перед оплатой: Telegram ждёт ответа 10 секунд */
@@ -47,6 +48,7 @@ export async function preCheckout(env, q) {
   const o = await getGift(env, String(q.invoice_payload).replace('gift:', '')), no = t => tg(env, 'answerPreCheckoutQuery', { pre_checkout_query_id: q.id, ok: false, error_message: t });
   if (!o || o.uid !== q.from.id || q.currency !== 'XTR' || q.total_amount !== o.stars) return no('Счёт не найден. Создайте его заново в приложении.');
   if (o.status !== 'new' || Date.now() - o.created > FRESH) return no('Этот счёт уже использован или устарел. Выберите подарок ещё раз.');
+  if (o.tree) return await E.getUser(env, o.peer) ? tg(env, 'answerPreCheckoutQuery', { pre_checkout_query_id: q.id, ok: true }) : no('Хозяин ёлки удалил аккаунт.');
   const g = (await catalog(env, true)).find(x => x.id === o.gift); if (!g || g.stars !== o.stars) return no('Подарок закончился или сменил цену. Выберите другой.');
   return tg(env, 'answerPreCheckoutQuery', { pre_checkout_query_id: q.id, ok: true });
 }
@@ -61,17 +63,21 @@ export async function onPaid(env, m) {
   const r = await tg(env, 'refundStarPayment', { user_id: m.from.id, telegram_payment_charge_id: charge });
   if (!r.ok && !/ALREADY_REFUNDED/i.test(r.description || '')) throw new Error('refund: ' + r.description);
 }
+/* Игрушка просто появляется на ёлке: Telegram-подарок не покупаем */
+async function hang(env, o) {
+  const p = await E.getUser(env, o.peer); if (!p) return await set(env, o.id, 'paid', 'refund') && refund(env, o.id);
+  if (o.uid !== o.peer) await give(env, o.uid, 'g:' + o.id, o.stars); if (!await set(env, o.id, 'paid', 'sent') || o.uid === o.peer) return;
+  const A = (...x) => app(env, ...x); if (!p.blocked) await say(env, p.id, M.toyHung(A, o.anon ? 'Тайный друг' : (await E.getUser(env, o.uid))?.first_name, o));
+  return say(env, o.uid, M.toySent(A, p.first_name, o));
+}
 const cut = s => [...s].slice(0, 128).join('');
 export async function deliver(env, id) {
+  const o = await getGift(env, id); if (o?.tree) return o.status === 'paid' ? hang(env, o) : undefined;
   if (!await set(env, id, 'paid', 'sending')) return;
-  const o = await getGift(env, id), me = await E.getUser(env, o.uid), name = [...(me?.first_name || 'Друг')].slice(0, 40).join('');
-  const r = await tg(env, 'sendGift', { user_id: o.peer, gift_id: o.gift, text: cut(o.tree ? `🎄 ${o.anon ? 'Тайный друг' : name}: ${o.text || 'на вашу ёлку'}` : o.text ? `${name}: ${o.text}` : `От ${name} 🔥`) }), A = (...x) => app(env, ...x);
+  const me = await E.getUser(env, o.uid), name = [...(me?.first_name || 'Друг')].slice(0, 40).join('');
+  const r = await tg(env, 'sendGift', { user_id: o.peer, gift_id: o.gift, text: cut(o.text ? `${name}: ${o.text}` : `От ${name} 🔥`) }), A = (...x) => app(env, ...x);
   if (r.ok) {
     await set(env, id, 'sending', 'sent'); if (o.uid !== o.peer) await give(env, o.uid, 'g:' + id, o.stars);
-    if (o.tree) {
-      const p = await E.getUser(env, o.peer); if (o.uid === o.peer) return;
-      if (p && !p.blocked) await say(env, p.id, M.toyHung(A, o.anon ? 'Тайный друг' : me?.first_name, o));
-    }
     return say(env, o.uid, M.giftSent(A, (await E.getUser(env, o.peer))?.first_name, o.stars));
   }
   if (r.error_code === 429) return set(env, id, 'sending', 'paid');

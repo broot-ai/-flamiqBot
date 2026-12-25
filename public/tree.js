@@ -1,4 +1,4 @@
-/* Страница ёлки: игрушки — настоящие подарки Telegram, висят на 3D-ёлке и крутятся вместе с ней */
+/* Страница ёлки: игрушки в виде подарков Telegram висят на 3D-ёлке и крутятся вместе с ней */
 import { treeScene } from './fire.js';
 import { showGifts, stopGifts, loopGift, still } from './anim.js';
 const calm = matchMedia('(prefers-reduced-motion:reduce)').matches, SHOW = 60;
@@ -65,7 +65,7 @@ export function treePage(c, root, slug) {
       ${t.username ? `<button class="btn" data-y="write">Написать</button>` : ''}${T.self || t.mine ? '<button class="btn alt redt" data-y="off">Снять с ёлки</button>' : ''}<button class="btn alt" data-a="close">Закрыть</button>`);
     const s = document.querySelector('#sheet'); faces(s); loopGift(s.querySelector('.gan'));
     s.querySelector('[data-y=write]')?.addEventListener('click', () => tgLink('https://t.me/' + t.username));
-    s.querySelector('[data-y=off]')?.addEventListener('click', async e => { if (await ask('Снять игрушку? Вернуть её на ёлку нельзя. Сам подарок останется у хозяина в Telegram.')) run(e.target, async () => { await call('takeoff', { id: t.id }); hap('ok'); closeSheet(); await load(); toast('Игрушка снята'); }); });
+    s.querySelector('[data-y=off]')?.addEventListener('click', async e => { if (await ask('Снять игрушку? Вернуть её на ёлку нельзя. Звёзды не возвращаются.')) run(e.target, async () => { await call('takeoff', { id: t.id }); hap('ok'); closeSheet(); await load(); toast('Игрушка снята'); }); });
   }
   /* ---- низ страницы ---- */
   function body() {
@@ -85,7 +85,7 @@ export function treePage(c, root, slug) {
     try { G ||= await c.catalog(); } catch (e) { toast(e.message); return body(); } if (!live) return;
     if (!G.length) { toast('Telegram сейчас не отдаёт подарки. Попробуйте позже.'); return body(); }
     ghost?.el.remove(); ghost = null;
-    box.innerHTML = `<div class="pan half"><div class="phead"><button class="x" data-y="cancel" aria-label="Закрыть">×</button><b>Выберите игрушку</b></div><p class="dim small mid">Это настоящий подарок Telegram. Получит его ${T.self ? 'ваш профиль' : esc(T.name)}.</p><div class="ggrid">${G.map(g => `<button data-y="pick" data-k="${g.id}" aria-label="Подарок ${esc(g.e)}, ${g.stars} звёзд">${gan(g)}<span class="price">${STAR}${g.stars}</span></button>`).join('')}</div></div>`; showGifts(box);
+    box.innerHTML = `<div class="pan half"><div class="phead"><button class="x" data-y="cancel" aria-label="Закрыть">×</button><b>Выберите игрушку</b></div><p class="dim small mid">Украсит ${T.self ? 'вашу ёлку' : 'ёлку: ' + esc(T.name)}. В профиль Telegram не приходит.</p><div class="ggrid">${G.map(g => `<button data-y="pick" data-k="${g.id}" aria-label="Игрушка ${esc(g.e)}, ${g.stars} звёзд">${gan(g)}<span class="price">${STAR}${g.stars}</span></button>`).join('')}</div></div>`; showGifts(box);
   }
   function place(g) {
     hap('medium'); stopGifts(); const p = free(list, sc, true); ghost = { ...p, gift: g.id, kind: g.kind, e: g.e }; ghost.el = toyEl(ghost); ghost.el.classList.add('ghost'); sc.el.querySelector('.toys').append(ghost.el);
@@ -96,12 +96,12 @@ export function treePage(c, root, slug) {
     $('.ybody').innerHTML = `<div class="pan"><div class="phead"><button class="x" data-y="deco" aria-label="Назад">‹</button><b>Повесьте на ветку</b></div><p class="dim small mid">Тяните игрушку пальцем. Ёлку можно крутить.</p>
       <label class="fld"><span>Пожелание. Его увидят все, кто откроет ёлку</span><input name="wish" maxlength="80" placeholder="С Новым годом!" enterkeyhint="done"></label>
       ${T.self ? '' : '<button class="row anon" role="switch" aria-checked="false" data-y="anon"><span class="t">Скрыть моё имя</span><span class="sw"></span></button>'}
-      <button class="btn" data-y="buy" data-k="${g.id}">Повесить за ${g.stars} ${STAR}</button>${T.self ? '' : `<p class="dim small mid" style="margin:10px 0 0">Вам +${pts(g.stars)} к наградам. Не дойдёт — звёзды вернутся.</p>`}</div>`;
+      <button class="btn" data-y="buy" data-k="${g.id}">Повесить за ${g.stars} ${STAR}</button>${T.self ? '' : `<p class="dim small mid" style="margin:10px 0 0">Вам +${pts(g.stars)} к наградам.</p>`}</div>`;
   }
   async function buy(b) {
     const g = G.find(x => x.id === b.dataset.k), x = ghost, st = await invoice(b, chat => call('hang', { p: T.slug, gift: g.id, a: x.a, y: x.y, text: $('[name=wish]')?.value || '', anon: $('[data-y=anon]')?.getAttribute('aria-checked') === 'true', ...(chat && { chat: true }) }));
     if (st === 'cancelled') return; if (st === 'chat') { toast('Счёт отправлен в чат с ботом'); return body(); }
-    await load(); if (st === 'sent') { hap('ok'); const n = list.find(t => t.mine && Math.abs(t.a - x.a) < .01) || list[0]; if (n) { sc.face(n.a); n.el.classList.add('pop'); } toast('Готово! Игрушка на ёлке'); } else if (st === 'refunded') { hap('err'); toast('Подарок не дошёл, звёзды вернулись'); } else toast('Подарок в пути. Результат напишем в чат');
+    await load(); if (st === 'sent') { hap('ok'); const n = list.find(t => t.mine && Math.abs(t.a - x.a) < .01) || list[0]; if (n) { sc.face(n.a); n.el.classList.add('pop'); } toast('Готово! Игрушка на ёлке'); } else if (st === 'refunded') { hap('err'); toast('Игрушка не повисла, звёзды вернулись'); } else toast('Вешаем игрушку. Скоро появится на ёлке');
   }
   /* Картинка для сторис: ёлка спереди вместе с игрушками */
   async function picture() {

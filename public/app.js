@@ -336,7 +336,7 @@ async function adminPage() {
     <div class="seg" id="at"></div><div class="tpls" id="ao"></div><div id="al"></div>`;
   $('#aq').oninput = e => { clearTimeout(aT); aT = setTimeout(() => { A.q = e.target.value; A.page = 0; adminList(true); }, 300); };
   drawMust(); call('admin/channel').then(x => { A.ch = x; drawMust(); }).catch(() => {});
-  call('admin/stats').then(x => { const e = $('#as'); if (e) e.innerHTML = [[x.users, 'всего людей'], ['+' + x.fresh, 'новых за сутки'], [x.day, 'заходили сегодня'], [x.week, 'за неделю'], [x.burning, 'огоньков горит'], [x.frozen, 'во льду'], [x.longest, 'самая долгая серия'], [x.biz, 'серия растёт сама'], [x.ub, 'огонёк у имён'], [x.blocked, 'остановили бота'], [x.gifts, 'подарков подарено'], ...(x.stars == null ? [] : [[x.stars, 'звёзд у бота']])].map(([n, t]) => `<div><b>${n}</b><span class="dim small">${t}</span></div>`).join(''); }).catch(e => toast(e.message));
+  call('admin/stats').then(x => { const e = $('#as'); if (e) e.innerHTML = [[x.users, 'всего людей'], ['+' + x.fresh, 'новых за сутки'], [x.day, 'заходили сегодня'], [x.week, 'за неделю'], [x.burning, 'огоньков горит'], [x.frozen, 'во льду'], [x.longest, 'самая долгая серия'], [x.biz, 'серия растёт сама'], [x.ub, 'огонёк у имён'], [x.blocked, 'остановили бота'], [x.gifts, 'подарков подарено'], [x.toys, 'игрушек на ёлках'], ...(x.stars == null ? [] : [[x.stars, 'звёзд у бота']])].map(([n, t]) => `<div><b>${n}</b><span class="dim small">${t}</span></div>`).join(''); }).catch(e => toast(e.message));
   await adminList(true);
 }
 /* ---- рассылка: черновик живёт в памяти, поэтому не пропадает, пока владелец смотрит письмо в чате ---- */
