@@ -90,7 +90,7 @@ function lift(c, hap) {
   if (hand && hand !== c) drop(hand); hand = c; const r = c.el.getBoundingClientRect(); if (!c.up) {
     const w = c.cv.offsetWidth; c.x = r.left + r.width / 2; c.y = r.top + r.height / 2; c.ux = c.uy = c.us = 0; c.size = 1; c.box = document.createElement('div'); c.box.className = 'chipup'; c.box.style.width = c.box.style.height = w + 'px'; c.shade = document.createElement('div'); c.shade.className = 'dusk'; c.box.append(c.cv); document.body.append(c.shade, c.box); c.up = true;
   }
-  c.big = Math.min(innerWidth * .62, 270) / r.width; c.mode = 'up'; hap('medium');
+  c.big = Math.max(1.5, Math.min(innerWidth * .62, 270) / r.width); c.mode = 'up'; hap('medium');
 }
 /* Вернуть холст на место */
 function drop(c, gone) { if (!c.up) return; c.up = false; c.box.remove(); c.shade.remove(); c.cv.style.transform = ''; if (!gone) c.el.append(c.cv); c.mode = ''; if (hand === c) hand = null; }
@@ -101,15 +101,15 @@ function face(pic, name) {
 }
 export function chip(el, load, hap) {
   if (el.dataset.chip || !engine()) return; el.dataset.chip = 1;
-  const id = el.dataset.ph + el.dataset.who, was = keep.get(id), cv = document.createElement('canvas'), warm = el.classList.contains('warm');
+  const id = el.dataset.p ? 'p:' + el.dataset.p : el.dataset.ph + el.dataset.who, was = keep.get(id), cv = document.createElement('canvas'), warm = el.classList.contains('warm');
   const c = { el, cv, g: cv.getContext('2d'), pic: face(was?.img, el.textContent), warm: warm ? 1 : 0, cold: warm ? 0 : +getComputedStyle(el).getPropertyValue('--c') || 0, yaw: was?.yaw || 0, pit: was?.pit || 0, vy: 0, vp: 0, ph: el.dataset.who === 'me' ? 0 : 2.4, mode: '', up: false, size: 1, seen: true, hx: 0, hy: 0 };
   keep.set(id, c); cv.className = 'chipcv'; el.classList.add('chip'); el.append(cv); all.add(c); wake(); if (was?.img) c.img = was.img;
   load().then(m => { if (m && m !== c.img) { c.img = m; c.pic = face(m); if (c.tex && G.ok) G.gl.deleteTexture(c.tex); c.tex = null; } });
   new IntersectionObserver(l => { c.seen = l.at(-1).isIntersecting; }).observe(el);
-  let pid = null, t, x, y, lx, ly, lt, moved;
+  let pid = null, t, x, y, lx, ly, lt, moved, held;
   el.addEventListener('pointerdown', e => {
-    if (pid !== null) return; pid = e.pointerId; try { el.setPointerCapture(pid); } catch {} x = lx = e.clientX; y = ly = e.clientY; lt = e.timeStamp; moved = false; clearTimeout(t);
-    const grab = () => { if (pid === null || moved) return; c.fx = lx; c.fy = ly - 40; lift(c, hap); }; c.up ? grab() : t = setTimeout(() => requestAnimationFrame(() => { t = setTimeout(grab); }), HOLD); /* кадр запаса: успеют дойти движения, если телефон занят */
+    if (pid !== null) return; pid = e.pointerId; try { el.setPointerCapture(pid); } catch {} x = lx = e.clientX; y = ly = e.clientY; lt = e.timeStamp; moved = held = false; clearTimeout(t);
+    const grab = () => { if (pid === null || moved) return; c.fx = lx; c.fy = ly - 40; held = true; lift(c, hap); }; c.up ? grab() : t = setTimeout(() => requestAnimationFrame(() => { t = setTimeout(grab); }), HOLD); /* кадр запаса: успеют дойти движения, если телефон занят */
   });
   el.addEventListener('pointermove', e => {
     if (e.pointerId !== pid) return; const dx = e.clientX - lx, dy = e.clientY - ly, dt = Math.max(.004, (e.timeStamp - lt) / 1000);
@@ -125,5 +125,7 @@ export function chip(el, load, hap) {
     else if (e.type === 'pointerup' && !calm) { c.vy += 11; hap('light'); }
   };
   for (const k of ['pointerup', 'pointercancel']) el.addEventListener(k, end);
+  /* Фишка в профиле лежит внутри кнопки: нажатие открывает её, вращение и перенос — нет */
+  el.addEventListener('click', e => { if (moved || held) { e.stopPropagation(); e.preventDefault(); } });
   el.addEventListener('touchmove', e => { if (e.cancelable) e.preventDefault(); }, { passive: false }); el.addEventListener('contextmenu', e => e.preventDefault());
 }

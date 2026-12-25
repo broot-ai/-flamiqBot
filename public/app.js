@@ -94,7 +94,7 @@ function photo(id, who) {
 }
 const ava = (f, who, cls = '') => { const c = cold(f, who); return `<span class="av ${cls}${f[who] ? ' warm' : ''}" style="--c:${c.toFixed(2)}" data-ph="${f.id}" data-who="${who}"><i>${esc(inits(who === 'me' ? S.me.name : f.name))}</i></span>`; };
 function fillPhotos() { document.querySelectorAll('[data-ph]').forEach(async e => { const m = await photo(e.dataset.ph, e.dataset.who); if (m && e.isConnected && !e.querySelector('img')) { const x = new Image(); x.src = m.src; x.alt = ''; x.draggable = false; e.prepend(x); } });
-  document.querySelectorAll('.duo .av.big[data-ph][style]').forEach(e => chip(e, () => photo(e.dataset.ph, e.dataset.who), hap)); }
+  document.querySelectorAll('.duo .av.big[data-ph][style],.head .av[data-ph]').forEach(e => chip(e, () => photo(e.dataset.ph, e.dataset.who), hap)); }
 function half(g, x, name, m) { if (m) { const s = Math.min(m.naturalWidth, m.naturalHeight); g.drawImage(m, (m.naturalWidth - s) / 2, (m.naturalHeight - s) / 2, s, s, x, 0, 512, 512); } else { const l = g.createLinearGradient(x, 0, x, 512); l.addColorStop(0, '#5f86a0'); l.addColorStop(1, '#2f4a60'); g.fillStyle = l; g.fillRect(x, 0, 512, 512); g.fillStyle = '#e9f5fc'; g.font = '700 240px system-ui'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(inits(name), x + 256, 270); } }
 /* Картинка для кубика льда: слева ваше фото, справа второго */
 async function pair(f, done) {
@@ -274,8 +274,8 @@ async function profilePage(p) {
   root.innerHTML = `<div class="card"><span class="av huge${u.flames ? ' warm' : ''}" data-p="${esc(p)}"><i>${esc(inits(u.name))}</i></span><h1>${esc(u.name)}</h1><p class="dim">${u.flames ? `Огоньков горит: ${u.flames}. Самый долгий: ${days(u.longest)}` : 'Пока ни одного огонька'}</p>
     ${u.awards.length ? `<div class="aws">${u.awards.map(n => `<span class="mid">${award(n, true)}</span>`).join('')}</div>` : ''}
     ${u.self ? `<button class="btn" data-a="sendurl" data-k="${esc(S.profile)}">Отправить мой профиль</button><button class="btn alt" data-a="copyurl" data-k="${esc(S.web)}">Скопировать для соцсетей</button>` : u.flame ? `<button class="btn" data-a="open" data-id="${u.flame}">Открыть наш огонёк</button>` : `<button class="btn" data-a="askflame" data-k="${esc(p)}">Предложить огонёк</button><p class="dim small" style="margin-top:12px">Огонёк загорится, когда ${esc(u.name)} согласится.</p>`}</div>`;
-  const e = $('[data-p]'), r = await fetch('/api/photo?p=' + encodeURIComponent(p), { headers: { 'x-init-data': tg?.initData || '' } }).catch(() => null);
-  if (r?.status === 200 && e?.isConnected) { const x = new Image(); x.src = URL.createObjectURL(await r.blob()); x.alt = ''; e.prepend(x); }
+  const e = $('[data-p]'), pic = (async () => { const r = await fetch('/api/photo?p=' + encodeURIComponent(p), { headers: { 'x-init-data': tg?.initData || '' } }); if (r.status !== 200) return null; const x = new Image(); x.src = URL.createObjectURL(await r.blob()); x.alt = ''; await x.decode(); return x; })().catch(() => null);
+  chip(e, () => pic, hap); const x = await pic; if (x && e?.isConnected) e.prepend(x);
 }
 
 /* ---- как это работает: живая демонстрация ---- */
@@ -371,7 +371,7 @@ const LV = live({ S: () => S, set: x => { S = x; }, call: (...a) => call(...a), 
 function profile() {
   const m = S.me, live = S.flames.filter(f => f.streak > 0), ex = S.flames[0];
   const ring = [[58, 0, 26], [58, 60, 26], [58, 120, 26], [58, 180, 26], [58, 240, 26], [58, 300, 26]].flatMap(([, a]) => [[98, a + 30, 26, .5], [142, a, 22, .38], [150, a + 32, 20, .3], [196, a + 12, 17, .2]]).map(([d, a, z, o]) => `<img src="/flame.webp" alt="" style="width:${z * 1.5}px;left:${(Math.cos(a / 57.3) * d * 1.15 - z * .75).toFixed(0)}px;top:${(Math.sin(a / 57.3) * d * .82 - z * .75).toFixed(0)}px;opacity:${o}">`).join('');
-  root.innerHTML = `<button class="head" data-a="myprofile"><span class="patt" aria-hidden="true">${ring}</span><span class="av"${ex ? ` data-ph="${ex.id}" data-who="me"` : ''}><i>${esc(inits(m.name))}</i></span><span class="t"><h1><span>${esc(m.name)}</span>${live.length ? eimg('orange') : ''}</h1><span class="small">${live.length ? `Горит ${live.length} ${plural(live.length)}, самый долгий ${days(Math.max(...live.map(f => f.streak)))}` : 'Огоньков пока нет'}</span></span></button>
+  root.innerHTML = `<button class="head" data-a="myprofile"><span class="patt" aria-hidden="true">${ring}</span><span class="av${live.length ? ' warm' : ''}"${ex ? ` data-ph="${ex.id}" data-who="me"` : ''}><i>${esc(inits(m.name))}</i></span><span class="t"><h1><span>${esc(m.name)}</span>${live.length ? eimg('orange') : ''}</h1><span class="small">${live.length ? `Горит ${live.length} ${plural(live.length)}, самый долгий ${days(Math.max(...live.map(f => f.streak)))}` : 'Огоньков пока нет'}</span></span></button>
   ${yearBan()}<h2>Огонёк в Telegram</h2><div class="box">
     ${tog('auto', 'Серия растёт сама', 'biz', S.biz.on || m.ub_on, 'chat')}
     ${tog('ub', 'У имён друзей', 'ub', m.ub_on, 'people')}
