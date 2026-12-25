@@ -30,6 +30,14 @@ const share = () => { hap(); tg?.openTelegramLink ? tg.openTelegramLink(S.share)
 function sheet(html) { const s = $('#sheet'); s.innerHTML = '<div role="dialog" aria-modal="true">' + html + '</div>'; s.hidden = false; back(); }
 const closeSheet = () => { $('#sheet').hidden = true; back(); };
 $('#sheet').onclick = e => { if (e.target.id === 'sheet') closeSheet(); };
+/* Касания не проходят сквозь шторку: двигается только она сама. iOS не слушается overflow, поэтому гасим жест на краях */
+let touchY = 0;
+$('#sheet').addEventListener('touchstart', e => { touchY = e.touches[0].clientY; }, { passive: true });
+$('#sheet').addEventListener('touchmove', e => {
+  if (e.touches.length > 1) return e.preventDefault();
+  const box = $('#sheet > div'), y = e.touches[0].clientY, up = y < touchY, max = box ? box.scrollHeight - box.clientHeight : 0; touchY = y;
+  if (!box?.contains(e.target) || max < 1 || (up ? box.scrollTop >= max - 1 : box.scrollTop <= 0)) if (e.cancelable) e.preventDefault();
+}, { passive: false });
 function back() { try { open || !$('#sheet').hidden ? tg.BackButton.show() : tg.BackButton.hide(); } catch {} }
 let trail = [];
 const go = to => { $('#sheet').hidden = true; trail.push(open); open = to; scrollTo(0, 0); render(); };
