@@ -1,6 +1,8 @@
 /* Две 3D-сцены: пламя, пока серия жива, и кубик льда с двумя фото, когда она прервалась.
    Обе крутятся пальцем, мышью и стрелками. */
 import { FLAME, ICE, FREE, FROZEN } from './shaders.js';
+import { TONES } from './tone.js';
+export { TONES };
 export const NAMES = { 3: 'Огонёк', 7: 'Золотое пламя', 14: 'Розовое пламя', 30: 'Алый костёр', 50: 'Белый жар', 100: 'Голубое пламя', 200: 'Медное пламя', 365: 'Фиолетовое пламя' };
 /* От тени к свету. Медь горит зелёным, поэтому «Медное пламя» изумрудное */
 export const HUES = {
@@ -17,14 +19,14 @@ const mul = (m, p) => [m[0] * p[0] + m[1] * p[1] + m[2] * p[2], m[3] * p[0] + m[
 
 function make(sc) {
   const stage = document.createElement('div'); stage.className = 'flame'; stage.tabIndex = 0; stage.setAttribute('role', 'img'); stage.setAttribute('aria-label', sc.label);
-  const cv = document.createElement('canvas'), fx = document.createElement('canvas'), g2 = fx.getContext('2d'); stage.append(cv, fx);
+  const cv = document.createElement('canvas'), fx = document.createElement('canvas'), g2 = fx.getContext('2d'); const bk = sc.back && document.createElement('canvas'), gb = bk?.getContext('2d'); stage.append(...(bk ? [bk] : []), cv, fx);
   const gl = cv.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: false });
   const fallback = () => { stage.innerHTML = sc.fallback; };
   let val = sc.start, want = sc.start, src = null;
-  if (!gl) { fallback(); return { el: stage, mat: null, onTick() {}, face() {}, down() {}, drag() {}, drop() {}, ready: () => false, rest: () => true, dye() {}, set() {}, kick() {}, picture() {}, async snap() { return null; } }; }
+  if (!gl) { fallback(); return { el: stage, mat: null, onTick() {}, face() {}, down() {}, drag() {}, drop() {}, ready: () => false, rest: () => true, dye() {}, tone() {}, set() {}, kick() {}, picture() {}, async snap() { return null; } }; }
   const full = Math.min(devicePixelRatio || 1, 2);
-  let prog, uRes, uRot, uT, uV, uC, hue = sc.hue ? 3 : 0, low = full * (sc.low || 1), scale = sc.still ? full : low, dirty = true, slow = 0, ready = false;
-  const spots = sc.spots, proj = v => { const k = 1 / ((CAM - v[2]) * sc.F); return [.5 + v[0] * k * .5, .5 - (v[1] * k) * .5]; };
+  let prog, uRes, uRot, uT, uV, uC, uB, uTone, tint = [0, 0, 0], hue = sc.hue ? 3 : 0, low = full * (sc.low || 1), scale = sc.still ? full : low, dirty = true, slow = 0, ready = false;
+  const spots = sc.spots, proj = v => { const k = 1 / ((CAM - v[2]) * sc.F); return [.5 + v[0] * k * .5, .5 - (v[1] * k - (sc.dy || 0)) * .5]; };
   function star(x,y,r,a){const c=sc.star;
     const gr=g2.createRadialGradient(x,y,0,x,y,r*1.7);
     gr.addColorStop(0,`rgba(${c[0]},${.85*a})`);gr.addColorStop(.4,`rgba(${c[1]},${.5*a})`);gr.addColorStop(1,`rgba(${c[2]},0)`);
@@ -48,18 +50,18 @@ function make(sc) {
 void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.-1.,0.,1.);}`));
     gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, sc.fs)); gl.linkProgram(prog);
     if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) { console.error(gl.getProgramInfoLog(prog)); return fallback(); }
-    gl.useProgram(prog); [uRes, uRot, uT, uV, uC] = ['res', 'rot', 'T', sc.value, 'C[0]'].map(k => gl.getUniformLocation(prog, k));
+    gl.useProgram(prog); [uRes, uRot, uT, uV, uC, uB, uTone] = ['res', 'rot', 'T', sc.value, 'C[0]', 'blink', 'tint'].map(k => gl.getUniformLocation(prog, k));
     sc.textures(gl, tex, () => src, prog); ready = dirty = true;
   }
   function size() {
     const w = stage.clientWidth; if (!w) return;
-    cv.width = cv.height = Math.round(w * scale); fx.width = fx.height = Math.round(w * Math.min(devicePixelRatio || 1, 3)); dirty = true;
+    cv.width = cv.height = Math.round(w * scale); fx.width = fx.height = Math.round(w * Math.min(devicePixelRatio || 1, 3)); if (bk) bk.width = bk.height = Math.round(w * Math.min(devicePixelRatio || 1, 1.5)); dirty = true;
   }
   let go = null, tick = null; let yaw = calm || sc.remote ? sc.TURN : sc.TURN - 3.4, pit = sc.HOME, vy = 0, vp = 0, held = false, idle = 9;
   const mat = () => { const a = Math.cos(yaw), b = Math.sin(yaw), c = Math.cos(pit), s = Math.sin(pit); return [a, 0, b, s * b, c, -s * a, -c * b, s, c * a]; };
-  const dye = () => { if (hue) gl.uniform3fv(uC, HUES[hue].flatMap(rgb)); };
+  const dye = (wink = 0) => { if (hue) gl.uniform3fv(uC, HUES[hue].flatMap(rgb)); if (uTone) gl.uniform3fv(uTone, tint); if (uB) gl.uniform1f(uB, wink); };
   function sparkle(m, t) {
-    const W = fx.width; g2.clearRect(0, 0, W, W); sc.air?.(g2, t, W);
+    const W = fx.width; g2.clearRect(0, 0, W, W); sc.air?.(g2, t, W); if (bk) sc.back(gb, m, t, bk.width, proj);
     for (const s of spots) {
       const n = mul(m, s.n), q = proj(mul(m, s.p)); let r;
       if (s.big) r = ss(sc.big[0], sc.big[1], n[2]) * sc.big[2] * (calm ? 1 : .93 + .07 * Math.sin(t * 2.2));
@@ -84,7 +86,7 @@ void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.-
     const move = yaw !== py || pit !== pp; odd = !odd;
     if (sc.still) { const w = move || held ? low : full; if (w !== scale) { scale = w; size(); } }
     if (move || dirty || (odd && !calm && !sc.still)) {
-      gl.viewport(0, 0, cv.width, cv.height); gl.uniform2f(uRes, cv.width, cv.height); gl.uniformMatrix3fv(uRot, true, mat()); if (uT) gl.uniform1f(uT, calm ? 0 : now / 1000 % 6283); gl.uniform1f(uV, val); dye(); gl.drawArrays(gl.TRIANGLES, 0, 3);
+      gl.viewport(0, 0, cv.width, cv.height); gl.uniform2f(uRes, cv.width, cv.height); gl.uniformMatrix3fv(uRot, true, mat()); if (uT) gl.uniform1f(uT, calm ? 0 : now / 1000 % 6283); gl.uniform1f(uV, val); dye(calm ? 0 : sc.wink?.(now / 1000)); gl.drawArrays(gl.TRIANGLES, 0, 3);
       /* если телефон не успевает, немного снижаем разрешение */
       if (move && !dirty && raw < .2) { slow = raw > .024 ? slow + 1 : Math.max(0, slow - 1); if (slow > 20 && low > .8) { low *= .82; slow = 0; if (!sc.still) { scale = low; size(); return; } } }
       dirty = false; py = yaw; pp = pit;
@@ -110,7 +112,7 @@ void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.-
   new ResizeObserver(size).observe(stage);
   sc.load().then(() => { build(); size(); requestAnimationFrame(t => { last = t; frame(t); }); }).catch(e => { console.error(e); fallback(); });
   const matAt = y => { const s = [yaw, pit]; yaw = y; pit = sc.HOME; const m = mat(); [yaw, pit] = s; return m; };
-  return { matAt, el: stage, down, drag, drop, mat, proj, onTick(f) { tick = f; }, face(a) { const t = a - Math.PI / 2; go = yaw + Math.atan2(Math.sin(t - yaw), Math.cos(t - yaw)); }, F: sc.F, CAM, ready: () => ready, rest: () => !held && !vy && !vp && yaw === sc.TURN && pit === sc.HOME, dye(n) { hue = n; yaw = sc.TURN; pit = sc.HOME; vy = vp = 0; dirty = true; }, set(v) { want = v; }, kick() { if (!calm) { vy = 9; idle = 0; } }, picture(c) { src = c; if (ready) { sc.upload(gl, c); dirty = true; } },
+  return { matAt, el: stage, down, drag, drop, mat, proj, onTick(f) { tick = f; }, face(a) { const t = a - Math.PI / 2; go = yaw + Math.atan2(Math.sin(t - yaw), Math.cos(t - yaw)); }, F: sc.F, CAM, ready: () => ready, rest: () => !held && !vy && !vp && yaw === sc.TURN && pit === sc.HOME, tone(k) { const t = TONES[k] || TONES.fire; tint = t.slice(1, 4); dirty = true; }, dye(n) { hue = n; yaw = sc.TURN; pit = sc.HOME; vy = vp = 0; dirty = true; }, set(v) { want = v; }, kick() { if (!calm) { vy = 9; idle = 0; } }, picture(c) { src = c; if (ready) { sc.upload(gl, c); dirty = true; } },
     /* Кадр для сторис: рисуем в нужном размере и сразу возвращаем экранный */
     async snap(px, v, asIs) {
       for (let i = 0; i < 60 && !ready; i++) await new Promise(r => setTimeout(r, 100)); if (!ready) return null;
@@ -185,6 +187,37 @@ export async function treeScene() {
 }
 /* По одной сцене на приложение: при смене экрана они переезжают на новое место */
 let F, I;
-export function flame(place, heat) { F ||= make(fireScene); place.replaceChildren(F.el); F.set(heat); return F; }
+/* Огонёк с глазами. Горит — весёлый, гаснет — серый, с дымом и угольками. Файлы загружаются, только когда он понадобился */
+const kidTex = n => ({
+  async load() { const m = new Image(); m.src = `/kid-${n}-pic.webp`; const [b] = await Promise.all([fetch(`/kid-${n}.bin`).then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); }), m.decode()]);
+    const d = new DataView(b); this.geo = new Float32Array(192 * 248 * 4); for (let i = 0; i < 192 * 248; i++) for (let k = 0; k < 3; k++) this.geo[i * 4 + k] = d.getInt16((i * 3 + k) * 2, true) / 20000; this.pic = m; },
+  textures(gl, tex) { tex(0, 'geo'); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, 192, 248, 0, gl.RGBA, gl.FLOAT, this.geo); tex(1, 'pic', true); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, this.pic); gl.generateMipmap(gl.TEXTURE_2D); } });
+const kidSpots = l => l.flatMap(([x, y, z], i) => [1, -1].map(k => ({ p: [x, y, z * k], n: [x * .4, y * .2, k], ph: i * 2.3 + k })));
+let smokePuff;
+function smoke(g, m, t, W, proj) {
+  if (!smokePuff) { smokePuff = document.createElement('canvas'); smokePuff.width = smokePuff.height = 96; const c = smokePuff.getContext('2d'), r = c.createRadialGradient(48, 48, 0, 48, 48, 48); r.addColorStop(0, 'rgba(142,142,150,.50)'); r.addColorStop(.55, 'rgba(142,142,150,.20)'); r.addColorStop(1, 'rgba(142,142,150,0)'); c.fillStyle = r; c.fillRect(0, 0, 96, 96); }
+  g.clearRect(0, 0, W, W);
+  for (const [P, n, sp, am, sz, sd] of [[[.14, .90, 0], 34, .11, .055, .040, 0], [[.50, .10, 0], 26, .085, .05, .034, 2.4], [[-.44, .42, 0], 18, .10, .035, .024, 4.1]]) {
+    const q = proj(mul(m, P));
+    for (let i = 0; i < n; i++) { const l = ((t * sp + i / n + sd) % 1 + 1) % 1, x = q[0] + am * l * 2 * Math.sin(l * 7 - t * .9 + sd) + .02 * l, y = q[1] + .03 - l * .34, r = sz * (.45 + 1.7 * l);
+      g.globalAlpha = .62 * Math.pow(Math.sin(Math.PI * Math.min(1, l * 1.02)), 1.2) * (1 - l * .45) * Math.max(0, Math.min(1, y * 7)); g.drawImage(smokePuff, (x - r) * W, (y - r) * W, 2 * r * W, 2 * r * W); } }
+  g.globalAlpha = 1;
+}
+const KID = { fallback: '<img class="still" src="/kid.webp" alt="">', start: 1, HOME: .05, TURN: -.10, big: [1, 2, 0], shine: () => 1 };
+const kids = {
+  live: () => ({ ...KID, ...kidTex('live'), label: 'Огонёк с глазами. Вращается пальцем', value: 'lit', F: .205, small: .055, star: ['255,240,190', '255,190,90', '255,120,40'], spots: kidSpots([[-.02, .72, .10], [-.40, .10, .30], [.50, .36, .10], [.62, -.22, .12], [-.62, -.60, .10], [.64, -.66, .12], [-.30, -.80, .30], [.28, -.84, .30], [.31, .42, .07]]),
+    wink(t) { const b = t % 4.3, q = b < .32 ? b : b > .5 && b < .8 && (t / 4.3 | 0) % 3 === 1 ? b - .5 : 9; return q > .32 ? 0 : Math.sin(Math.PI * q / .32); } }),
+  sad: () => ({ ...KID, fallback: '<img class="still" src="/kid-out.webp" alt="">', ...kidTex('sad'), label: 'Потухающий огонёк. Вращается пальцем', value: 'none', F: .218, dy: .09, small: .018, star: ['255,255,255', '225,228,240', '200,205,220'], spots: kidSpots([[.02, .62, .08], [-.52, .02, .10], [.55, -.55, .12], [-.10, -.88, .30], [.40, .40, .10]]), back: smoke,
+    wink(t) { const b = t % 5.2; return b > .95 ? 0 : Math.pow(Math.sin(Math.PI * b / .95), .7); } }) };
+const KS = {};
+async function kidScene(n) { const m = await import('./kid-shader.js'); return KS[n] ||= make({ ...kids[n](), fs: n === 'live' ? m.LIVE : m.SAD }); }
+/* Меньше половины тепла — уже гаснет */
+export const kidMood = heat => heat < .5 ? 'sad' : 'live';
+export async function kid(place, heat, tone, alive) { const s = await kidScene(kidMood(heat)); if (!alive()) return null; place.replaceChildren(s.el); s.tone(tone); s.set(heat); return s; }
+export function flame(place, heat, tone) { F ||= make(fireScene); place.replaceChildren(F.el); F.tone(tone); F.set(heat); return F; }
+/* Картинка выбранного огонька для сторис */
+export async function snapLook(look, px) { let s; if (look.skin === 'kid') s = await kidScene('live'); else s = F ||= make(fireScene); s.tone(look.hue); const c = await s.snap(px, 1); return c; }
+/* Маленький огонёк в списках */
+export const lookIcon = (look, cls = 'mini', heat = 1, out) => { const kd = look.skin === 'kid', t = TONES[look.hue]?.[5] || '', c = !out && heat < 1 ? ` grayscale(${(1 - heat).toFixed(2)}) brightness(${(.75 + .25 * heat).toFixed(2)})` : ''; return `<img class="${cls}" src="/${kd ? out || heat < .5 ? 'kid-out' : 'kid' : 'flame'}.webp" alt="" draggable="false"${t || c ? ` style="filter:${t}${kd && heat < .5 ? '' : c}"` : ''}>`; };
 export async function snapCube(pic, px, cold) { I ||= make(iceScene); I.picture(pic); return I.snap(px, cold); }
 export function cube(place, cold, canvas) { I ||= make(iceScene); place.replaceChildren(I.el); I.set(cold); I.picture(canvas); return I; }

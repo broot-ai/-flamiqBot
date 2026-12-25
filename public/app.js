@@ -1,4 +1,4 @@
-import { flame, cube, icon, NAMES, award } from './fire.js';
+import { flame, cube, kid, kidMood, icon, lookIcon, TONES, NAMES, award } from './fire.js';
 import { grabbable, letGo, warmUp } from './grab.js';
 import { showGifts, stopGifts, loopGift, still } from './anim.js';
 import { treePage } from './tree.js';
@@ -30,8 +30,9 @@ async function run(btn, fn) {
 const ask = t => new Promise(r => { try { tg.showConfirm(t, r); } catch { r(confirm(t)); } });
 const copy = async (t, ok) => { try { await navigator.clipboard.writeText(t); toast(ok); } catch { toast('Не удалось скопировать. Выделите текст вручную.'); } };
 const share = () => { hap(); tg?.openTelegramLink ? tg.openTelegramLink(S.share) : window.open(S.share); };
-function sheet(html) { const s = $('#sheet'); s.innerHTML = '<div role="dialog" aria-modal="true">' + html + '</div>'; s.hidden = false; back(); }
-const closeSheet = () => { $('#sheet').hidden = true; back(); };
+let shut = null;
+function sheet(html) { shut = null; const s = $('#sheet'); s.innerHTML = '<div role="dialog" aria-modal="true">' + html + '</div>'; s.hidden = false; back(); }
+const closeSheet = () => { $('#sheet').hidden = true; back(); const f = shut; shut = null; f?.(); };
 $('#sheet').onclick = e => { if (e.target.id === 'sheet') closeSheet(); };
 /* Касания не проходят сквозь шторку: двигается только она сама. iOS не слушается overflow, поэтому гасим жест на краях */
 let touchY = 0;
@@ -50,17 +51,19 @@ const goBack = () => { if (!$('#sheet').hidden) return closeSheet(); if (Y?.back
 const pairRow = f => `<div class="two"><button class="btn alt" data-a="story" data-id="${f.id}">Создать сторис</button><button class="btn alt" data-a="open" data-id="${f.id}">Календарь</button></div>`;
 const GIFT = '<path d="M4 11.500h7.200V21H5.500A1.500 1.500 0 0 1 4 19.500zM12.800 11.500H20v8a1.500 1.500 0 0 1-1.500 1.500h-5.700zM3 7h18v3.200H3z"/><path d="M12 7C9 7 7 5.900 7 4.400 7 2 11 2.200 12 7c1-4.800 5-5 5-2.600C17 5.900 15 7 12 7Z" fill="none" stroke="currentColor" stroke-width="1.800"/>';
 const heat = f => f.lost ? 0 : f.me && f.peer ? 1 : Math.max(.04, Math.min(1, f.left / 720));
+const isKid = f => f?.skin === 'kid';
 const cold = (f, who) => f[who] ? 0 : f.lost ? 1 : 1 - heat(f);
 const ago = d => d <= 1 ? 'вчера' : days(d) + ' назад';
 const status = f => {
   const n = f.name, h = heat(f);
+  if (f.lost && isKid(f)) return f.me ? `Вы вернулись. Огонёк разгорится, когда напишет ${n}` : f.peer ? `${n} уже раздувает огонёк, дело за вами` : 'Напишите друг другу, и огонёк разгорится';
   if (f.lost) return f.me ? `Вы вернулись. Лёд растает, когда напишет ${n}` : f.peer ? `${n} уже греет лёд, дело за вами` : 'Напишите друг другу, и лёд растает';
   if (f.me && f.peer) return 'Огонёк согревает вас обоих';
   const end = h < 1 ? `погаснет через ${left(f.left)}` : `до конца дня ${left(f.left)}`;
   return (f.me ? (h < 1 ? `${n} молчит` : `Ждём: ${n}`) : f.peer ? (h < 1 ? 'Молчите только вы' : `${n} уже здесь`) : h < 1 ? 'Вы оба молчите' : 'Сегодня ещё никто не писал') + `, ${end}`;
 };
 const blame = f => f.lost.me === f.lost.peer ? 'Молчали оба.' : f.lost.me ? `Не хватило сообщения: ${f.name}.` : 'Не хватило вашего сообщения.';
-const mood = (f, who) => f[who] ? (f.lost ? 'греет лёд' : 'греет огонёк') : f.lost ? 'во льду' : heat(f) < 1 ? 'замерзает' : 'пока молчит';
+const mood = (f, who) => f[who] ? (f.lost ? (isKid(f) ? 'раздувает огонёк' : 'греет лёд') : 'греет огонёк') : f.lost ? (isKid(f) ? 'молчит' : 'во льду') : heat(f) < 1 ? 'замерзает' : 'пока молчит';
 
 /* Фото профилей: свои и второго участника */
 const photos = new Map(), inits = n => ([...String(n).trim()][0] || '?').toUpperCase();
@@ -83,19 +86,40 @@ const mainBtn = f => {
   const ice = f.lost ? ' icy' : '', q = '<button class="qm" data-a="why" aria-label="Зачем отмечаться">?</button>';
   if (f.auto && !(f.me && f.peer)) {
     if (f.me) return `<button class="btn${ice}" data-a="nudge" data-id="${f.id}">Напомнить другу</button>`;
-    return (f.username ? `<button class="btn${ice}" data-a="tgopen" data-k="${esc(f.username)}">${f.lost ? 'Написать и растопить лёд' : 'Написать другу'}</button>` : `<p class="note mid">Напишите другу в Telegram, и сообщение засчитается само.</p>`) + `<div class="man"><button class="link" data-a="check" data-id="${f.id}">Отметиться вручную</button>${q}</div>`;
+    return (f.username ? `<button class="btn${ice}" data-a="tgopen" data-k="${esc(f.username)}">${f.lost ? (isKid(f) ? 'Написать и зажечь' : 'Написать и растопить лёд') : 'Написать другу'}</button>` : `<p class="note mid">Напишите другу в Telegram, и сообщение засчитается само.</p>`) + `<div class="man"><button class="link" data-a="check" data-id="${f.id}">Отметиться вручную</button>${q}</div>`;
   }
-  return !f.me ? `<div class="ck"><button class="btn${ice}" data-a="check" data-id="${f.id}">${f.lost ? 'Растопить лёд' : 'Отметиться'}</button>${q}</div>` : !f.peer ? `<button class="btn" data-a="nudge" data-id="${f.id}">Напомнить другу</button>` : '';
+  return !f.me ? `<div class="ck"><button class="btn${ice}" data-a="check" data-id="${f.id}">${f.lost ? (isKid(f) ? 'Зажечь снова' : 'Растопить лёд') : 'Отметиться'}</button>${q}</div>` : !f.peer ? `<button class="btn" data-a="nudge" data-id="${f.id}">Напомнить другу</button>` : '';
 };
 /* Число стоит рядом с огоньком, как в TikTok; у льда числа нет */
-const hero = f => `${f.lost ? '<div class="stage"></div>' : `<div class="lit"><div class="stage"></div><b style="--n:${String(f.streak).length}">${f.streak}</b></div>`}
+const PEN = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M14.700 5.300 18.700 9.300 9 19H5v-4ZM16 4l1.600-1.600a1.400 1.400 0 0 1 2 0l2 2a1.400 1.400 0 0 1 0 2L20 8Z"/></svg>';
+const hero = f => `<button class="nm" data-a="look" data-id="${f.id}" aria-label="${esc(f.title || 'Огонёк')}. Изменить имя, персонажа и цвет"><b>${esc(f.title || 'Огонёк')}</b>${PEN}</button>${f.lost ? '<div class="stage"></div>' : `<div class="lit${isKid(f) ? ' kd' : ''}"><div class="stage"></div><b style="--n:${String(f.streak).length}">${f.streak}</b></div>`}
   <div class="count${f.lost ? ' ice' : ''}">${f.lost ? `<b class="w">Огонёк погас ${ago(f.lost.days)}</b>Серия была ${days(f.lost.n)}. ${esc(blame(f))}` : `${days(f.streak, 1)} подряд`}<div class="dim small">${esc(status(f))}</div></div>
   <div class="duo">${['me', 'peer'].map(w => `<div>${ava(f, w, 'big')}<b>${w === 'me' ? 'Вы' : esc(f.name)}</b><span class="small${f[w] ? ' hot' : cold(f, w) > .05 ? ' cool' : ' dim'}">${mood(f, w)}</span></div>`).join('')}</div>
 ${mainBtn(f)}`;
-function light(f) {
-  const p = $('.stage'); fillPhotos(); if (!p) return;
-  if (f?.lost) { const c = Math.min(1, .35 + .22 * f.lost.days) * (f.me || f.peer ? .5 : 1); F = null; return pair(f, x => { if (p.isConnected) F = cube(p, c, x); }); }
-  F = flame(p, f ? heat(f) : 1);
+function light(f) { const p = $('.stage'); fillPhotos(); if (p) burn(p, f); }
+/* Ставит на место огонёк нужного вида. Пока грузился один, могли открыть другой: тогда первый не показываем */
+let burnN = 0;
+function burn(p, f, h = f ? heat(f) : 1) {
+  const n = ++burnN;
+  if (isKid(f)) { F = null; return kid(p, h, f.hue, () => n === burnN && p.isConnected).then(x => { if (x) F = x; }).catch(() => { if (n === burnN && p.isConnected) p.innerHTML = lookIcon(f, 'still', h); }); }
+  if (f?.lost) { const c = Math.min(1, .35 + .22 * f.lost.days) * (f.me || f.peer ? .5 : 1); F = null; return pair(f, x => { if (n === burnN && p.isConnected) F = cube(p, c, x); }); }
+  F = flame(p, h, f?.hue);
+}
+/* ---- вид общего огонька: имя, персонаж, цвет ---- */
+let LK = null;
+function lookSheet(f) {
+  LK = { f, skin: f.skin, hue: f.hue, out: false };
+  sheet(`<div class="lkst"></div><div class="seg" role="tablist"><button role="tab" data-a="lkout" data-k="">Горит</button><button role="tab" data-a="lkout" data-k="1">Погас</button></div>
+    <label class="fld"><span>Имя огонька</span><input name="ltitle" maxlength="20" placeholder="Огонёк" value="${esc(f.title)}" autocomplete="off" enterkeyhint="done"></label>
+    <h3>Персонаж</h3><div class="pick p2 lks">${[['std', 'Стеклянный'], ['kid', 'С глазами']].map(([k, t]) => `<button data-a="lkskin" data-k="${k}">${lookIcon({ skin: k, hue: 'fire' }, 'lkic')}<span>${t}</span></button>`).join('')}</div>
+    <h3>Цвет</h3><div class="hues">${Object.entries(TONES).map(([k, t]) => `<button data-a="lkhue" data-k="${k}" aria-label="${t[0]}" style="--h:${t[4]}"></button>`).join('')}</div>
+    <p class="dim small mid">Огонёк у вас общий. ${esc(f.name)} увидит то же самое и получит уведомление.</p><button class="btn" data-a="lksave">Сохранить</button>`);
+  shut = () => { LK = null; const x = S.flames.find(y => y.id === f.id) || f; light(x); }; drawLook();
+}
+function drawLook() {
+  const { f, skin, hue, out } = LK, on = (a, v) => document.querySelectorAll(`#sheet [data-a=${a}]`).forEach(b => b.setAttribute('aria-selected', b.dataset.k === v));
+  on('lkskin', skin); on('lkhue', hue); on('lkout', out ? '1' : ''); document.querySelectorAll('#sheet .lkic').forEach(i => { i.style.filter = TONES[hue][5]; });
+  burn($('#sheet .lkst'), { ...f, skin, hue, me: true, peer: true, lost: out ? { days: 2 } : null });
 }
 
 function home() {
@@ -105,7 +129,7 @@ function home() {
   }
   const [f, ...rest] = S.flames;
   root.innerHTML = hero(f) + pairRow(f) +
-    (rest.length ? '<h2>Остальные огоньки</h2><div class="box fl2">' + rest.map(x => `<button class="row" data-a="open" data-id="${x.id}">${ava(x, 'peer')}<span class="t"><b>${esc(x.name)}</b><span class="dim small">${esc(status(x))}</span></span><span class="n">${x.lost ? '🧊' : icon('mini', 0, heat(x)) + x.streak}</span></button>`).join('') + '</div>' : '') +
+    (rest.length ? '<h2>Остальные огоньки</h2><div class="box fl2">' + rest.map(x => `<button class="row" data-a="open" data-id="${x.id}">${ava(x, 'peer')}<span class="t"><b>${esc(x.name)}</b><span class="dim small">${esc(status(x))}</span></span><span class="n">${x.lost ? (isKid(x) ? lookIcon(x, 'mini', 0, true) : '🧊') : lookIcon(x, 'mini', heat(x)) + x.streak}</span></button>`).join('') + '</div>' : '') +
     `<h2>Ещё один огонёк</h2><button class="btn alt" data-a="share">Позвать друга</button><button class="link wide" data-a="how">Как это работает</button>`;
   light(f);
 }
@@ -243,7 +267,7 @@ async function demoStep(i) {
 let tplId = 'fire', story = null;
 async function storyPage(id) {
   const f = S.flames.find(x => x.id === id); if (!f) { open = trail.pop() || null; return render(); }
-  const d = { name: S.me.name, peer: f.name, streak: f.streak, best: f.best, msgs: f.msgs, talk: f.talk, lost: f.lost, link: S.app.split('?')[0] }, list = TEMPLATES.filter(t => t.ok(d));
+  const d = { name: S.me.name, peer: f.name, streak: f.streak, best: f.best, msgs: f.msgs, talk: f.talk, lost: f.lost, link: S.app.split('?')[0], look: { skin: f.skin, hue: f.hue } }, list = TEMPLATES.filter(t => t.ok(d));
   story = { f, d, list, cards: {} }; if (!list.some(t => t.id === tplId)) tplId = f.lost ? 'ice' : list[0].id;
   root.innerHTML = `<h1 class="mid">Сторис</h1><div class="prev"><div class="sk"></div></div><div class="tpls" role="tablist">${list.map(t => `<button data-a="tpl" data-k="${t.id}">${t.name}</button>`).join('')}</div>
     <button class="btn" data-a="poststory">Выложить в сторис</button><div class="two"><button class="btn alt" data-a="sendstory">Отправить в чат</button><button class="btn alt" data-a="savestory">Скачать</button></div>
@@ -566,8 +590,11 @@ const acts = {
   how: () => { hap(); go('how'); }, links: () => { hap(); go('links'); }, cmds: () => { hap(); go('cmds'); },
   tz: () => { let z = []; try { z = Intl.supportedValuesOf('timeZone'); } catch {} if (!z.includes(S.me.tz)) z.unshift(S.me.tz); sheet(`<h2>Часовой пояс</h2><p class="dim">По нему приходят напоминания и заканчивается день у новых огоньков.</p><label class="row sub"><span class="t">Сейчас</span><select data-s="tz">${z.map(x => `<option value="${esc(x)}"${x === S.me.tz ? ' selected' : ''}>${esc(zone(x))}</option>`).join('')}</select></label><button class="btn" data-a="close">Готово</button>`); }, story: b => { hap(); go('s:' + b.dataset.id); }, myprofile: () => { hap(); go('p:' + S.web.split('/').pop()); },
   tpl: b => { hap(); tplId = b.dataset.k; showStory(); }, demo: b => { hap(); demoAuto = false; demoStep(+b.dataset.k); },
+  look: b => { const f = S.flames.find(x => x.id === b.dataset.id); if (f) { hap(); lookSheet(f); } },
+  lkskin: b => { hap(); LK.skin = b.dataset.k; drawLook(); F?.kick(); }, lkhue: b => { hap(); LK.hue = b.dataset.k; drawLook(); }, lkout: b => { hap(); LK.out = !!b.dataset.k; drawLook(); },
+  lksave: b => run(b, async () => { const r = await call('look', { id: LK.f.id, skin: LK.skin, hue: LK.hue, title: $('#sheet [name=ltitle]').value }); shut = null; closeSheet(); hap('ok'); S.flames = S.flames.map(x => x.id === r.id ? { ...x, skin: r.skin, hue: r.hue, title: r.title } : x); render(); if (!r.same) toast(`Готово. ${r.name} получит уведомление`); }),
   share, copylink: () => copy(S.link, 'Ссылка скопирована'), close: closeSheet,
-  check: b => run(b, async () => { hap('medium'); const f = await call('checkin', { id: b.dataset.id }); hap('ok'); if (!f.lost) F?.set(heat(f)); F?.kick(); toast(f.done ? (f.streak === 1 ? 'Лёд растаял, огонёк снова горит' : `День засчитан. Серия: ${days(f.streak)}`) : `Вы отметились. Ждём: ${f.name}`); await new Promise(r => setTimeout(r, 1500)); await refresh(); }),
+  check: b => run(b, async () => { hap('medium'); const f = await call('checkin', { id: b.dataset.id }); hap('ok'); if (!f.lost) F?.set(heat(f)); F?.kick(); toast(f.done ? (f.streak === 1 ? 'Огонёк снова горит' : `День засчитан. Серия: ${days(f.streak)}`) : `Вы отметились. Ждём: ${f.name}`); await new Promise(r => setTimeout(r, 1500)); await refresh(); }),
   nudge: b => run(b, async () => { await call('nudge', { id: b.dataset.id }); hap('ok'); toast('Напоминание отправлено'); }),
   end: async b => { if (await ask(`Завершить огонёк? Серия с ${b.dataset.n} пропадёт у обоих.`)) run(b, async () => { S = await call('end', { id: b.dataset.id }); open = null; trail = []; render(); toast('Огонёк завершён'); }); },
   set: b => run(b, async () => { hap(); S = await call('settings', { [b.dataset.k]: b.getAttribute('aria-checked') !== 'true' }); render(); if (S.warn) toast(S.warn); }),

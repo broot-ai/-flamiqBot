@@ -1,3 +1,4 @@
+import { TONE } from './tone.js';
 /* Шейдеры из артефактов «Огненное пламя» и «Фото во льду» */
 export const FLAME = `#version 300 es
 precision highp float; precision highp sampler2D;
@@ -54,6 +55,7 @@ float fire(vec3 q){                           // языки огня: живой
   float z1=q.z-.075*sin(q.x*3.4+q.y*2.6), z2=q.z+.10*sin(q.x*2.7-q.y*3.+1.);
   return texture(glow,u).r*exp(-z1*z1*420.)+.45*texture(glow,v).r*exp(-z2*z2*500.);
 }
+${TONE}
 void main(){
   vec2 uv=(gl_FragCoord.xy*2.-res)/res.y; uv/=mix(.80,1.,smoothstep(0.,.8,lit));
   vec3 rdv=normalize(vec3(uv*FOV,-1.));
@@ -79,7 +81,7 @@ void main(){
     float br=1.+.10*sin(T*1.7)+.05*sin(T*4.3);
     float a=(.62*exp(-md*19.)+.30*exp(-md*5.5))*br*smoothstep(1.,.72,length(uv));
     halo=vec4(mix(vec3(.62,.02,.02),vec3(1.,.22,.05),exp(-md*26.))*a,a*.85)*smoothstep(.1,.9,lit);
-    al=1.-clamp(md/px,0.,1.); if(al<=0.){outc=halo;return;} t=tm;
+    al=1.-clamp(md/px,0.,1.); if(al<=0.){outc=vec4(tone(halo.rgb),halo.a);return;} t=tm;
   }
   vec3 p=ro+rd*t,n=nrm(p),nv=rot*n,pv=rot*p;
   if(dot(nv,rdv)>-.02){nv=normalize(nv-rdv*(dot(nv,rdv)+.02));n=inv*nv;}
@@ -117,6 +119,7 @@ void main(){
   col=mix(col,vec3(.62,.03,.01),.40*exp(-pow((f-.46)*9.,2.))*rim*(1.-e));
   float hs=max(dot(nv,normalize(vec3(-.40,.62,1.6))),0.);
   col+=vec3(.7,.7,.6)*smoothstep(.992,.999,hs)*.6*rim;
+  col=tone(col); halo.rgb=tone(halo.rgb);
   float gy=dot(col,vec3(.42,.46,.12)); col=mix(vec3(gy*.80,gy*.86,gy*.93)*.82,col,smoothstep(.05,.85,lit));
   outc=vec4(min(col,1.)*al,al)+halo*(1.-al);
 }`;

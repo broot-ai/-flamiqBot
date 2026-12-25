@@ -1,0 +1,24 @@
+import { say, app } from './tg.js';
+import { getUser, other } from './engine.js';
+import * as M from './msgs.js';
+/* Вид общего огонька: персонаж, цвет, имя. Меняет любой из двоих, второй получает сообщение */
+export const SKINS = { std: 'Стеклянный', kid: 'С глазами' };
+export const HUES = { fire: 'Огненный', gold: 'Золотой', red: 'Алый', pink: 'Розовый', violet: 'Фиолетовый', blue: 'Синий', mint: 'Бирюзовый', green: 'Зелёный' };
+const NAME = 20, LIMIT = 15;
+/* Управляющие и невидимые символы убираем, чтобы имя не ломало сообщения */
+const clean = s => [...String(s ?? '').replace(/[\p{Cc}\p{Zl}\p{Zp}\u200b\u200e\u200f\u202a-\u202e\u2060-\u2069\ufeff]/gu, ' ').replace(/\s+/g, ' ').trim()].slice(0, NAME).join('').trim();
+export async function setLook(env, me, f, body) {
+  const skin = body.skin ?? f.skin, hue = body.hue ?? f.hue, title = 'title' in body ? clean(body.title) || null : f.title;
+  if (!Object.hasOwn(SKINS, skin) || !Object.hasOwn(HUES, hue)) return { error: 'Такого вида нет. Обновите приложение.' };
+  const diff = [title !== f.title && ['Имя', title || 'Огонёк'], skin !== f.skin && ['Персонаж', SKINS[skin]], hue !== f.hue && ['Цвет', HUES[hue]]].filter(Boolean);
+  if (!diff.length) return { flame: f, same: true };
+  /* Каждая правка — сообщение другу, поэтому число правок за сутки ограничено */
+  const n = await env.DB.prepare("SELECT COUNT(*) c FROM sent WHERE uid=? AND k LIKE 'lk:%' AND ts>?").bind(me.id, Date.now() - 864e5).first();
+  if (n.c >= LIMIT) return { error: 'Сегодня вы уже много раз меняли огонёк. Попробуйте завтра.' };
+  await env.DB.batch([env.DB.prepare('UPDATE flames SET skin=?, hue=?, title=? WHERE id=?').bind(skin, hue, title, f.id),
+    env.DB.prepare('INSERT OR IGNORE INTO sent(uid,k,ts) VALUES(?,?,?)').bind(me.id, `lk:${f.id}:${crypto.randomUUID()}`, Date.now())]);
+  f = { ...f, skin, hue, title };
+  const p = await getUser(env, other(f, me.id));
+  if (p && !p.blocked) await say(env, p.id, M.look((...x) => app(env, ...x), me.first_name, f, diff));
+  return { flame: f };
+}

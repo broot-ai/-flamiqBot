@@ -1,17 +1,20 @@
 /* Шаблоны сторис 1080×1920. Важное держим вдали от верхних 250 и нижних 300 пикселей: там интерфейс Telegram и соцсетей.
    Telegram ставит стикер-ссылку по центру на высоте 1440. Это место всегда свободно: либо стикер (Premium), либо наш адрес */
-import { snapCube } from './fire.js';
+import { snapCube, snapLook, TONES } from './fire.js';
 const W = 1080, H = 1920, BONE = '#f4ebe1', SOOT = '#171315', RND = 'ui-rounded,"SF Pro Rounded",system-ui,Roboto,sans-serif';
 const word = (n, a, b, c) => { const x = n % 10, y = n % 100; return x === 1 && y !== 11 ? a : x > 1 && x < 5 && (y < 12 || y > 14) ? b : c; };
 const dn = n => word(n, 'день', 'дня', 'дней'), num = n => n.toLocaleString('ru-RU');
-let big; const flameImg = () => big ||= (async () => { const m = new Image(); m.src = '/flame-big.webp'; await m.decode(); return m; })();
+let big; /* Обычный огонёк — готовая картинка, остальные снимаем с живой сцены */
+const flameImg = d => d.look && (d.look.skin === 'kid' || d.look.hue !== 'fire') ? d.art ||= snapLook(d.look, 1000).then(c => c || stock()) : stock();
+const hot = d => TONES[d.look?.hue]?.[4] || '#ff7a2f', main = d => !d.look || d.look.hue === 'fire' ? '#ff7a2f' : hot(d), glow = d => !d.look || d.look.hue === 'fire' ? '255,90,30' : [1, 3, 5].map(i => parseInt(hot(d).slice(i, i + 2), 16)).join();
+const stock = () => big ||= (async () => { const m = new Image(); m.src = '/flame-big.webp'; await m.decode(); return m; })();
 
 function text(g, s, x, y, size, o = {}) {
   let k = size; do { g.font = `${o.w || 800} ${k}px ${o.f || RND}`; if (g.measureText(s).width <= (o.max || 940)) break; k -= 4; } while (k > 20);
   g.fillStyle = o.c || BONE; g.textAlign = o.a || 'center'; g.textBaseline = 'alphabetic'; g.fillText(s, x, y); return g.measureText(s).width;
 }
 function face(g, img, name, x, y, r, ring = '#ff7a2f') {
-  g.save(); if (ring === '#ff7a2f') { g.shadowColor = 'rgba(255,110,40,.75)'; g.shadowBlur = 60; } g.beginPath(); g.arc(x, y, r + 9, 0, 7); g.fillStyle = ring; g.fill(); g.restore();
+  g.save(); if (ring !== '#26100a') { g.shadowColor = ring + 'bf'; g.shadowBlur = 60; } g.beginPath(); g.arc(x, y, r + 9, 0, 7); g.fillStyle = ring; g.fill(); g.restore();
   g.save(); g.beginPath(); g.arc(x, y, r, 0, 7); g.clip();
   if (img) { const s = Math.min(img.naturalWidth, img.naturalHeight); g.drawImage(img, (img.naturalWidth - s) / 2, (img.naturalHeight - s) / 2, s, s, x - r, y - r, r * 2, r * 2); }
   else { g.fillStyle = '#4a3a38'; g.fillRect(x - r, y - r, r * 2, r * 2); g.textBaseline = 'middle'; g.textAlign = 'center'; g.fillStyle = BONE; g.font = `700 ${r}px ${RND}`; g.fillText(([...name.trim()][0] || '?').toUpperCase(), x, y + r * .06); }
@@ -27,13 +30,13 @@ function soot(g, glowY, col = '255,90,30') { g.fillStyle = SOOT; g.fillRect(0, 0
 
 export const TEMPLATES = [
   { id: 'fire', name: 'Огонёк', ok: d => d.streak > 0, async draw(g, d) {
-    soot(g, 640); g.drawImage(await flameImg(), 185, 170, 710, 710);
+    soot(g, 640, glow(d)); g.drawImage(await flameImg(d), 185, 170, 710, 710);
     text(g, String(d.streak), W / 2, 1045, 270); text(g, `${dn(d.streak)} подряд`, W / 2, 1115, 56, { w: 600 });
-    face(g, d.me, d.name, W / 2 - 78, 1240, 74); face(g, d.other, d.peer, W / 2 + 78, 1240, 74); foot(g, d, '#ff7a2f', '#1c0f08');
+    face(g, d.me, d.name, W / 2 - 78, 1240, 74, main(d)); face(g, d.other, d.peer, W / 2 + 78, 1240, 74, main(d)); foot(g, d, main(d), '#1c0f08');
   } },
   { id: 'duo', name: 'Мы вдвоём', ok: d => d.streak > 0, async draw(g, d) {
-    soot(g, 720); text(g, 'Держим огонёк', W / 2, 330, 84); names(g, d, 408, '#d9c6ba');
-    face(g, d.me, d.name, 262, 720, 200); face(g, d.other, d.peer, 818, 720, 200); g.drawImage(await flameImg(), 220, 380, 640, 640);
+    soot(g, 720, glow(d)); text(g, 'Держим огонёк', W / 2, 330, 84); names(g, d, 408, '#d9c6ba');
+    face(g, d.me, d.name, 262, 720, 200, main(d)); face(g, d.other, d.peer, 818, 720, 200, main(d)); g.drawImage(await flameImg(d), ...(d.look?.skin === 'kid' ? [285, 440, 510, 510] : [220, 380, 640, 640]));
     text(g, String(d.streak), W / 2, 1210, 250); text(g, `${dn(d.streak)} подряд`, W / 2, 1284, 56, { w: 600 }); foot(g, d, BONE, SOOT);
   } },
   { id: 'chat', name: 'Переписка', ok: d => d.msgs > 0, async draw(g, d) {
@@ -43,9 +46,9 @@ export const TEMPLATES = [
     text(g, `за ${num(d.talk)} ${dn(d.talk)}`, 80, 1115, 76, { a: 'left', c: k }); if (d.streak) text(g, `Серия: ${d.streak} ${dn(d.streak)}`, 80, 1210, 56, { a: 'left', c: k, w: 600 }); foot(g, d, k, '#ffd9b0');
   } },
   { id: 'stats', name: 'Цифры', ok: () => true, async draw(g, d) {
-    soot(g, 300); g.drawImage(await flameImg(), 620, 150, 460, 460); face(g, d.me, d.name, 160, 360, 86); face(g, d.other, d.peer, 316, 360, 86); text(g, `${d.name} и ${d.peer}`, 80, 540, 56, { a: 'left', w: 700, max: 620 });
+    soot(g, 300, glow(d)); g.drawImage(await flameImg(d), 620, 150, 460, 460); face(g, d.me, d.name, 160, 360, 86, main(d)); face(g, d.other, d.peer, 316, 360, 86, main(d)); text(g, `${d.name} и ${d.peer}`, 80, 540, 56, { a: 'left', w: 700, max: 620 });
     const rows = [[d.streak, dn(d.streak) + ' подряд'], [d.best, 'рекорд серии'], ...(d.msgs ? [[d.msgs, word(d.msgs, 'сообщение', 'сообщения', 'сообщений')]] : []), [d.talk, dn(d.talk) + ' общаемся']]; const st = 690 / rows.length;
-    rows.forEach(([n, t], i) => { const y = 740 + i * st; const w = text(g, num(n), 80, y, 145, { a: 'left', c: i ? BONE : '#ff8f45', max: 640 }); text(g, t, 80 + w + 30, y, 50, { a: 'left', w: 500, c: '#c4b3aa', max: 940 - w - 40 }); }); foot(g, d, '#ff7a2f', '#1c0f08');
+    rows.forEach(([n, t], i) => { const y = 740 + i * st; const w = text(g, num(n), 80, y, 145, { a: 'left', c: i ? BONE : d.look && d.look.hue !== 'fire' ? hot(d) : '#ff8f45', max: 640 }); text(g, t, 80 + w + 30, y, 50, { a: 'left', w: 500, c: '#c4b3aa', max: 940 - w - 40 }); }); foot(g, d, main(d), '#1c0f08');
   } },
   { id: 'ice', name: 'Лёд', ok: () => true, async draw(g, d) {
     const b = g.createLinearGradient(0, 0, 0, H); b.addColorStop(0, '#dff0f8'); b.addColorStop(1, '#79aecb'); g.fillStyle = b; g.fillRect(0, 0, W, H); const k = '#0d2b3c';

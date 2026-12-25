@@ -3,7 +3,7 @@ import { DatabaseSync } from 'node:sqlite'; import { readFileSync } from 'node:f
 import worker from '../src/index.js'; import * as E from '../src/engine.js'; import { hmac, hex, hookSecret, resetOff, rich, SLOTS } from '../src/tg.js'; import { ensureSetup } from '../src/bot.js'; import { nice, picture } from '../src/promo.js'; import { Userbot, saveApi } from '../src/userbot.js';
 
 function d1() {
-  const db = new DatabaseSync(':memory:'); for (const f of ['0001_init', '0002_userbot', '0003_stories', '0004_admin', '0005_promo', '0006_tag_style', '0007_points', '0008_tree', '0009_mail', '0010_shop', '0011_refs']) db.exec(readFileSync(new URL(`../migrations/${f}.sql`, import.meta.url), 'utf8'));
+  const db = new DatabaseSync(':memory:'); for (const f of ['0001_init', '0002_userbot', '0003_stories', '0004_admin', '0005_promo', '0006_tag_style', '0007_points', '0008_tree', '0009_mail', '0010_shop', '0011_refs', '0012_look']) db.exec(readFileSync(new URL(`../migrations/${f}.sql`, import.meta.url), 'utf8'));
   const st = (sql, a = []) => ({ bind: (...x) => st(sql, x), first: async () => db.prepare(sql).get(...a) ?? null, all: async () => ({ results: db.prepare(sql).all(...a) }), run: async () => ({ meta: { changes: Number(db.prepare(sql).run(...a).changes) } }) });
   return { prepare: s => st(s), batch: async l => { const r = []; for (const x of l) r.push(await x.run()); return r; }, raw: db };
 }
@@ -336,4 +336,15 @@ test('рекламная панель: только по ссылке, гото�
   const ref = /=(r_\w{10})$/.exec(p.link)[1]; await t.api(50, 'me', undefined, 'Новый', ref); await t.api(50, 'me', undefined, 'Новый', ref); assert.equal((await t.api(2, 'ads?k=' + key)).came, 1);
   at('2026-12-25T11:00:00Z'); await t.api(1, 'me', undefined, 'Аня', ref); const a2 = await t.api(1, 'admin/ads'); assert.deepEqual([a2.total, a2.top[0].id, a2.top[0].n], [1, 2, 1]);
   t.env.ADMINS = '2'; assert.equal((await t.api(2, 'admin/ads')).s, 200); assert.equal((await t.api(2, 'admin/ads', {})).s, 403); await t.api(1, 'admin/ads', {}); assert.equal((await t.api(2, 'ads?k=' + key)).s, 404); await t.api(2, 'delete', {}); assert.equal((await t.api(1, 'admin/ads')).total, 0);
+});
+
+test('вид огонька: общий, чужой не меняет, второй получает одно сообщение', async () => {
+  at('2026-12-25T10:00:00Z'); const t = mk(); const id = await t.pair(); const to = u => t.calls.filter(([m, b]) => m === 'sendMessage' && String(b.chat_id) === String(u) && /по-новому/.test(b.text)); t.calls.length = 0;
+  let r = await t.api(1, 'look', { id, skin: 'kid', hue: 'blue', title: '  Серый\n<b>\u202e  ' }); assert.deepEqual([r.s, r.skin, r.hue, r.title], [200, 'kid', 'blue', 'Серый <b>']);
+  assert.equal(to(2).length, 1); assert.equal(to(1).length, 0); assert.match(to(2)[0][1].text, /&lt;b&gt;/); assert.match(to(2)[0][1].text, /Синий/);
+  const m = (await t.api(2, 'me')).flames[0]; assert.deepEqual([m.skin, m.hue, m.title], ['kid', 'blue', 'Серый <b>']);
+  assert.equal((await t.api(1, 'look', { id, skin: 'kid', hue: 'blue', title: 'Серый <b>' })).same, true); assert.equal(to(2).length, 1);
+  assert.equal((await t.api(3, 'look', { id, skin: 'std' })).s, 404); assert.equal((await t.api(1, 'look', { id, skin: 'constructor' })).s, 400); assert.equal((await t.api(1, 'look', { id, hue: 'x' })).s, 400);
+  assert.equal((await t.api(2, 'look', { id, title: '' })).title, ''); assert.equal(to(1).length, 1);
+  for (let i = 0; i < 14; i++) assert.equal((await t.api(1, 'look', { id, title: 'n' + i })).s, 200); assert.equal((await t.api(1, 'look', { id, title: 'ещё' })).s, 400);
 });

@@ -1,3 +1,4 @@
+import { setLook } from './look.js';
 import { checkInit, rid, once, say, esc, days, tg, emojis, SLOTS, COLORS } from './tg.js';
 import * as E from './engine.js';
 import * as M from './msgs.js';
@@ -32,7 +33,7 @@ async function view(env, f, uid, p) {
   const st = await E.stats(env, f);
   /* Считает ли сообщения кто-то из двоих: тогда отмечаться руками не нужно */
   const auto = !!(await env.DB.prepare('SELECT EXISTS(SELECT 1 FROM users WHERE id IN (?1,?2) AND ub_on=1) OR EXISTS(SELECT 1 FROM biz WHERE uid IN (?1,?2) AND enabled=1) x').bind(f.a, f.b).first()).x;
-  return { id: f.id, auto, lost, msgs: st.msgs, talk: st.days, name: p?.first_name || 'Друг', username: p?.username, streak: f.streak, best: f.best, freezes: f.freezes, me: act.includes(uid), peer: act.includes(p?.id), left: 1440 - t.min, today: t.day, tz: f.tz, created: f.created };
+  return { id: f.id, skin: f.skin, hue: f.hue, title: f.title || '', auto, lost, msgs: st.msgs, talk: st.days, name: p?.first_name || 'Друг', username: p?.username, streak: f.streak, best: f.best, freezes: f.freezes, me: act.includes(uid), peer: act.includes(p?.id), left: 1440 - t.min, today: t.day, tz: f.tz, created: f.created };
 }
 async function state(env, me) {
   const rows = (await env.DB.prepare("SELECT * FROM flames WHERE (a=?1 OR b=?1) AND status='active'").bind(me.id).all()).results;
@@ -166,6 +167,7 @@ export async function api(env, req, url, later = p => p) {
       await say(env, p.id, M.nudge(me.first_name, f, v));
       return json({ ok: true });
     }
+    case 'look': { const f = await flame(); if (!f) return bad('Огонёк не найден или завершён.', 404); const r = await setLook(env, me, f, body); return r.error ? bad(r.error) : json({ ...(await view(env, r.flame, me.id)), same: !!r.same }); }
     case 'adsend': { const r = await Ads.prepare(env, me, body); return r.error ? bad(r.error) : json(r); }
     case 'sendcard': {
       const c = await env.DB.prepare('SELECT id FROM cards WHERE id=? AND uid=?').bind(String(body.card || ''), me.id).first(); if (!c) return bad('Карточка устарела. Создайте её заново.', 404);
