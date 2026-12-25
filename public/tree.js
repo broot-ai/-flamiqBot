@@ -20,12 +20,12 @@ export function treePage(c, root, slug) {
   const $ = s => root.querySelector(s), q = slug ? '?p=' + encodeURIComponent(slug) : '';
   const count = n => { const a = n % 10, b = n % 100; return n + ' ' + (a === 1 && b !== 11 ? 'игрушка' : a > 1 && a < 5 && (b < 12 || b > 14) ? 'игрушки' : 'игрушек'); };
   root.classList.add('yolka'); document.body.classList.add('still');
-  root.innerHTML = `<canvas class="snow" aria-hidden="true"></canvas><div class="who2"></div><div class="firbox"><div class="fir"></div></div><div class="ybody"></div>`;
+  root.innerHTML = `<canvas class="snow" aria-hidden="true"></canvas><div class="who2"></div><div class="firbox"><div class="fir"></div></div><canvas class="snow near" aria-hidden="true"></canvas><div class="ybody"></div>`;
   /* Экран стоит на месте: прокручивается только то, что помечено .pan */
   let ty = 0; const ts = e => { ty = e.touches[0].clientY; }, tm = e => { const b = e.target.closest?.('.pan'), y = e.touches[0].clientY, up = y < ty, max = b ? b.scrollHeight - b.clientHeight : 0; ty = y; if ((!b || max < 1 || (up ? b.scrollTop >= max - 1 : b.scrollTop <= 0)) && e.cancelable) e.preventDefault(); };
   root.addEventListener('touchstart', ts, { passive: true }); root.addEventListener('touchmove', tm, { passive: false });
   const unshift = () => setTimeout(() => scrollTo(0, 0), 60); root.addEventListener('focusout', unshift); /* после клавиатуры iOS оставляет экран сдвинутым */
-  snow($('.snow'));
+  snow($('.snow')); snow($('.near'), true);
   const face = (cls, src, name) => `<span class="av ${cls}" data-src="${src}"><i>${esc(inits(name))}</i></span>`;
   const faces = r => r.querySelectorAll('[data-src]').forEach(async e => { const s = e.dataset.src; if (!s) return; e.removeAttribute('data-src'); const u = await c.pic(s); if (u && e.isConnected) { const m = new Image(); m.src = u; m.alt = ''; e.prepend(m); } });
   /* ---- игрушки ---- */
@@ -107,7 +107,7 @@ export function treePage(c, root, slug) {
   async function picture() {
     const W = 1080, H = 1920, cv = document.createElement('canvas'); cv.width = W; cv.height = H; const g = cv.getContext('2d'), bg = g.createLinearGradient(0, 0, 0, H); bg.addColorStop(0, '#241a4d'); bg.addColorStop(.5, '#3b1d45'); bg.addColorStop(1, '#0b0612'); g.fillStyle = bg; g.fillRect(0, 0, W, H);
     for (const [x, y, r, col] of [[250, 700, 640, '86,92,230'], [860, 900, 640, '210,70,150']]) { const l = g.createRadialGradient(x, y, 0, x, y, r); l.addColorStop(0, `rgba(${col},.42)`); l.addColorStop(1, `rgba(${col},0)`); g.fillStyle = l; g.fillRect(0, 0, W, H); }
-    g.fillStyle = '#fff'; for (let i = 0; i < 90; i++) { g.globalAlpha = .15 + .5 * ((i * .37) % 1); g.beginPath(); g.arc((i * 397.3) % W, (i * 613.7) % H, 2 + (i * 1.7) % 5, 0, 7); g.fill(); } g.globalAlpha = 1;
+    for (let i = 0; i < 80; i++) { const z = Math.pow((i * .618) % 1, 1.7), r = 5 + 34 * z; g.save(); g.globalAlpha = .3 + .6 * z; g.translate((i * .7548777) % 1 * W, (i * .5698403) % 1 * H); g.rotate(i); g.scale(1, .65 + .35 * ((i * .37) % 1)); g.drawImage(sprites()[i % 4], -r, -r, 2 * r, 2 * r); g.restore(); } g.globalAlpha = 1;
     const S = 1040, X0 = 20, Y0 = 470, now = sc.mat(), shot = await sc.snap(S, 1, true); if (shot) g.drawImage(shot, X0, Y0, S, S);
     const n = list.length, k = S * (n <= 12 ? .115 : n <= 28 ? .1 : .085), vis = list.map(t => ({ t, nz: mul(now, [Math.cos(t.a), .12, Math.sin(t.a)])[2], v: mul(now, at(t)) })).filter(x => x.nz > .06).sort((a, b) => a.v[2] - b.v[2]);
     for (const { t, nz, v } of vis) { const u = await still(t.gift, t.kind), z = k * (.8 + .24 * nz), s = sc.proj(v); if (!u) continue; const m = new Image(); m.src = u; await m.decode().catch(() => {}); try { g.drawImage(m, X0 + s[0] * S - z / 2, Y0 + s[1] * S - z * .16, z, z); } catch {} }
@@ -125,10 +125,28 @@ export function treePage(c, root, slug) {
   })();
   return { end() { live = false; root.classList.remove('deco', 'yolka'); document.body.classList.remove('still', 'dressing'); root.removeEventListener('touchstart', ts); root.removeEventListener('touchmove', tm); root.removeEventListener('focusout', unshift); root.removeEventListener('click', click); stopGifts(); if (sc) { sc.onTick(null); sc.el.removeEventListener('pointerdown', down); sc.el.removeEventListener('pointerup', up); sc.el.querySelector('.toys')?.remove(); } }, back() { if (!root.classList.contains('deco')) return false; acts.cancel(); return true; }, busy: () => root.classList.contains('deco') };
 }
-function snow(cv) {
-  const g = cv.getContext('2d'), N = 46, d = Math.min(devicePixelRatio || 1, 2); let W, H;
-  const step = now => { if (!cv.isConnected) return; if (!W || cv.clientWidth * d !== W) { W = cv.width = cv.clientWidth * d; H = cv.height = cv.clientHeight * d; } g.clearRect(0, 0, W, H); g.fillStyle = '#fff'; const t = calm ? 9 : now / 1000;
-    for (let i = 0; i < N; i++) { const s = .5 + (i * .37) % 1, y = ((i * .5698403 + t * .022 * s) % 1) * H, x = (((i * .7548777) % 1) + .018 * Math.sin(t * .6 + i)) * W; g.globalAlpha = (.18 + .45 * s * .6) * Math.min(1, (H - y) / (H * .2)); g.beginPath(); g.arc(x, y, (1 + 1.5 * s) * d, 0, 7); g.fill(); }
+/* ---- снег ---- */
+/* Шестилучевые кристаллы. Рисуем каждый узор один раз, дальше только вращаем готовую картинку */
+const FLAKE = [
+  g => { arm(g, [[.42, .20], [.62, .26], [.82, .14]]); hex(g, .20); },
+  g => { arm(g, [[.55, .30], [.78, .18]]); hex(g, .30); hex(g, .13); },
+  g => { arm(g, [[.34, .14], [.50, .20], [.66, .24], [.82, .16]]); },
+  g => { arm(g, [[.60, .26]]); hex(g, .38); for (let k = 0; k < 6; k++) { const a = k * Math.PI / 3; g.beginPath(); g.arc(Math.cos(a) * .96, Math.sin(a) * .96, .055, 0, 7); g.fill(); } }];
+function arm(g, tw) { for (let k = 0; k < 6; k++) { g.save(); g.rotate(k * Math.PI / 3); g.beginPath(); g.moveTo(0, 0); g.lineTo(.95, 0); for (const [x, l] of tw) for (const q of [1, -1]) { g.moveTo(x, 0); g.lineTo(x + l * .5, q * l * .866); } g.stroke(); g.restore(); } }
+function hex(g, r) { g.beginPath(); for (let k = 0; k < 6; k++) g.lineTo(Math.cos(k * Math.PI / 3) * r, Math.sin(k * Math.PI / 3) * r); g.closePath(); g.stroke(); }
+let SPR;
+const sprites = () => SPR ||= FLAKE.map(f => { const c = document.createElement('canvas'), R = 64; c.width = c.height = R * 2; const g = c.getContext('2d'); g.translate(R, R);
+  const l = g.createRadialGradient(0, 0, 0, 0, 0, R); l.addColorStop(0, 'rgba(190,220,255,.34)'); l.addColorStop(.55, 'rgba(170,205,255,.10)'); l.addColorStop(1, 'rgba(170,205,255,0)'); g.fillStyle = l; g.fillRect(-R, -R, 2 * R, 2 * R);
+  g.scale(R * .84, R * .84); g.lineCap = g.lineJoin = 'round'; g.strokeStyle = g.fillStyle = 'rgba(150,200,255,.45)'; g.lineWidth = .15; f(g); g.strokeStyle = g.fillStyle = '#fff'; g.lineWidth = .065; f(g); return c; });
+/* front — редкие крупные снежинки перед ёлкой */
+function snow(cv, front) {
+  const g = cv.getContext('2d'), N = front ? 7 : 44, d = Math.min(devicePixelRatio || 1, 2), S = sprites(), fr = (i, k) => (i * k + (front ? .31 : 0)) % 1; let W, H;
+  const F = Array.from({ length: N }, (_, i) => { const z = front ? .8 + .5 * fr(i, .4142) : Math.pow(fr(i, .6180), 1.7); return { x: fr(i, .7548777), y: fr(i, .5698403), z, r: front ? 11 + 8 * z : 1.3 + 10 * z, v: front ? .075 + .03 * fr(i, .7320) : .018 + .04 * z, w: .25 + .7 * fr(i, .3247), s: i % 2 ? 1 : -1, dot: !front && z < .16, a: front ? .5 : .35 + .6 * z }; });
+  const step = now => { if (!cv.isConnected) return; const cw = Math.round(cv.clientWidth * d); if (cw !== W || Math.round(cv.clientHeight * d) !== H) { W = cv.width = cw; H = cv.height = Math.round(cv.clientHeight * d); } g.clearRect(0, 0, W, H); const t = calm ? 9 : now / 1000;
+    F.forEach((f, i) => { const r = f.r * d, y = ((f.y + t * f.v) % 1) * (H + 4 * r) - 2 * r, x = f.x * W + (10 + 16 * f.z) * d * Math.sin(t * f.w + i * 1.9) + 5 * d * Math.sin(t * f.w * 2.3 + i), edge = Math.min(1, Math.max(0, (H - y) / (H * .16)));
+      if (f.dot) { g.globalAlpha = f.a * edge; g.fillStyle = '#e8f1ff'; g.beginPath(); g.arc(x, y, r * .8, 0, 7); g.fill(); return; }
+      /* Лёгкий наклон: снежинка поворачивается к нам то плоско, то ребром */
+      const tilt = .62 + .38 * Math.abs(Math.cos(t * f.w * .8 + i)); g.globalAlpha = f.a * edge * (.8 + .2 * Math.sin(t * 2 + i * 2)); g.save(); g.translate(x, y); g.rotate(f.s * t * f.w * .7 + i); g.scale(1, tilt); g.drawImage(S[i % 4], -r, -r, 2 * r, 2 * r); g.restore(); });
     if (!calm) requestAnimationFrame(step); };
   requestAnimationFrame(step);
 }
