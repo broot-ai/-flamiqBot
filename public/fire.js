@@ -219,6 +219,15 @@ function lamps(g, t, W, m, proj) {
       const q = proj(mul(m, [Math.cos(a) * .918, Math.sin(a) * .918, s * .13])), x = q[0] * W, y = q[1] * W, r = .062 * W * (.6 + .4 * v), l = g.createRadialGradient(x, y, 0, x, y, r), h = HB[i % 4];
       l.addColorStop(0, `rgba(${h},${.55 * v * f})`); l.addColorStop(.35, `rgba(${h},${.26 * v * f})`); l.addColorStop(1, `rgba(${h},0)`); g.fillStyle = l; g.fillRect(x - r, y - r, 2 * r, 2 * r); } }
 }
+/* Серийчик в стеклянных рожках */
+let HN;
+export function hornScene() {
+  const k = kids.live(), tx = kidTex('live');
+  return HN ||= make({ ...k, label: 'Серийчик в стеклянных рожках. Вращается пальцем', fallback: '<img class="still" src="/map/g-horns.webp" alt="">', value: 'none', F: .212, TURN: -.16, wrap: true, small: .042,
+    spots: [[-.42, -.10, .30], [.62, -.22, .12], [-.62, -.60, .10], [.28, -.84, .30], [.47, 1.02, .22], [-.70, .74, .24]].map(([x, y, z], i) => ({ p: [x, y, z], n: [x * .3, y * .15, 1], ph: i * 2.3 })),
+    async load() { const [s] = await Promise.all([import('./horns-shader.js'), tx.load()]); this.fs = s.HORNS; },
+    textures(gl, tex, src, prog) { tx.textures(gl, tex); gl.uniform1f(gl.getUniformLocation(prog, 'FOV'), this.F); gl.uniform1f(gl.getUniformLocation(prog, 'solo'), 0); } });
+}
 let BG;
 export function badgeScene() {
   const k = kids.live(), tx = kidTex('live');
@@ -232,7 +241,7 @@ export function badgeScene() {
 }
 async function kidScene(n) { const m = await import('./kid-shader.js'); return KS[n] ||= make({ ...kids[n](), fs: n === 'live' ? m.LIVE : m.SAD }); }
 /* Наряды: каждый снят с 36 сторон. Берём кадр под нынешний поворот, остаток поворота досчитываем сдвигом */
-const WEAR = {"cap": [0.0464, 0.1679, 0.9071, 0.3982], "glasses": [0.1321, 0.5321, 0.7339, 0.2857], "beanie": [0.2232, -0.0036, 0.5536, 0.4839], "phones": [0.1143, 0.2286, 0.7714, 0.4929], "crown": [0.1786, 0.1321, 0.6429, 0.3286], "horns": [0.1321, -0.0018, 0.7339, 0.4589]}, WN = 36, YAW0 = -.10, PIT0 = .05;
+const WEAR = {"cap": [0.0464, 0.1679, 0.9071, 0.3982], "glasses": [0.1321, 0.5321, 0.7339, 0.2857], "beanie": [0.2232, -0.0036, 0.5536, 0.4839], "phones": [0.1143, 0.2286, 0.7714, 0.4929], "crown": [0.1786, 0.1321, 0.6429, 0.3286], "horns": [0.1268, -0.0036, 0.7464, 0.4661]}, WN = 36, YAW0 = -.10, PIT0 = .05;
 const rotm = (y, p) => { const a = Math.cos(y), b = Math.sin(y), c = Math.cos(p), s = Math.sin(p); return [a, 0, b, s * b, c, -s * a, -c * b, s, c * a]; };
 function dress(s, k) {
   let e = s.el.querySelector('.wear'); if (!s.mat || !WEAR[k]) { e?.remove(); s.onTick(null); return; }
