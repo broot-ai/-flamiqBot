@@ -92,7 +92,7 @@ export async function api(env, req, url, later = p => p) {
     if (!isOwner(env, me.id)) return bad('Нет такого адреса.', 404); if (!post) return json(await Mail.mailState(env));
     const x = await req.json().catch(() => ({})), op = path.slice(11); let r = {};
     if (op === 'test') { r = await Mail.draft(env, me.id, x); return r.error ? bad(r.error) : json(r); }
-    if (op === 'send') { r = await Mail.start(env, me.id, x.id); if (r.error) return bad(r.error); later(Mail.step(env).catch(e => console.warn('mail', e.message))); }
+    if (op === 'send') { r = await Mail.start(env, me.id, x.id, x.seg); if (r.error) return bad(r.error); later(Mail.step(env).catch(e => console.warn('mail', e.message))); }
     else if (op === 'stop') await Mail.stop(env, x.id); else return bad('Нет такого адреса.', 404);
     return json(await Mail.mailState(env));
   }

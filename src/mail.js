@@ -1,7 +1,23 @@
 /* Рассылка: картинка, текст и кнопки на выбор. Сначала письмо приходит самому владельцу, и всем уходит ровно оно */
-import { tg, say, esc, rid, buttons, paint, emojis } from './tg.js';
-const PART = 40, LOCK = 12e4, WHO = 'blocked=0 AND notify=1';
-const PLACES = { app: '', gifts: '?tab=gifts', tree: '?tab=tree', awards: '?tab=awards' };
+import { tg, say, esc, rid, buttons, paint, emojis, days } from './tg.js';
+const PART = 40, LOCK = 12e4, REST = 20 * 36e5, BASE = 'blocked=0 AND notify=1 AND nomail=0';
+const PLACES = { app: '', gifts: '?tab=gifts', tree: '?tab=tree', awards: '?tab=awards', ub: '?ub=1', ...Object.fromEntries(['invite', 'horns', 'mark', 'map', 'story', 'greet', 'year'].map(k => [k, '?go=' + k])) };
+/* Кому пишем. Кто получал письмо за последние 20 часов, в категорию не попадает: иначе человек из двух категорий получит два подряд */
+const ANY = 'EXISTS(SELECT 1 FROM flames f WHERE f.a=users.id OR f.b=users.id)', LIT = "EXISTS(SELECT 1 FROM flames f WHERE (f.a=users.id OR f.b=users.id) AND f.status='active' AND f.streak>0)";
+const SEG = { never: `NOT ${ANY}`, lost: `${ANY} AND NOT ${LIT}`, lit: LIT, noub: `${LIT} AND ub_on=0 AND NOT EXISTS(SELECT 1 FROM biz WHERE uid=users.id AND enabled=1)` };
+export function who(seg, now = Date.now()) {
+  seg = String(seg || 'all'); if (seg === 'all') return BASE; const a = /^away:(\d{1,2})$/.exec(seg), w = a ? `COALESCE(seen,created)<${now - Math.max(1, +a[1]) * 864e5}` : Object.hasOwn(SEG, seg) ? SEG[seg] : null;
+  return w && `${BASE} AND mailed<${now - REST} AND ${w}`;
+}
+/* {имя}, {друг}, {серия}: у каждого свои */
+const NAMES = /\{(имя|друг|серия)\}/;
+async function fill(env, uid, body) {
+  const k = 'caption' in body ? 'caption' : 'text', s = body[k]; if (!s || !NAMES.test(s)) return body;
+  const u = await env.DB.prepare('SELECT first_name FROM users WHERE id=?').bind(uid).first(), f = await env.DB.prepare("SELECT f.streak, f.best, p.first_name name FROM flames f JOIN users p ON p.id=CASE WHEN f.a=?1 THEN f.b ELSE f.a END WHERE f.a=?1 OR f.b=?1 ORDER BY f.status='active' DESC, f.streak DESC, f.best DESC LIMIT 1").bind(uid).first();
+  const v = { имя: u?.first_name || 'Друг', друг: f?.name || 'Друг', серия: days(f?.streak || f?.best || 1) }, cut = x => [...x].slice(0, 32).join(''); return { ...body, [k]: s.replace(/\{(имя|друг|серия)\}/g, (_, n) => esc(cut(v[n]))) };
+}
+export const quit = (env, uid, off) => env.DB.prepare('UPDATE users SET nomail=? WHERE id=?').bind(off ? 1 : 0, uid).run();
+const QUIT = { text: 'Не присылать такое', callback_data: 'nm:1' };
 /* **жирный**, __курсив__, [текст](https://ссылка) */
 export const markup = s => esc(s).replace(/\[([^\]\n]{1,200})\]\((https?:\/\/[^\s)]{1,500})\)/g, '<a href="$2">$1</a>').replace(/\*\*(\S(?:[\s\S]*?\S)?)\*\*/g, '<b>$1</b>').replace(/(^|[\s(>])__(\S(?:[\s\S]*?\S)?)__(?=$|[\s.,!?:;)<])/g, '$1<i>$2</i>');
 const bare = s => s.replace(/\[([^\]\n]{1,200})\]\(https?:\/\/[^\s)]{1,500}\)/g, '$1').replace(/\*\*|__/g, '');
@@ -11,15 +27,15 @@ export function link(s) {
 }
 /* Проверяем письмо и собираем варианты: с премиум-эмодзи и запасной без них */
 function build(env, map, { text, btns, pic }) {
-  text = String(text || '').trim(); const n = bare(text).length, max = pic ? 1024 : 4096;
+  text = String(text || '').trim(); const n = bare(text).length, max = (pic ? 1024 : 4096) - (NAMES.test(text) ? 90 : 0);
   if (!text && !pic) return { error: 'Добавьте текст или картинку.' };
-  if (n > max) return { error: `Текст длиннее на ${n - max} знаков. ${pic ? 'С картинкой' : 'Без картинки'} можно до ${max}.` };
+  if (n > max) return { error: `Текст длиннее на ${n - max} знаков. ${pic ? 'С картинкой' : 'Без картинки'} можно до ${max}.` }; const open = text.match(/\{[^}\n]{0,20}\}/g)?.find(x => !NAMES.test(x)); if (open) return { error: `Не знаю подстановку ${open}. Есть {имя}, {друг} и {серия}.` };
   const rows = []; for (const b of (Array.isArray(btns) ? btns : []).slice(0, 6)) {
     const t = String(b?.t || '').trim().slice(0, 60); if (!t) return { error: 'Напишите текст на каждой кнопке.' };
     if (b.to === 'url') { const u = link(b.url); if (!u) return { error: `Проверьте ссылку у кнопки «${t}».` }; rows.push([{ text: t, url: u, style: rows.length ? undefined : 'primary' }]); }
     else if (b.to in PLACES) rows.push([{ text: t, web_app: { url: env.PUBLIC_URL + '/' + PLACES[b.to] }, style: rows.length ? undefined : 'primary' }]); else return { error: 'Выберите, куда ведёт кнопка.' };
   }
-  const html = markup(text), v = m => ({ ...(pic ? { caption: paint(html, m || {}) } : { text: paint(html, m || {}), link_preview_options: { is_disabled: true } }), parse_mode: 'HTML', ...(rows.length && { reply_markup: buttons(rows, m) }) });
+  rows.push([QUIT]); const html = markup(text), v = m => ({ ...(pic ? { caption: paint(html, m || {}) } : { text: paint(html, m || {}), link_preview_options: { is_disabled: true } }), parse_mode: 'HTML', reply_markup: buttons(rows, m) });
   return { title: bare(text).slice(0, 80) || 'Картинка', tries: [...(Object.keys(map).length ? [map] : []), null].map(v) };
 }
 async function photo(env, uid, body, bytes) {
@@ -31,16 +47,17 @@ async function photo(env, uid, body, bytes) {
 export async function draft(env, uid, x) {
   let pic = null; if (x.pic) { try { pic = Uint8Array.from(atob(String(x.pic).replace(/^data:image\/jpeg;base64,/, '')), c => c.charCodeAt(0)); } catch {} if (!pic?.length || pic.length > 5e6 || pic[0] !== 0xff || pic[1] !== 0xd8) return { error: 'Картинка не подошла. Выберите другую.' }; }
   const m = build(env, (await emojis(env)).map, { ...x, pic }); if (m.error) return m;
-  let r, body; for (body of m.tries) { r = pic ? await photo(env, uid, body, pic) : await tg(env, 'sendMessage', { chat_id: uid, ...body }); if (r.ok || r.error_code !== 400) break; }
+  let r, body; for (body of m.tries) { const mine = await fill(env, uid, body); r = pic ? await photo(env, uid, mine, pic) : await tg(env, 'sendMessage', { chat_id: uid, ...mine }); if (r.ok || r.error_code !== 400) break; }
   if (!r.ok) return { error: r.error_code === 403 ? 'Сначала откройте чат с ботом и нажмите «Запустить».' : 'Telegram не принял сообщение: ' + String(r.description || '').slice(0, 140) };
   if (pic) { const f = r.result.photo?.at(-1)?.file_id; if (!f) return { error: 'Telegram не сохранил картинку. Попробуйте ещё раз.' }; body = { photo: f, ...body }; }
   const id = rid(12); await env.DB.batch([env.DB.prepare("DELETE FROM mailings WHERE uid=? AND status='draft'").bind(uid), env.DB.prepare('INSERT INTO mailings(id,uid,method,body,title,created) VALUES(?,?,?,?,?,?)').bind(id, uid, pic ? 'sendPhoto' : 'sendMessage', JSON.stringify(body), m.title, Date.now())]);
   return { id };
 }
-export const mailState = async env => ({ people: (await env.DB.prepare(`SELECT COUNT(*) n FROM users WHERE ${WHO}`).first()).n, list: (await env.DB.prepare("SELECT id, title, status, total, sent, failed, created FROM mailings WHERE status<>'draft' ORDER BY created DESC LIMIT 5").all()).results });
-export async function start(env, uid, id) {
+export const mailState = async env => ({ people: (await env.DB.prepare(`SELECT COUNT(*) n FROM users WHERE ${BASE}`).first()).n, segs: await env.DB.prepare('SELECT ' + ['all', 'never', 'lost', 'lit', 'noub', 'away:2', 'away:3', 'away:7', 'away:14'].map(k => `COALESCE(SUM(${who(k)}),0) "${k}"`).join() + ', COALESCE(SUM(nomail),0) quit FROM users').first(), list: (await env.DB.prepare("SELECT id, title, seg, status, total, sent, failed, created FROM mailings WHERE status<>'draft' ORDER BY created DESC LIMIT 5").all()).results });
+export async function start(env, uid, id, seg) {
+  const w = who(seg); if (!w) return { error: 'Выберите, кому отправить.' }; if (!await env.DB.prepare(`SELECT 1 FROM users WHERE ${w} LIMIT 1`).first()) return { error: 'В этой категории сейчас некому писать.' };
   if (await env.DB.prepare("SELECT 1 FROM mailings WHERE status='sending'").first()) return { error: 'Дождитесь конца прошлой рассылки.' };
-  const r = await env.DB.prepare(`UPDATE mailings SET status='sending', created=?, total=(SELECT COUNT(*) FROM users WHERE ${WHO}) WHERE id=? AND uid=? AND status='draft'`).bind(Date.now(), String(id || ''), uid).run();
+  const r = await env.DB.prepare(`UPDATE mailings SET status='sending', created=?, seg=?, total=(SELECT COUNT(*) FROM users WHERE ${w}) WHERE id=? AND uid=? AND status='draft'`).bind(Date.now(), String(seg || 'all'), String(id || ''), uid).run();
   return r.meta.changes ? {} : { error: 'Сначала отправьте письмо себе.' };
 }
 export const stop = (env, id) => env.DB.prepare("UPDATE mailings SET status='stopped', done=? WHERE id=? AND status='sending'").bind(Date.now(), String(id || '')).run();
@@ -48,16 +65,16 @@ export const stop = (env, id) => env.DB.prepare("UPDATE mailings SET status='sto
 export async function step(env) {
   const db = env.DB, now = Date.now(), m = await db.prepare("SELECT * FROM mailings WHERE status='sending' LIMIT 1").first(); if (!m) return;
   if (!(await db.prepare("UPDATE mailings SET lock=? WHERE id=? AND status='sending' AND lock<? AND cursor=?").bind(now + LOCK, m.id, now, m.cursor).run()).meta.changes) return;
-  const l = (await db.prepare(`SELECT id FROM users WHERE ${WHO} AND id>? ORDER BY id LIMIT ${PART}`).bind(m.cursor).all()).results.map(x => x.id), body = JSON.parse(m.body), gone = [];
+  const l = (await db.prepare(`SELECT id FROM users WHERE ${who(m.seg, m.created) || '0'} AND id>? ORDER BY id LIMIT ${PART}`).bind(m.cursor).all()).results.map(x => x.id), body = JSON.parse(m.body), gone = [], ok = [];
   if (l.length) await db.prepare('UPDATE mailings SET cursor=? WHERE id=?').bind(l.at(-1), m.id).run();
   let sent = 0, failed = 0, cur = l.at(-1) ?? m.cursor, wait = 0;
   for (let i = 0; i < l.length; i++) {
-    const r = await tg(env, m.method, { chat_id: l[i], ...body });
-    if (r.ok) sent++; else if (r.error_code === 429) { cur = i ? l[i - 1] : m.cursor; wait = Math.min(3600, r.parameters?.retry_after || 60) * 1000; break; } else { failed++; if (r.error_code === 403) gone.push(l[i]); }
+    const r = await tg(env, m.method, { chat_id: l[i], ...await fill(env, l[i], body) });
+    if (r.ok) { sent++; ok.push(l[i]); } else if (r.error_code === 429) { cur = i ? l[i - 1] : m.cursor; wait = Math.min(3600, r.parameters?.retry_after || 60) * 1000; break; } else { failed++; if (r.error_code === 403) gone.push(l[i]); }
     if (i < l.length - 1) await new Promise(f => setTimeout(f, 40));
   }
   const end = !wait && l.length < PART;
   await db.batch([db.prepare(`UPDATE mailings SET sent=sent+?, failed=failed+?, cursor=?, lock=?${end ? ", done=?, status=CASE status WHEN 'sending' THEN 'done' ELSE status END" : ''} WHERE id=?`).bind(sent, failed, cur, wait ? Date.now() + wait : 0, ...(end ? [Date.now()] : []), m.id),
-    ...(gone.length ? [db.prepare(`UPDATE users SET blocked=1 WHERE id IN (${gone.map(() => '?').join()})`).bind(...gone)] : [])]);
+    ...(ok.length ? [db.prepare(`UPDATE users SET mailed=? WHERE id IN (${ok.map(() => '?').join()})`).bind(now, ...ok)] : []), ...(gone.length ? [db.prepare(`UPDATE users SET blocked=1 WHERE id IN (${gone.map(() => '?').join()})`).bind(...gone)] : [])]);
   if (end) { const f = await db.prepare('SELECT status, sent, failed FROM mailings WHERE id=?').bind(m.id).first(); if (f.status === 'done') await say(env, m.uid, `✅ <b>Рассылка закончена</b>\n\nДошло: ${f.sent}\nНе дошло: ${f.failed}`); }
 }

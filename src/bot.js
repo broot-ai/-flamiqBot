@@ -1,4 +1,5 @@
 import { answerBio } from './live.js';
+import { quit } from './mail.js';
 import { isNew, openedOne } from './grow.js';
 import { tg, say, edit as editMsg, once, esc, days, app, sha, hookSecret, emojis, paint, SLOTS } from './tg.js';
 import * as E from './engine.js';
@@ -137,6 +138,10 @@ async function onCallback(env, q, later) {
     await setEmoji(env, k, id); await edit(`${SLOTS[k][0]} <b>Эмодзи заменён</b>\n\nТеперь он стоит на месте «${SLOTS[k][1]}» во всех сообщениях бота.`, [[app(env, 'Все эмодзи', '?admin=emoji')]]); return answer();
   }
   if (d.startsWith('go:') && String(me.id) === env.ADMIN_ID) { const [, k, id] = d.split(':'), ok = await G.settleGift(env, id, k === 'y'); if (ok) await edit(k === 'y' ? 'Отмечено: подарок дошёл.' : 'Звёзды возвращаются покупателю.'); return answer(ok ? '' : 'Уже решено'); }
+  if (d === 'nm:1' || d === 'nm:0') {
+    const off = d === 'nm:1'; await quit(env, me.id, off); const kb = msg?.reply_markup?.inline_keyboard?.map(r => r.map(b => b.callback_data === d ? { text: off ? 'Присылать снова' : 'Не присылать такое', callback_data: off ? 'nm:0' : 'nm:1' } : b));
+    if (kb) await tg(env, 'editMessageReplyMarkup', { chat_id: msg.chat.id, message_id: msg.message_id, reply_markup: { inline_keyboard: kb } }); return answer(off ? 'Больше не пришлём. Напоминания о ваших огоньках останутся.' : 'Хорошо, будем присылать новости.', true);
+  }
   if (d.startsWith('bo:')) {
     const [, k, uid, ts] = d.split(':'), r = await answerBio(env, me, Number(uid), k === 'y', ts); if (!r) return answer('Этот запрос уже не действует.', true);
     await edit(k === 'y' ? '<b>Вы разрешили</b> 🔥\n\nДруг может показывать ваш огонёк в своём описании.' : 'Не разрешено. Ваш огонёк в описании друга не появится.', k === 'y' ? [[{ text: 'Запретить', callback_data: `bo:n:${uid}:${ts}` }]] : []); return answer();

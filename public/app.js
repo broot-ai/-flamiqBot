@@ -1,5 +1,6 @@
 import { live } from './live.js';
 import { grow } from './grow.js';
+import { SEGS, ZOV } from './zov.js';
 import { flame, cube, kid, kidMood, icon, lookIcon, TONES, NAMES, award } from './fire.js';
 import { chip } from './chip.js';
 import { NUMS, flameOf } from './nums.js';
@@ -370,6 +371,12 @@ const item = (k, t, a, right, o = {}) => `<div class="row li"><button data-a="${
 const val = v => `<span class="val dim">${v}</span>${ARR}`;
 const tog = (k, t, a, on, ic, key) => item(k, t, a, '<span class="sw"></span>', { ic, attr: ` role="switch" aria-checked="${!!on}"${key ? ` data-k="${key}"` : ''}` });
 const plural = n => { const a = n % 10, b = n % 100; return a === 1 && b !== 11 ? 'огонёк' : a > 1 && a < 5 && (b < 12 || b > 14) ? 'огонька' : 'огоньков'; };
+/* Куда ведут кнопки из писем: ?go=… */
+const GOTO = {
+  invite: () => sheet('<img class="gpic" src="/map/g-half.webp" alt=""><h2 class="mid big">Кого позовёте?</h2><p class="mid">Выберите друга в списке чатов. Когда он согласится, огонёк загорится.</p><button class="btn" data-a="invite">Выбрать друга</button><button class="btn alt" data-a="copylink">Скопировать ссылку</button><button class="link wide" data-a="close">Не сейчас</button>'),
+  mark: () => GR.acts.mark(), greet: () => LV.acts.greet(), year: () => S.year ? go('year') : toast('Итоги года откроются в декабре'),
+  map: () => S.flames.length ? go('m:' + S.flames[0].id) : GOTO.invite(), story: () => { const f = S.flames.find(x => x.streak > 0); f ? go('s:' + f.id) : GOTO.invite(); }
+};
 const GR = grow({ S: () => S, call: (...a) => call(...a), run: (...a) => run(...a), sheet: h => sheet(h), esc, days, toast: (...a) => toast(...a), hap: (...a) => hap(...a), go: x => go(x), ARR, face: (...a) => face(...a), who: (...a) => who(...a), row: x => pairRowA(x), watch: () => watch(),
   apply: r => { S.flames = S.flames.map(y => y.id === r.id ? { ...y, ...r } : y); closeSheet(); render(); } });
 const LV = live({ S: () => S, set: x => { S = x; }, call: (...a) => call(...a), run: (...a) => run(...a), sheet: h => sheet(h), closeSheet: () => closeSheet(), render: () => render(), esc, inits, days, item, tog, val, eimg: (...a) => eimg(...a), ARR, toast: (...a) => toast(...a), hap: (...a) => hap(...a), ask: t => ask(t), fillPhotos: () => fillPhotos(), tg, can, isPrem });
@@ -456,27 +463,36 @@ function toySheet(g) {
   if (g.ready) loopGift($('#sheet .gan'));
 }
 /* ---- рассылка: черновик живёт в памяти, поэтому не пропадает, пока владелец смотрит письмо в чате ---- */
-const L = { text: '', pic: null, btns: [], id: null, d: null }; let lT;
-const TO = [['app', 'Открыть Seriychik'], ['tree', 'Ёлка'], ['gifts', 'Подарки'], ['awards', 'Награды'], ['url', 'Своя ссылка']];
+const L = { text: '', pic: null, btns: [], id: null, d: null, seg: 'never', days: 3, tpl: null }; let lT;
+const segKey = () => L.seg === 'away' ? 'away:' + L.days : L.seg, segN = (k = segKey()) => L.d?.segs?.[k] ?? 0;
+/* Категории и готовые сообщения. Выбор шаблона заполняет письмо ниже, дальше его можно менять */
+function zovDraw() {
+  const e = $('#lz'); if (!e) return; const g = SEGS.find(x => x.k === L.seg), x = e.querySelector('.zt')?.scrollLeft || 0, old = L.zs === L.seg; L.zs = L.seg;
+  e.innerHTML = `<h2>Кому</h2><div class="zs" role="radiogroup" aria-label="Кому отправить">${SEGS.map(s => `<button role="radio" aria-checked="${s.k === L.seg}" data-a="zseg" data-k="${s.k}"><span>${s.t}</span><b>${L.d ? segN(s.days ? 'away:' + L.days : s.k) : ''}</b></button>`).join('')}</div>
+    <p class="dim small">${g.d}</p>${g.days ? `<div class="zd" role="radiogroup" aria-label="Сколько дней">${g.days.map(n => `<button class="chip" role="radio" aria-checked="${n === L.days}" data-a="zday" data-k="${n}">${days(n)}</button>`).join('')}</div>` : ''}
+    <h2>Готовые сообщения</h2><div class="zt">${ZOV.map((z, i) => [z, i]).filter(([z]) => z.s === L.seg && (!z.end || Date.now() < z.end)).map(([z, i]) => `<button data-a="ztpl" data-k="${i}" aria-pressed="${L.tpl === i}"><img src="/msg/${z.p}.jpg" alt="" loading="lazy"><span>${z.n}</span></button>`).join('')}</div>`; if (old) e.querySelector('.zt').scrollLeft = x;
+}
+const TO = [['app', 'Открыть Seriychik'], ['invite', 'Позвать друга'], ['horns', 'Рожки за друга'], ['mark', 'Знак «Горит с 2026»'], ['map', 'Карта уровней'], ['story', 'Сделать сторис'], ['ub', 'Войти в аккаунт'], ['greet', 'Поздравление в полночь'], ['year', 'Итоги года'], ['tree', 'Ёлка'], ['gifts', 'Подарки'], ['awards', 'Награды'], ['url', 'Своя ссылка']];
 const people = n => `${n} ${n % 10 === 1 && n % 100 !== 11 ? 'человеку' : 'людям'}`;
 const fmt = s => esc(s).replace(/\[([^\]\n]{1,200})\]\((https?:\/\/[^\s)]{1,500})\)/g, '<u>$1</u>').replace(/\*\*(\S(?:[\s\S]*?\S)?)\*\*/g, '<b>$1</b>').replace(/(^|[\s(>])__(\S(?:[\s\S]*?\S)?)__(?=$|[\s.,!?:;)<])/g, '$1<i>$2</i>');
 function mailView() {
   const e = $('#lv'); if (!e) return; const t = L.text.trim(), max = L.pic ? 1024 : 4096;
-  e.innerHTML = L.pic || t || L.btns.length ? `<div class="tgm">${L.pic ? `<img src="${L.pic}" alt="">` : ''}${t ? `<p>${fmt(t)}</p>` : ''}</div>${L.btns.map(b => `<span class="tgb">${esc(b.t || 'Кнопка')}</span>`).join('')}` : '<p class="dim mid small">Здесь появится ваше сообщение</p>';
-  $('#lc').textContent = L.text.length > max * .8 ? `${L.text.length} из ${max}` : ''; $('#lgo').disabled = !L.id;
+  const nm = S.me.name, f1 = S.flames[0], sub = s => s.replaceAll('{имя}', nm).replaceAll('{друг}', f1?.name || 'Аня').replaceAll('{серия}', days(f1?.streak || 12));
+  e.innerHTML = L.pic || t || L.btns.length ? `<div class="tgm">${L.pic ? `<img src="${L.pic}" alt="">` : ''}${t ? `<p>${fmt(sub(t))}</p>` : ''}</div>${L.btns.map(b => `<span class="tgb">${esc(b.t || 'Кнопка')}</span>`).join('')}<span class="tgb off1">Не присылать такое</span>` : '<p class="dim mid small">Здесь появится ваше сообщение</p>';
+  $('#lc').textContent = L.text.length > max * .8 ? `${L.text.length} из ${max}` : ''; $('#lgo').disabled = !L.id || !segN();
 }
 const touched = () => { L.id = null; mailView(); };
 function mailPage() {
-  root.innerHTML = `<h1 class="mid">Рассылка</h1><div id="ls"></div><div class="chatbg" id="lv"></div>
+  root.innerHTML = `<h1 class="mid">Рассылка</h1><div id="ls"></div><div id="lz"></div><h2>Так увидят</h2><div class="chatbg" id="lv"></div>
     <h2>Картинка</h2><div class="box">${L.pic ? '<button class="row" data-a="lnopic"><span class="t red">Убрать картинку</span></button>' : `<label class="row pickf"><span class="t sky2">Выбрать картинку</span><input type="file" accept="image/*" id="lf"></label>`}</div>
-    <h2>Текст</h2><div class="box ltext"><textarea id="lt" rows="5" placeholder="Напишите сообщение" aria-label="Текст рассылки"></textarea><div class="ltools"><button data-a="lfmt" data-k="**" aria-label="Жирный"><b>Ж</b></button><button data-a="lfmt" data-k="__" aria-label="Курсив"><i>К</i></button><button data-a="lfmt" data-k="[" aria-label="Ссылка">Ссылка</button><span class="dim small" id="lc"></span></div></div>
+    <h2>Текст</h2><div class="box ltext"><textarea id="lt" rows="5" placeholder="Напишите сообщение" aria-label="Текст рассылки"></textarea><div class="ltools"><button data-a="lfmt" data-k="**" aria-label="Жирный"><b>Ж</b></button><button data-a="lfmt" data-k="__" aria-label="Курсив"><i>К</i></button><button data-a="lfmt" data-k="[" aria-label="Ссылка">Ссылка</button>${['имя', 'друг', 'серия'].map(k => `<button data-a="lvar" data-k="{${k}}">{${k}}</button>`).join('')}<span class="dim small" id="lc"></span></div></div>
     <h2>Кнопки</h2>${L.btns.map((b, i) => `<div class="box lb"><input data-l="t" data-i="${i}" maxlength="60" placeholder="Текст на кнопке" value="${esc(b.t)}" aria-label="Текст на кнопке"><div class="lto"><span>Куда ведёт</span><select data-l="to" data-i="${i}" aria-label="Куда ведёт">${TO.map(([k, t]) => `<option value="${k}"${k === b.to ? ' selected' : ''}>${t}</option>`).join('')}</select></div>${b.to === 'url' ? `<input data-l="url" data-i="${i}" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="t.me/канал или сайт" value="${esc(b.url || '')}" aria-label="Ссылка">` : ''}<button class="row" data-a="ldel" data-k="${i}"><span class="t red">Удалить кнопку</span></button></div>`).join('')}
     ${L.btns.length < 6 ? '<button class="btn alt" data-a="ladd">Добавить кнопку</button>' : ''}
-    <div class="lgo"><button class="btn alt" data-a="ltest">Сначала отправить себе</button><button class="btn" id="lgo" data-a="lsend">Отправить всем</button><p class="dim small mid">Всем уйдёт ровно то, что пришло вам. Не получат те, кто остановил бота или выключил уведомления.</p></div><div id="lh"></div>`;
+    <div class="lgo"><button class="btn alt" data-a="ltest">Сначала отправить себе</button><button class="btn" id="lgo" data-a="lsend">Отправить</button><p class="dim small mid" id="lw"></p></div><div id="lh"></div>`;
   $('#lt').value = L.text; $('#lt').oninput = e => { L.text = e.target.value; touched(); };
   if ($('#lf')) $('#lf').onchange = e => { const f = e.target.files[0]; if (f) run(null, async () => { L.pic = await shrink(f); touched(); mailPage(); }); };
   root.querySelectorAll('[data-l]').forEach(e => e.addEventListener('input', () => { L.btns[e.dataset.i][e.dataset.l] = e.value; touched(); if (e.dataset.l === 'to') mailPage(); }));
-  mailView(); mailLoad();
+  zovDraw(); mailView(); if (L.d) mailDraw(L.d); mailLoad();
 }
 async function shrink(f) {
   const u = URL.createObjectURL(f), m = new Image(); m.src = u; try { await m.decode(); } catch { throw new Error('Картинка не открылась. Выберите другую.'); } finally { setTimeout(() => URL.revokeObjectURL(u), 5e3); }
@@ -484,11 +500,13 @@ async function shrink(f) {
   const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(m, 0, 0, c.width, c.height); return c.toDataURL('image/jpeg', .9);
 }
 async function mailLoad() { clearTimeout(lT); try { mailDraw(await call('admin/mail')); } catch {} }
+const segT = k => { const [a, n] = String(k || 'all').split(':'), s = SEGS.find(x => x.k === a); return (s?.t || 'Всем') + (n ? ' ' + days(+n) : ''); };
 function mailDraw(d) {
   L.d = d; if (open !== 'mail' || !$('#ls')) return; const now = d.list.find(x => x.status === 'sending'), was = d.list.filter(x => x !== now);
   $('#ls').innerHTML = now ? `<div class="box pad"><b>Отправляем</b><span class="bar"><i style="width:${Math.round((now.sent + now.failed) / Math.max(1, now.total) * 100)}%"></i></span><span class="dim small">${now.sent + now.failed} из ${now.total}</span><button class="link red" data-a="lstop" data-k="${now.id}">Остановить</button></div>` : '';
-  $('#lgo').textContent = `Отправить ${people(d.people)}`;
-  $('#lh').innerHTML = was.length ? `<h2>Прошлые</h2><div class="box">${was.map(x => `<div class="row"><span class="t"><b>${esc(x.title)}</b><span class="dim small wrap">${when(x.created)}${x.status === 'stopped' ? ', остановлена' : ''}. Дошло ${x.sent} из ${x.total}</span></span></div>`).join('')}</div>` : '';
+  zovDraw(); const n = segN(); $('#lgo').textContent = n ? `Отправить ${people(n)}` : 'Сейчас некому'; $('#lgo').disabled = !L.id || !n;
+  $('#lw').textContent = `Уйдёт ровно то, что пришло вам, только имена у каждого свои. Не получат те, кто остановил бота, выключил уведомления или нажал «Не присылать»${d.segs.quit ? ` (таких ${d.segs.quit})` : ''}.${L.seg === 'all' ? '' : ' Кому уже писали за последние 20 часов, пропустим.'}`;
+  $('#lh').innerHTML = was.length ? `<h2>Прошлые</h2><div class="box">${was.map(x => `<div class="row"><span class="t"><b>${esc(x.title)}</b><span class="dim small wrap">${segT(x.seg)}, ${when(x.created)}${x.status === 'stopped' ? ', остановлена' : ''}. Дошло ${x.sent} из ${x.total}</span></span></div>`).join('')}</div>` : '';
   if (now) lT = setTimeout(mailLoad, 2500);
 }
 async function adminList(reset) {
@@ -675,11 +693,15 @@ const acts = {
   toydel: async b => { if (await ask('Убрать подарок из списка? Те, что уже висят на ёлках, останутся.')) run(b, async () => { TL = (await call('admin/toys/del', { id: b.dataset.k })).list; closeSheet(); toysPage(true); toast('Удалено'); }); },
   toyadd: () => { hap(); sheet(`<h2 class="mid big">Коллекционный подарок</h2><p class="mid dim">В Telegram откройте подарок, нажмите «Поделиться» и скопируйте ссылку.</p>${inp('tlink', 'Ссылка', 'placeholder="t.me/nft/SnowGlobe-7" inputmode="url"')}${inp('tprice', 'Цена в звёздах', 'inputmode="numeric" maxlength="5" value="100"')}<button class="btn" data-a="toynew">Добавить</button><button class="btn alt" data-a="close">Отмена</button>`); },
   toynew: b => run(b, async () => { TL = (await call('admin/toys/add', { link: $('#sheet [name=tlink]').value, price: $('#sheet [name=tprice]').value.trim() })).list; closeSheet(); hap('ok'); toysPage(true); toast('Добавлено'); }),
-  mail: () => { hap(); go('mail'); }, lnopic: () => { L.pic = null; touched(); mailPage(); }, ladd: () => { hap(); L.btns.push({ t: '', to: 'app' }); touched(); mailPage(); [...root.querySelectorAll('[data-l=t]')].at(-1)?.focus(); }, ldel: b => { L.btns.splice(+b.dataset.k, 1); touched(); mailPage(); },
+  mail: () => { hap(); go('mail'); }, zseg: b => { hap(); L.seg = b.dataset.k; if (L.d) mailDraw(L.d); else zovDraw(); mailView(); }, zday: b => { hap(); L.days = +b.dataset.k; if (L.d) mailDraw(L.d); mailView(); },
+  ztpl: async b => { hap(); const z = ZOV[b.dataset.k]; if (L.text.trim() && L.tpl === null && !await ask('Заменить то, что вы написали, на готовое сообщение?')) return; run(null, async () => { const r = await fetch(`/msg/${z.p}.jpg`); if (!r.ok) throw new Error('Картинка не загрузилась. Попробуйте ещё раз.'); const bl = await r.blob(), pic = await new Promise((y, n) => { const f = new FileReader(); f.onload = () => y(f.result); f.onerror = n; f.readAsDataURL(bl); }); Object.assign(L, { text: z.t, pic, btns: z.b.map(x => ({ ...x })), tpl: +b.dataset.k, id: null }); const y = scrollY; mailPage(); scrollTo(0, y); }); },
+  lvar: b => { const e = $('#lt'); e.setRangeText(b.dataset.k, e.selectionStart, e.selectionEnd, 'end'); e.focus(); L.text = e.value; touched(); },
+  zgo: b => { hap(); L.seg = b.dataset.k; go('mail'); },
+  lnopic: () => { L.pic = null; touched(); mailPage(); }, ladd: () => { hap(); L.btns.push({ t: '', to: 'app' }); touched(); mailPage(); [...root.querySelectorAll('[data-l=t]')].at(-1)?.focus(); }, ldel: b => { L.btns.splice(+b.dataset.k, 1); touched(); mailPage(); },
   lfmt: b => { const e = $('#lt'), a = e.selectionStart, z = e.selectionEnd, s = e.value.slice(a, z).trim() || 'текст', k = b.dataset.k, r = k === '[' ? `[${s}](https://)` : k + s + k; e.setRangeText(r, a, z, 'end'); e.focus(); if (k === '[') e.setSelectionRange(a + r.length - 1, a + r.length - 1); L.text = e.value; touched(); },
   ltest: b => run(b, async () => { const r = await call('admin/mail/test', { text: L.text, pic: L.pic, btns: L.btns }); L.id = r.id; mailView(); hap('ok'); toast('Отправлено вам. Посмотрите чат с ботом'); }),
-  lsend: () => { hap(); sheet(`<h2 class="mid big">Отправить ${people(L.d?.people ?? 0)}?</h2><p class="mid">Отменить отправленное не получится.</p><button class="btn" data-a="lgo">Отправить</button><button class="btn alt" data-a="close">Пока нет</button>`); },
-  lgo: b => run(b, async () => { const d = await call('admin/mail/send', { id: L.id }); Object.assign(L, { text: '', pic: null, btns: [], id: null }); closeSheet(); hap('ok'); scrollTo(0, 0); mailPage(); mailDraw(d); }),
+  lsend: () => { hap(); sheet(`<h2 class="mid big">Отправить ${people(segN())}?</h2><p class="mid">Кому: ${SEGS.find(x => x.k === L.seg).t.toLowerCase()}${L.seg === 'away' ? ', ' + days(L.days) : ''}.</p><p class="mid">Отменить отправленное не получится.</p><button class="btn" data-a="lgo">Отправить</button><button class="btn alt" data-a="close">Пока нет</button>`); },
+  lgo: b => run(b, async () => { const d = await call('admin/mail/send', { id: L.id, seg: segKey() }); Object.assign(L, { text: '', pic: null, btns: [], id: null, tpl: null }); closeSheet(); hap('ok'); scrollTo(0, 0); mailPage(); mailDraw(d); }),
   lstop: b => run(b, async () => { mailDraw(await call('admin/mail/stop', { id: b.dataset.k })); toast('Рассылка остановлена'); }),
   admin: () => { hap(); go('admin'); }, person: b => { hap(); go('u:' + b.dataset.k); }, atab: b => { hap(); A.tab = b.dataset.k; A.page = 0; adminList(true); }, asort: b => { hap(); A.sort = b.dataset.k; A.page = 0; adminList(true); }, amore: b => run(b, async () => { A.page++; await adminList(); }),
   tgopen: b => { const u = 'https://t.me/' + b.dataset.k; tg?.openTelegramLink ? tg.openTelegramLink(u) : window.open(u); },
@@ -759,7 +781,7 @@ async function boot() {
     const inv = sp.match(/^i_(\w{16})$/);
     if (inv) { const o = await call('invite?t=' + inv[1]); sheet(`<img class="gpic" src="/map/g-half.webp" alt=""><h2 class="mid big">${esc(o.name)} держит половину огонька</h2><p class="mid">Вторая половина ваша. Зажгите её и пишите друг другу каждый день.</p>${o.fresh ? '<p class="note mid">🎁 Вы здесь впервые, поэтому оба получите рожки для Серийчика.</p>' : ''}<button class="btn" data-a="accept" data-t="${inv[1]}">Зажечь вторую половину</button><button class="btn alt" data-a="close">Отказаться</button>`); }
     else if (q.get('ub') || sp === 'ub') { if (S.me.ub_on) ubSheet(await call('ub', { op: 'status' })); else await offer(true); }
-    else if (q.get('go') === 'horns') GR.hornsSheet(q.get('f'));
+    else if (q.get('go') === 'horns') GR.hornsSheet(q.get('f')); else if (GOTO[q.get('go')]) GOTO[q.get('go')]();
     else if (!open) setTimeout(() => offer().catch(() => {}), 900);
   } catch (e) { if (e.gate) return; if (S) return toast(e.message); root.innerHTML = `<div class="empty"><h1>Не получилось открыть</h1><p class="dim">${esc(e.message)}</p><button class="btn" data-a="retry">Попробовать ещё раз</button></div>`; }
 }
