@@ -8,6 +8,7 @@ import { emojiAdmin, setEmoji } from './emoji.js';
 import { board } from './points.js';
 import * as G from './gifts.js';
 import { stickers } from './stickers.js';
+import { tree, treeUrl, takeOff, toyGiver, spot } from './tree.js';
 import { gate, channel, channelAdmin } from './channel.js';
 import { flamesMsg, appUrl, profileUrl, botInfo, inviteUrl, shareUrl, checkin } from './bot.js';
 
@@ -71,6 +72,7 @@ export async function api(env, req, url, later = p => p) {
   if (path.startsWith('admin/')) return isOwner(env, me.id) && !post ? admin(env, path.slice(6), url.searchParams, json, bad) : bad('Нет такого адреса.', 404);
   if (!post) {
     if (path === 'me') return json(await state(env, me));
+    if (path === 'tree') { const x = await tree(env, me, url.searchParams.get('p')); return x ? json(x) : bad('Ёлка не найдена. Возможно, хозяин сменил ссылку.', 404); }
     if (path === 'gifts') return json({ list: (await G.catalog(env)).map(({ file, ...g }) => g) });
     if (path === 'giftstatus') { const o = await G.getGift(env, url.searchParams.get('o') || ''); return o?.uid === me.id ? json({ status: o.status }) : bad('Заказ не найден.', 404); }
     if (path === 'flame') {
@@ -87,7 +89,8 @@ export async function api(env, req, url, later = p => p) {
     /* Фото берём у Telegram на лету и не храним. Видят его только двое участников огонька */
     if (path === 'photo') {
       let who; const slug = url.searchParams.get('p');
-      if (url.searchParams.get('u') && isOwner(env, me.id)) who = Number(url.searchParams.get('u'));
+      if (url.searchParams.get('t')) who = await toyGiver(env, url.searchParams.get('t'));
+      else if (url.searchParams.get('u') && isOwner(env, me.id)) who = Number(url.searchParams.get('u'));
       else if (slug) who = (await E.bySlug(env, slug))?.id;
       else { const f = await E.myFlame(env, url.searchParams.get('id'), me.id); who = f && (url.searchParams.get('who') === 'me' ? me.id : E.other(f, me.id)); }
       if (!who) return bad('Огонёк не найден.', 404);
@@ -126,6 +129,13 @@ export async function api(env, req, url, later = p => p) {
       const r = body.chat ? await tg(env, 'sendInvoice', { chat_id: me.id, ...o.bill }) : await tg(env, 'createInvoiceLink', o.bill);
       return r.ok ? json({ id: o.id, ...(!body.chat && { link: r.result }) }) : bad('Telegram не создал счёт. Попробуйте ещё раз.');
     }
+    case 'hang': {
+      const peer = await E.bySlug(env, body.p); if (!peer) return bad('Ёлка не найдена. Возможно, хозяин сменил ссылку.', 404);
+      const o = await G.order(env, me, null, String(body.gift || ''), body.text, { peer, anon: body.anon === true, ...spot(body.a, body.y) }); if (o.error) return bad(o.error);
+      const r = body.chat ? await tg(env, 'sendInvoice', { chat_id: me.id, ...o.bill }) : await tg(env, 'createInvoiceLink', o.bill);
+      return r.ok ? json({ id: o.id, ...(!body.chat && { link: r.result }) }) : bad('Telegram не создал счёт. Попробуйте ещё раз.');
+    }
+    case 'takeoff': return await takeOff(env, me.id, String(body.id || '')) ? json({ ok: true }) : bad('Игрушка не найдена.', 404);
     case 'nudge': {
       const f = await flame(); if (!f) return bad('Огонёк не найден или завершён.', 404);
       const p = await E.getUser(env, E.other(f, me.id)), v = await view(env, f, me.id, p);
@@ -138,7 +148,7 @@ export async function api(env, req, url, later = p => p) {
     case 'sendcard': {
       const c = await env.DB.prepare('SELECT id FROM cards WHERE id=? AND uid=?').bind(String(body.card || ''), me.id).first(); if (!c) return bad('Карточка устарела. Создайте её заново.', 404);
       const u = `${env.PUBLIC_URL}/s/${c.id}.jpg`, b = await botInfo(env);
-      const r = await tg(env, 'savePreparedInlineMessage', { user_id: me.id, allow_user_chats: true, allow_group_chats: true, allow_channel_chats: true, result: { type: 'photo', id: c.id, photo_url: u, thumbnail_url: u, photo_width: 1080, photo_height: 1920, reply_markup: { inline_keyboard: [[{ text: '🔥 Зажечь свой огонёк', url: inviteUrl(b.username, me) }]] } } });
+      const r = await tg(env, 'savePreparedInlineMessage', { user_id: me.id, allow_user_chats: true, allow_group_chats: true, allow_channel_chats: true, result: { type: 'photo', id: c.id, photo_url: u, thumbnail_url: u, photo_width: 1080, photo_height: 1920, ...(body.tree && { caption: 'Моя ёлка 🎄 Повесьте на неё подарок' }), reply_markup: { inline_keyboard: [[body.tree ? { text: '🎄 Повесить подарок', url: await treeUrl(env, me) } : { text: '🔥 Зажечь свой огонёк', url: inviteUrl(b.username, me) }]] } } });
       return r.ok ? json({ id: r.result.id }) : bad('Telegram не принял карточку. Попробуйте «Скачать».');
     }
     case 'ask': {

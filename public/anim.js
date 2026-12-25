@@ -18,3 +18,12 @@ let shown = [];
 export function showGifts(box) { stopGifts(); shown = [...box.querySelectorAll('.gan')]; shown.forEach(e => eye.observe(e)); }
 export function stopGifts() { shown.forEach(async e => { eye.unobserve(e); (await live.get(e))?.kill?.(); }); shown = []; }
 export const loopGift = async el => (await mount(el, true))?.play();
+/* Неподвижная картинка подарка: рисуем анимацию один раз и дальше показываем как обычное изображение */
+const stills = new Map();
+export const still = (id, kind) => { if (!stills.has(id)) stills.set(id, (async () => {
+  if (kind === 'webp') return '/g/' + id; if (kind === 'webm') return null;
+  const [L, t] = await Promise.all([player(), file(id)]), box = document.createElement('div'); box.style.cssText = 'position:fixed;left:-999px;top:0;width:256px;height:256px'; document.body.append(box);
+  try { const a = L.loadAnimation({ container: box, renderer: 'svg', loop: false, autoplay: false, animationData: JSON.parse(t) }); a.goToAndStop(Math.floor(a.totalFrames * .72), true); const v = box.querySelector('svg'); v.setAttribute('width', 256); v.setAttribute('height', 256); v.setAttribute('xmlns', 'http://www.w3.org/2000/svg'); const u = URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(v)], { type: 'image/svg+xml' })), m = new Image(); m.src = u; await m.decode();
+    /* В растр: десятки одинаковых игрушек не должны каждый раз рисовать вектор */
+    const c = document.createElement('canvas'); c.width = c.height = 256; c.getContext('2d').drawImage(m, 0, 0, 256, 256); a.destroy(); URL.revokeObjectURL(u); const b = await new Promise(r => c.toBlob(r, 'image/png')); return b ? URL.createObjectURL(b) : null; } finally { box.remove(); }
+})().catch(() => { stills.delete(id); return null; })); return stills.get(id); };

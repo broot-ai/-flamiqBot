@@ -7,6 +7,7 @@ import { setEmoji } from './emoji.js';
 import { act, board, kindOf } from './points.js';
 import * as G from './gifts.js';
 import { showStickers } from './stickers.js';
+import { treeUrl } from './tree.js';
 import { gate, gateMsg, onChannel, fromPost, okMsg } from './channel.js';
 
 export const inviteUrl = (bot, u) => `https://t.me/${bot}?start=i_${u.link}`;
@@ -20,7 +21,7 @@ export async function meta(env, k) { return (await env.DB.prepare('SELECT v FROM
 const setMeta = (env, k, v) => env.DB.prepare('INSERT INTO meta(k,v) VALUES(?1,?2) ON CONFLICT(k) DO UPDATE SET v=?2').bind(k, v).run();
 export const botInfo = async env => JSON.parse(await meta(env, 'bot') || '{}');
 
-const SETUP = '4';
+const SETUP = '5';
 /* Бот сам прописывает вебхук, команды и кнопку меню, как только появляется BOT_TOKEN */
 export async function ensureSetup(env, refresh) {
   if (!env.BOT_TOKEN) return false;
@@ -31,7 +32,7 @@ export async function ensureSetup(env, refresh) {
   if (done) return true;
   const hook = await tg(env, 'setWebhook', { url: env.PUBLIC_URL + '/tg', secret_token: await hookSecret(env), max_connections: 40, allowed_updates: ['message', 'callback_query', 'inline_query', 'my_chat_member', 'business_connection', 'business_message', 'pre_checkout_query'] });
   if (!hook.ok) return `setWebhook: ${hook.error_code} ${hook.description}`;
-  await tg(env, 'setMyCommands', { commands: [['flames', 'Мои огоньки'], ['create', 'Позвать друга'], ['awards', 'Очки, задания и награды'], ['gifts', 'Подарить другу подарок'], ['stickers', 'Анимированные стикеры'], ['business', 'Автоматический учёт и огонёк в имени'], ['userbot', 'Огонёк у имён друзей'], ['commands', 'Команды через точку в чатах'], ['privacy', 'Какие данные хранятся'], ['help', 'Как это работает']].map(([command, description]) => ({ command, description })) });
+  await tg(env, 'setMyCommands', { commands: [['flames', 'Мои огоньки'], ['create', 'Позвать друга'], ['awards', 'Очки, задания и награды'], ['tree', 'Моя ёлка'], ['gifts', 'Подарить другу подарок'], ['stickers', 'Анимированные стикеры'], ['business', 'Автоматический учёт и огонёк в имени'], ['userbot', 'Огонёк у имён друзей'], ['commands', 'Команды через точку в чатах'], ['privacy', 'Какие данные хранятся'], ['help', 'Как это работает']].map(([command, description]) => ({ command, description })) });
   await tg(env, 'setChatMenuButton', { menu_button: { type: 'web_app', text: 'Огоньки', web_app: { url: env.PUBLIC_URL + '/' } } });
   await tg(env, 'setMyShortDescription', { short_description: 'Огонёк на двоих: держите серию каждый день' });
   await tg(env, 'setMyDescription', { description: 'Огонёк на двоих. Отмечайтесь оба каждый день, и серия растёт. Пропустили день — огонёк гаснет.' });
@@ -75,11 +76,13 @@ async function onMessage(env, m) {
   if (c !== '/privacy') { const g = await gate(env, me.id); if (g) return say(env, me.id, gateMsg(g, c === '/start' && /^i_\w{16}$/.test(arg || '') ? arg : '')); }
   if (c === '/start' && arg?.startsWith('i_')) return showInvite(env, me, arg.slice(2));
   if (c === '/start' && arg?.startsWith('p_')) return say(env, me.id, 'Откройте профиль в приложении.', [[app(env, 'Открыть профиль', '?p=' + encodeURIComponent(arg.slice(2)))]]);
+  if (c === '/start' && /^t_[A-Za-z0-9]{10}$/.test(arg || '')) return say(env, me.id, 'Вас позвали нарядить ёлку 🎄', [[app(env, 'Открыть ёлку', '?t=' + arg.slice(2))]]);
   if (c === '/start' && arg === 'how') return say(env, me.id, 'Огонёк горит, пока вы пишете друг другу. Посмотрите, что будет, если замолчать.', [[app(env, 'Как это работает', '?how=1')]]);
   const A = (...x) => app(env, ...x), share = () => shareUrl(bot, me);
   if (c === '/commands') return say(env, me.id, M.commands(A, LIST));
   if (c === '/awards') return say(env, me.id, M.awardsMsg(A, await board(env, me), await mineAwards(env, me.id)));
   if (c === '/gifts') return say(env, me.id, await giftFriends(env, me));
+  if (c === '/tree') { const u = await treeUrl(env, me); return say(env, me.id, M.treeMsg(A, u, 'https://t.me/share/url?url=' + encodeURIComponent(u) + '&text=' + encodeURIComponent('Это моя ёлка 🎄 Повесь на неё подарок'))); }
   if (c === '/stickers') return showStickers(env, me.id);
   if (c === '/create') return say(env, me.id, M.create(inviteUrl(bot, me), share()));
   if (c === '/flames') return say(env, me.id, await flamesMsg(env, me));

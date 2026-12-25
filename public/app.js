@@ -1,6 +1,7 @@
 import { flame, cube, icon, NAMES, award } from './fire.js';
 import { grabbable, letGo, warmUp } from './grab.js';
 import { showGifts, stopGifts, loopGift } from './anim.js';
+import { treePage } from './tree.js';
 import { helps } from './help.js';
 import { TEMPLATES, render as paint } from './story.js';
 const tg = window.Telegram?.WebApp, $ = s => document.querySelector(s), root = $('#app'), nav = $('#nav');
@@ -9,7 +10,7 @@ const days = (n, only) => { const a = n % 10, b = n % 100, w = a === 1 && b !== 
 const left = m => { const h = Math.floor(m / 60), r = m % 60; return [h && h + ' ч', (r || !h) && r + ' мин'].filter(Boolean).join(' '); };
 const hap = (t = 'light') => { try { t === 'ok' ? tg.HapticFeedback.notificationOccurred('success') : t === 'err' ? tg.HapticFeedback.notificationOccurred('error') : tg.HapticFeedback.impactOccurred(t); } catch {} };
 const q = new URLSearchParams(location.search);
-let S, tab = q.get('tab') || 'home', open = q.get('f') || (q.get('how') ? 'how' : q.get('emoji') ? 'glass' : q.get('admin') === 'emoji' ? 'emoji' : q.get('admin') ? 'admin' : q.get('p') ? 'p:' + q.get('p') : null), F, busy = false, tt;
+let S, tab = q.get('tab') || 'home', open = q.get('f') || (q.get('t') ? 't:' + q.get('t') : q.get('how') ? 'how' : q.get('emoji') ? 'glass' : q.get('admin') === 'emoji' ? 'emoji' : q.get('admin') ? 'admin' : q.get('p') ? 'p:' + q.get('p') : null), F, busy = false, tt;
 
 async function call(path, body) {
   let r; try { r = await fetch('/api/' + path, { method: body ? 'POST' : 'GET', headers: { 'x-init-data': tg?.initData || '', 'content-type': 'application/json' }, body: body && JSON.stringify(body) }); } catch { throw new Error('Нет связи. Проверьте интернет и попробуйте ещё раз.'); }
@@ -41,9 +42,9 @@ $('#sheet').addEventListener('touchmove', e => {
   if (!box?.contains(e.target) || max < 1 || (up ? box.scrollTop >= max - 1 : box.scrollTop <= 0)) if (e.cancelable) e.preventDefault();
 }, { passive: false });
 function back() { try { open || !$('#sheet').hidden ? tg.BackButton.show() : tg.BackButton.hide(); } catch {} }
-let trail = [];
+let trail = [], Y = null;
 const go = to => { $('#sheet').hidden = true; trail.push(open); open = to; scrollTo(0, 0); render(); };
-const goBack = () => { if (!$('#sheet').hidden) return closeSheet(); open = trail.pop() || null; scrollTo(0, 0); render(); };
+const goBack = () => { if (!$('#sheet').hidden) return closeSheet(); if (Y?.back()) return; open = trail.pop() || null; scrollTo(0, 0); render(); };
 
 /* Тепло огонька: 1 — горит, 0 — почти погас. Первые 12 часов дня горит ровно, потом сереет к полуночи */
 const pairRow = f => `<div class="two"><button class="btn alt" data-a="story" data-id="${f.id}">Создать сторис</button><button class="btn alt" data-a="open" data-id="${f.id}">Календарь</button></div>`;
@@ -169,13 +170,27 @@ function giftSheet(g) {
   sheet(`<div class="bigaw">${gan(g, 'big')}</div><h2 class="mid big">Кому: ${esc(f.name)}</h2><p class="mid">Вам <b class="hot">+${pts(g.stars)}</b> к наградам</p>${inp('gtext', 'Подпись, если хотите', 'maxlength="80" placeholder="С праздником!" enterkeyhint="done"').replace('autocapitalize="off"', '')}
     <button class="btn" data-a="pay" data-k="${g.id}">Подарить за ${g.stars} ${STAR}</button><button class="btn alt" data-a="close">Не сейчас</button><p class="dim small mid" style="margin:12px 0 0">Подарок придёт от Flamiq с вашим именем в подписи.</p>`); loopGift($('#sheet .gan'));
 }
+/* ---- ёлка ---- */
+const pics = new Map(), pic = p => { if (!pics.has(p)) pics.set(p, fetch('/api/' + p, { headers: { 'x-init-data': tg?.initData || '' } }).then(async r => r.status === 200 ? URL.createObjectURL(await r.blob()) : null).catch(() => null)); return pics.get(p); };
+const tgLink = u => tg?.openTelegramLink ? tg.openTelegramLink(u) : window.open(u);
+const fir = slug => { Y = treePage({ call, esc, inits, sheet, closeSheet, hap, toast, run, pts, STAR, gan, invoice, ask, tgLink, pic, share: T => tgLink(T.share), catalog: async () => GL?.length ? GL : GL = (await call('gifts')).list, story: async (cv, T) => {
+  if (!can('7.8') || !tg.shareToStory) throw new Error('Обновите Telegram, чтобы выкладывать сторис.');
+  const blob = await new Promise(r => cv.toBlob(r, 'image/jpeg', .9)); let r; try { r = await fetch('/api/card', { method: 'POST', headers: { 'x-init-data': tg?.initData || '', 'content-type': 'image/jpeg' }, body: blob }); } catch { throw new Error('Нет связи. Проверьте интернет и попробуйте ещё раз.'); }
+  const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || 'Не удалось подготовить картинку.'); const prem = !!tg.initDataUnsafe?.user?.is_premium;
+  tg.shareToStory(j.url, { text: 'Моя ёлка 🎄 Повесь на неё подарок' + (prem ? '' : ' ' + T.link), ...(prem && { widget_link: { url: T.link, name: 'Повесить подарок' } }) });
+} }, root, slug); };
 const wait = ms => new Promise(r => setTimeout(r, ms));
-async function pay(b) {
-  const g = GL.find(x => x.id === b.dataset.k), f = S.flames.find(x => x.id === GF), text = $('#sheet [name=gtext]')?.value || '', inside = can('6.1') && tg.openInvoice;
-  const o = await call('gift', { id: f.id, gift: g.id, text, ...(!inside && { chat: true }) });
-  if (!inside) { closeSheet(); return toast('Счёт отправлен в чат с ботом'); }
-  const how = await new Promise(r => tg.openInvoice(o.link, r)); if (how === 'cancelled') return; if (how === 'failed') throw new Error('Оплата не прошла. Звёзды не списаны.');
+/* Счёт и ожидание результата. make(chat) создаёт заказ; chat — старый Telegram, счёт уходит сообщением */
+async function invoice(b, make) {
+  const inside = can('6.1') && tg.openInvoice, o = await make(!inside); if (!inside) return 'chat';
+  const how = await new Promise(r => tg.openInvoice(o.link, r)); if (how === 'cancelled') return how; if (how === 'failed') throw new Error('Оплата не прошла. Звёзды не списаны.');
   b.textContent = 'Отправляем…'; let st = ''; for (let i = 0; i < 12 && !['sent', 'refunded'].includes(st); i++) { await wait(900); st = (await call('giftstatus?o=' + o.id).catch(() => ({}))).status || ''; }
+  return st;
+}
+async function pay(b) {
+  const g = GL.find(x => x.id === b.dataset.k), f = S.flames.find(x => x.id === GF), text = $('#sheet [name=gtext]')?.value || '';
+  const st = await invoice(b, chat => call('gift', { id: f.id, gift: g.id, text, ...(chat && { chat }) }));
+  if (st === 'cancelled') return; if (st === 'chat') { closeSheet(); return toast('Счёт отправлен в чат с ботом'); }
   if (st === 'sent') { hap('ok'); S = await call('me'); render(); sheet(`<div class="bigaw">${gan(g, 'big')}</div><h2 class="mid big">Подарок у друга</h2><p class="mid">${esc(f.name)} уже видит его в Telegram. Вам <b class="hot">+${pts(g.stars)}</b>.</p><button class="btn" data-a="tab" data-k="awards">Посмотреть награды</button><button class="btn alt" data-a="close">Готово</button>`); loopGift($('#sheet .gan')); }
   else if (st === 'refunded') { closeSheet(); hap('err'); toast('Подарок не дошёл, звёзды вернулись'); } else { closeSheet(); toast('Подарок в пути. Результат напишем в чат'); }
 }
@@ -356,11 +371,11 @@ function cmdsPage() {
 }
 function render() {
   back(); nav.hidden = !!open; clearTimeout(demoT);
-  letGo(); stopGifts();
-  nav.innerHTML = [['home', 'Огоньки', IC.me[1]], ['awards', 'Награды', '<path d="M7 3h10v2h3.500v2.500A4.500 4.500 0 0 1 16.500 12 5 5 0 0 1 13.200 14v3H16v3H8v-3h2.800v-3a5 5 0 0 1-3.300-2A4.500 4.500 0 0 1 3.500 7.500V5H7Zm0 4H5.500c0 1.300.6 2.200 1.600 2.600ZM17 7v2.600c1-.4 1.500-1.300 1.500-2.600Z"/>'], ['gifts', 'Подарки', GIFT], ['me', 'Профиль', '<circle cx="12" cy="7.500" r="4.200"/><path d="M3.800 20.500c0-4.200 3.500-7 8.200-7s8.200 2.800 8.200 7z"/>']].map(([k, t, p]) => `<button data-a="tab" data-k="${k}"${k === tab ? ' aria-current="page"' : ''}><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">${p}</svg>${t}</button>`).join('');
-  if (open === 'how') return howPage(); if (open === 'links') return linksPage(); if (open === 'cmds') return cmdsPage(); if (open === 'admin') return adminPage(); if (open === 'glass') return emojiPage(); if (open === 'emoji') return adminEmoji(); if (open?.startsWith('u:')) return personPage(open.slice(2)); if (open?.startsWith('p:')) return profilePage(open.slice(2)); if (open?.startsWith('s:')) return storyPage(open.slice(2)); if (open) return flamePage(); ({ home, awards, gifts, me: profile }[tab] || home)();
+  letGo(); stopGifts(); Y?.end(); Y = null;
+  nav.innerHTML = [['home', 'Огоньки', IC.me[1]], ['awards', 'Награды', '<path d="M7 3h10v2h3.500v2.500A4.500 4.500 0 0 1 16.500 12 5 5 0 0 1 13.200 14v3H16v3H8v-3h2.800v-3a5 5 0 0 1-3.300-2A4.500 4.500 0 0 1 3.500 7.500V5H7Zm0 4H5.500c0 1.300.6 2.200 1.600 2.600ZM17 7v2.600c1-.4 1.500-1.300 1.500-2.600Z"/>'], ['tree', 'Ёлка', '<path d="M12 1.800 7 8.500h2.200L5.300 14h2.500L3.500 19.500h7V22h3v-2.500h7L16.200 14h2.500l-3.900-5.500H17z"/>'], ['gifts', 'Подарки', GIFT], ['me', 'Профиль', '<circle cx="12" cy="7.500" r="4.200"/><path d="M3.800 20.500c0-4.200 3.500-7 8.200-7s8.200 2.800 8.200 7z"/>']].map(([k, t, p]) => `<button data-a="tab" data-k="${k}"${k === tab ? ' aria-current="page"' : ''}><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">${p}</svg>${t}</button>`).join('');
+  if (open === 'how') return howPage(); if (open === 'links') return linksPage(); if (open === 'cmds') return cmdsPage(); if (open === 'admin') return adminPage(); if (open === 'glass') return emojiPage(); if (open === 'emoji') return adminEmoji(); if (open?.startsWith('u:')) return personPage(open.slice(2)); if (open?.startsWith('t:')) return fir(open.slice(2)); if (open?.startsWith('p:')) return profilePage(open.slice(2)); if (open?.startsWith('s:')) return storyPage(open.slice(2)); if (open) return flamePage(); ({ home, awards, tree: () => fir(), gifts, me: profile }[tab] || home)();
 }
-const refresh = async () => { S = await call('me'); if ($('#sheet').hidden) render(); };
+const refresh = async () => { S = await call('me'); if ($('#sheet').hidden && !Y) render(); };
 
 const inp = (n, label, attr) => `<label class="fld"><span>${label}</span><input name="${n}" ${attr} autocapitalize="off" autocorrect="off" spellcheck="false"></label>`;
 /* ---- вид огонька: место и цифры ---- */
@@ -520,7 +535,7 @@ async function boot() {
     S = await call('me');
     const tz = Intl.DateTimeFormat().resolvedOptions().timeZone; if (!S.me.tz_set && tz) S = await call('settings', { tz });
     render();
-    const sp = tg.initDataUnsafe?.start_param || ''; if (sp === 'how') go('how'); else if (/^p_[A-Za-z0-9]{10}$/.test(sp)) go('p:' + sp.slice(2));
+    const sp = tg.initDataUnsafe?.start_param || ''; if (sp === 'how') go('how'); else if (/^p_[A-Za-z0-9]{10}$/.test(sp)) go('p:' + sp.slice(2)); else if (/^t_[A-Za-z0-9]{10}$/.test(sp)) go('t:' + sp.slice(2));
     const inv = sp.match(/^i_(\w{16})$/);
     if (inv) { const o = await call('invite?t=' + inv[1]); sheet(`<h2>${esc(o.name)} зовёт вас держать огонёк</h2><p>Отмечайтесь оба каждый день, и серия будет расти.</p><button class="btn" data-a="accept" data-t="${inv[1]}">Зажечь огонёк</button><button class="btn alt" data-a="close">Отказаться</button>`); }
     else if (q.get('ub') || sp === 'ub') { if (S.me.ub_on) ubSheet(await call('ub', { op: 'status' })); else await offer(true); }

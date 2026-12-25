@@ -32,13 +32,14 @@ export async function giftFile(env, id) {
   return { type, data };
 }
 
-export async function order(env, me, f, gift, text = '') {
+/* t — игрушка на ёлку: { peer, a, y, anon }. Тогда общий огонёк не нужен */
+export async function order(env, me, f, gift, text = '', t = null) {
   const g = (await catalog(env)).find(x => x.id === gift); if (!g) return { error: 'Этот подарок закончился. Выберите другой.' };
-  const p = await E.getUser(env, E.other(f, me.id)); if (!p) return { error: 'Друг удалил аккаунт во Flamiq.' };
+  const p = t ? t.peer : await E.getUser(env, E.other(f, me.id)); if (!p) return { error: 'Друг удалил аккаунт во Flamiq.' };
   const n = await env.DB.prepare('SELECT COUNT(*) n FROM gifts WHERE uid=? AND created>?').bind(me.id, Date.now() - 36e5).first(); if (n.n >= 40) return { error: 'Слишком много попыток. Попробуйте через час.' };
   const id = rid(16), now = Date.now(); text = [...String(text || '').replace(/\s+/g, ' ').trim()].slice(0, 80).join('');
-  await env.DB.prepare('INSERT INTO gifts(id,uid,peer,flame,gift,stars,text,created,updated) VALUES(?,?,?,?,?,?,?,?,?)').bind(id, me.id, p.id, f.id, g.id, g.stars, text, now, now).run();
-  const to = p.first_name || 'друга', bill = { title: 'Подарок для друга', description: `${g.e} Получит ${to}. Вам +${g.stars} к очкам наград. Не дойдёт — звёзды вернутся.`.slice(0, 255), payload: 'gift:' + id, currency: 'XTR', prices: [{ label: 'Подарок ' + g.e, amount: g.stars }] };
+  await env.DB.prepare('INSERT INTO gifts(id,uid,peer,flame,gift,stars,text,created,updated,tree,anon,a,y,e,kind) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)').bind(id, me.id, p.id, f?.id || '', g.id, g.stars, text, now, now, t ? 1 : 0, t?.anon ? 1 : 0, t?.a ?? null, t?.y ?? null, g.e, g.kind).run();
+  const to = p.first_name || 'друга', bill = { title: t ? 'Игрушка на ёлку' : 'Подарок для друга', description: `${g.e} Получит ${to}.${p.id === me.id ? '' : ` Вам +${g.stars} к очкам наград.`} Не дойдёт — звёзды вернутся.`.slice(0, 255), payload: 'gift:' + id, currency: 'XTR', prices: [{ label: 'Подарок ' + g.e, amount: g.stars }] };
   return { id, bill };
 }
 /* Последняя проверка перед оплатой: Telegram ждёт ответа 10 секунд */
@@ -60,12 +61,17 @@ export async function onPaid(env, m) {
   const r = await tg(env, 'refundStarPayment', { user_id: m.from.id, telegram_payment_charge_id: charge });
   if (!r.ok && !/ALREADY_REFUNDED/i.test(r.description || '')) throw new Error('refund: ' + r.description);
 }
+const cut = s => [...s].slice(0, 128).join('');
 export async function deliver(env, id) {
   if (!await set(env, id, 'paid', 'sending')) return;
   const o = await getGift(env, id), me = await E.getUser(env, o.uid), name = [...(me?.first_name || 'Друг')].slice(0, 40).join('');
-  const r = await tg(env, 'sendGift', { user_id: o.peer, gift_id: o.gift, text: o.text ? `${name}: ${o.text}` : `От ${name} 🔥` }), A = (...x) => app(env, ...x);
+  const r = await tg(env, 'sendGift', { user_id: o.peer, gift_id: o.gift, text: cut(o.tree ? `🎄 ${o.anon ? 'Тайный друг' : name}: ${o.text || 'на вашу ёлку'}` : o.text ? `${name}: ${o.text}` : `От ${name} 🔥`) }), A = (...x) => app(env, ...x);
   if (r.ok) {
-    await set(env, id, 'sending', 'sent'); await give(env, o.uid, 'g:' + id, o.stars);
+    await set(env, id, 'sending', 'sent'); if (o.uid !== o.peer) await give(env, o.uid, 'g:' + id, o.stars);
+    if (o.tree) {
+      const p = await E.getUser(env, o.peer); if (o.uid === o.peer) return;
+      if (p && !p.blocked) await say(env, p.id, M.toyHung(A, o.anon ? 'Тайный друг' : me?.first_name, o));
+    }
     return say(env, o.uid, M.giftSent(A, (await E.getUser(env, o.peer))?.first_name, o.stars));
   }
   if (r.error_code === 429) return set(env, id, 'sending', 'paid');
@@ -79,7 +85,7 @@ async function doubt(env, id) {
 }
 /* Решение владельца по спорному заказу */
 export async function settleGift(env, id, ok) {
-  if (ok) { if (!await set(env, id, 'check', 'sent')) return false; const o = await getGift(env, id); await give(env, o.uid, 'g:' + id, o.stars); return true; }
+  if (ok) { if (!await set(env, id, 'check', 'sent')) return false; const o = await getGift(env, id); if (o.uid !== o.peer) await give(env, o.uid, 'g:' + id, o.stars); return true; }
   if (!await set(env, id, 'check', 'refund')) return false; await refund(env, id); return true;
 }
 async function refund(env, id) {

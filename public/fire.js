@@ -21,9 +21,9 @@ function make(sc) {
   const gl = cv.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: false });
   const fallback = () => { stage.innerHTML = sc.fallback; };
   let val = sc.start, want = sc.start, src = null;
-  if (!gl) { fallback(); return { el: stage, down() {}, drag() {}, drop() {}, ready: () => false, rest: () => true, dye() {}, set() {}, kick() {}, picture() {}, async snap() { return null; } }; }
+  if (!gl) { fallback(); return { el: stage, mat: null, onTick() {}, face() {}, down() {}, drag() {}, drop() {}, ready: () => false, rest: () => true, dye() {}, set() {}, kick() {}, picture() {}, async snap() { return null; } }; }
   const full = Math.min(devicePixelRatio || 1, 2);
-  let prog, uRes, uRot, uT, uV, uC, hue = sc.hue ? 3 : 0, low = full * (sc.low || 1), scale = full, dirty = true, slow = 0, ready = false;
+  let prog, uRes, uRot, uT, uV, uC, hue = sc.hue ? 3 : 0, low = full * (sc.low || 1), scale = sc.still ? full : low, dirty = true, slow = 0, ready = false;
   const spots = sc.spots, proj = v => { const k = 1 / ((CAM - v[2]) * sc.F); return [.5 + v[0] * k * .5, .5 - (v[1] * k) * .5]; };
   function star(x,y,r,a){const c=sc.star;
     const gr=g2.createRadialGradient(x,y,0,x,y,r*1.7);
@@ -49,13 +49,13 @@ void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.-
     gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, sc.fs)); gl.linkProgram(prog);
     if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) { console.error(gl.getProgramInfoLog(prog)); return fallback(); }
     gl.useProgram(prog); [uRes, uRot, uT, uV, uC] = ['res', 'rot', 'T', sc.value, 'C[0]'].map(k => gl.getUniformLocation(prog, k));
-    sc.textures(gl, tex, () => src); ready = dirty = true;
+    sc.textures(gl, tex, () => src, prog); ready = dirty = true;
   }
   function size() {
     const w = stage.clientWidth; if (!w) return;
     cv.width = cv.height = Math.round(w * scale); fx.width = fx.height = Math.round(w * Math.min(devicePixelRatio || 1, 3)); dirty = true;
   }
-  let yaw = calm || sc.remote ? sc.TURN : sc.TURN - 4.6, pit = sc.HOME, vy = 0, vp = 0, held = false, idle = 9;
+  let go = null, tick = null; let yaw = calm || sc.remote ? sc.TURN : sc.TURN - 3.4, pit = sc.HOME, vy = 0, vp = 0, held = false, idle = 9;
   const mat = () => { const a = Math.cos(yaw), b = Math.sin(yaw), c = Math.cos(pit), s = Math.sin(pit); return [a, 0, b, s * b, c, -s * a, -c * b, s, c * a]; };
   const dye = () => { if (hue) gl.uniform3fv(uC, HUES[hue].flatMap(rgb)); };
   function sparkle(m, t) {
@@ -69,6 +69,7 @@ void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.-
   }
   function step(dt) {
     if (held) return; idle += dt;
+    if (sc.free) { vy *= Math.exp(-dt * 1.9); vp += ((sc.HOME - pit) * 14 - vp * 6) * dt; yaw += vy * dt; pit += vp * dt; if (go !== null) { yaw += (go - yaw) * (1 - Math.exp(-dt * 6)); if (Math.abs(go - yaw) < .004) go = null; } if (Math.abs(vy) < .01 && Math.abs(vp) + Math.abs(sc.HOME - pit) < .002) { vy = vp = 0; pit = sc.HOME; } return; }
     const pull = ss(.25, 1.3, idle), q = Math.PI * 2, ty = Math.round((yaw - sc.TURN + vy * .25) / q) * q + sc.TURN;
     vy += ((ty - yaw) * 6 * pull - vy * (1.5 + 3.2 * pull)) * dt; vp += ((sc.HOME - pit) * 14 * Math.max(.35, pull) - vp * (3 + 3 * pull)) * dt;
     yaw += vy * dt; pit += vp * dt;
@@ -88,10 +89,10 @@ void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.-
       if (move && !dirty && raw < .2) { slow = raw > .024 ? slow + 1 : Math.max(0, slow - 1); if (slow > 20 && low > .8) { low *= .82; slow = 0; if (!sc.still) { scale = low; size(); return; } } }
       dirty = false; py = yaw; pp = pit;
     }
-    sparkle(mat(), calm ? .7 : now / 1000);
+    sparkle(mat(), calm ? .7 : now / 1000); tick?.(mat(), vy, now / 1000);
   }
   let id = null, lx, ly, lt;
-  const down = e => { held = true; lx = e.clientX; ly = e.clientY; lt = e.timeStamp; vy = vp = 0; };
+  const down = e => { held = true; go = null; lx = e.clientX; ly = e.clientY; lt = e.timeStamp; vy = vp = 0; };
   const drag = e => {
     const k = 3.4 / stage.clientWidth, dx = (e.clientX - lx) * k, dy = (e.clientY - ly) * k, dt = Math.max(.004, (e.timeStamp - lt) / 1000);
     yaw += dx; pit += dy * (1 - ss(.7, 1.5, Math.abs(pit)) * (dy * pit > 0 ? 1 : 0));
@@ -108,11 +109,11 @@ void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.-
   cv.addEventListener('webglcontextlost', e => { e.preventDefault(); ready = false; }); cv.addEventListener('webglcontextrestored', build);
   new ResizeObserver(size).observe(stage);
   sc.load().then(() => { build(); size(); requestAnimationFrame(t => { last = t; frame(t); }); }).catch(e => { console.error(e); fallback(); });
-  return { el: stage, down, drag, drop, ready: () => ready, rest: () => !held && !vy && !vp && yaw === sc.TURN && pit === sc.HOME, dye(n) { hue = n; yaw = sc.TURN; pit = sc.HOME; vy = vp = 0; dirty = true; }, set(v) { want = v; }, kick() { if (!calm) { vy = 9; idle = 0; } }, picture(c) { src = c; if (ready) { sc.upload(gl, c); dirty = true; } },
+  return { el: stage, down, drag, drop, mat, proj, onTick(f) { tick = f; }, face(a) { const t = a - Math.PI / 2; go = yaw + Math.atan2(Math.sin(t - yaw), Math.cos(t - yaw)); }, F: sc.F, CAM, ready: () => ready, rest: () => !held && !vy && !vp && yaw === sc.TURN && pit === sc.HOME, dye(n) { hue = n; yaw = sc.TURN; pit = sc.HOME; vy = vp = 0; dirty = true; }, set(v) { want = v; }, kick() { if (!calm) { vy = 9; idle = 0; } }, picture(c) { src = c; if (ready) { sc.upload(gl, c); dirty = true; } },
     /* Кадр для сторис: рисуем в нужном размере и сразу возвращаем экранный */
-    async snap(px, v) {
+    async snap(px, v, asIs) {
       for (let i = 0; i < 60 && !ready; i++) await new Promise(r => setTimeout(r, 100)); if (!ready) return null;
-      const s = [yaw, pit]; yaw = sc.TURN; pit = sc.HOME; cv.width = cv.height = px; gl.viewport(0, 0, px, px); gl.uniform2f(uRes, px, px); gl.uniformMatrix3fv(uRot, true, mat()); gl.uniform1f(uV, v); dye(); gl.drawArrays(gl.TRIANGLES, 0, 3);
+      const s = [yaw, pit]; if (!asIs) { yaw = sc.TURN; pit = sc.HOME; } cv.width = cv.height = px; gl.viewport(0, 0, px, px); gl.uniform2f(uRes, px, px); gl.uniformMatrix3fv(uRot, true, mat()); gl.uniform1f(uV, v); dye(); gl.drawArrays(gl.TRIANGLES, 0, 3);
       const c = document.createElement('canvas'); c.width = c.height = px; c.getContext('2d').drawImage(cv, 0, 0); [yaw, pit] = s; size(); return c;
     } };
 }
@@ -168,6 +169,19 @@ const freeScene = { ...fireScene, label: 'Награда. Вращается п�
 const frozenScene = { ...iceScene, label: 'Огонёк во льду. Вращается пальцем', fs: FROZEN, low: .75, hue: true, remote: true, wrap: true, start: .55, load, textures(gl, tex) { fireScene.textures(gl, tex); } };
 let W, Z;
 export const awardScene = free => free ? W ||= make(freeScene) : Z ||= make(frozenScene);
+/* Стеклянная ёлка: крутится свободно и остаётся там, где её оставили */
+const BALL = [], LAMP = [];
+[[.27, .37, 2, 4, .95], [-.03, .525, 3, 6, 2.05], [-.35, .675, 4, 9, 1.0], [-.70, .82, 5, 11, 1.75]].forEach(([b, R, n, m, o], t) => {
+  for (let i = 0; i < n; i++) { const a = o + i / n * 2 * Math.PI; BALL.push([Math.cos(a) * R * .99, b + .035, Math.sin(a) * R * .99, (i * 2 + t) % 4]); }
+  for (let i = 0; i < m; i++) { const a = o + .5 + (i + (i % 2) * .18) / m * 2 * Math.PI, k = .60 + .10 * (i % 2); LAMP.push([Math.cos(a) * R * k, b + .17 + .05 * (i % 2), Math.sin(a) * R * k, LAMP.length]); } });
+let TREE;
+const treeSpots = () => [...[1, -1].map(z => ({ p: [-.075 * z, .955, z * .085], n: [0, 0, z], big: 1, ph: 0 })), ...BALL.map((b, i) => { const l = Math.hypot(b[0], b[2]), n = [b[0] / l, b[2] / l]; return { p: [b[0] + n[0] * .06 - n[1] * .03, b[1] + .045, b[2] + n[1] * .06 + n[0] * .03], n: [n[0], .1, n[1]], ph: i * 2.3 }; })];
+let X;
+export async function treeScene() {
+  TREE ||= (await import('./tree-shader.js')).TREE;
+  return X ||= make({ label: 'Новогодняя 3D-ёлка. Вращается пальцем', fallback: '<div class="still iced">🎄</div>', fs: TREE, value: 'none', start: 1, free: true, low: .82, F: .198, HOME: .15, TURN: 0, star: ['255,255,235', '255,240,170', '255,225,120'], big: [.74, .90, .034], small: .05, shine: () => 1, spots: treeSpots(), async load() {},
+    textures(gl, tex, src, prog) { gl.uniform4fv(gl.getUniformLocation(prog, 'ball'), BALL.flat()); gl.uniform4fv(gl.getUniformLocation(prog, 'lamp'), LAMP.flat()); } });
+}
 /* По одной сцене на приложение: при смене экрана они переезжают на новое место */
 let F, I;
 export function flame(place, heat) { F ||= make(fireScene); place.replaceChildren(F.el); F.set(heat); return F; }

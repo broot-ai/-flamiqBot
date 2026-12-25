@@ -1,0 +1,124 @@
+/* Страница ёлки: игрушки — настоящие подарки Telegram, висят на 3D-ёлке и крутятся вместе с ней */
+import { treeScene } from './fire.js';
+import { showGifts, stopGifts, loopGift, still } from './anim.js';
+const calm = matchMedia('(prefers-reduced-motion:reduce)').matches, SHOW = 60;
+/* Ярусы ёлки из шейдера: низ, высота, радиус. Отсюда знаем, где поверхность */
+const TIER = [[.27, .53, .37], [-.03, .60, .525], [-.35, .68, .675], [-.70, .76, .82]];
+const rad = y => Math.max(.05, ...TIER.map(([b, h, R]) => y >= b - .02 && y < b + h ? R * (b + h - y) / h * .97 : 0));
+const mul = (m, p) => [m[0] * p[0] + m[1] * p[1] + m[2] * p[2], m[3] * p[0] + m[4] * p[1] + m[5] * p[2], m[6] * p[0] + m[7] * p[1] + m[8] * p[2]];
+const at = t => { const r = rad(t.y) + .035; return [Math.cos(t.a) * r, t.y, Math.sin(t.a) * r]; };
+/* Свободное место: дальше всего от других игрушек. front — только на видимой стороне */
+function free(list, sc, front) {
+  const P = list.map(at), m = front && sc.mat ? sc.mat() : null; let best = null, top = -1;
+  for (let i = 0; i < 170; i++) { const y = -.60 + 1.16 * ((i * .618) % 1), t = { a: i * 2.39996, y }, p = at(t); if (Math.random() > rad(y) / .8 + .25) continue; if (m && mul(m, [Math.cos(t.a), 0, Math.sin(t.a)])[2] < .62) continue;
+    const d = Math.min(.5, ...P.map(q => Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]))); if (d > top) { top = d; best = t; } }
+  return best || { a: Math.PI / 2, y: -.2 };
+}
+export function treePage(c, root, slug) {
+  const { call, esc, inits, sheet, closeSheet, hap, toast, run, pts, STAR, gan, invoice, share, ask, tgLink } = c;
+  let T = null, sc = null, G = null, ghost = null, live = true, list = [];
+  const $ = s => root.querySelector(s), q = slug ? '?p=' + encodeURIComponent(slug) : '';
+  const count = n => { const a = n % 10, b = n % 100; return n + ' ' + (a === 1 && b !== 11 ? 'игрушка' : a > 1 && a < 5 && (b < 12 || b > 14) ? 'игрушки' : 'игрушек'); };
+  root.innerHTML = `<div class="yolka"><canvas class="snow" aria-hidden="true"></canvas><div class="fir"></div><div class="who2"></div></div><div class="ybody"><div class="sk" style="height:120px"></div></div>`;
+  snow($('.snow'));
+  const face = (cls, src, name) => `<span class="av ${cls}" data-src="${src}"><i>${esc(inits(name))}</i></span>`;
+  const faces = r => r.querySelectorAll('[data-src]').forEach(async e => { const s = e.dataset.src; if (!s) return; e.removeAttribute('data-src'); const u = await c.pic(s); if (u && e.isConnected) { const m = new Image(); m.src = u; m.alt = ''; e.prepend(m); } });
+  /* ---- игрушки ---- */
+  async function hang() {
+    const box = document.createElement('div'); box.className = 'toys'; sc.el.querySelector('.toys')?.remove(); sc.el.append(box);
+    list = T.toys.slice(0, SHOW).map(t => ({ ...t, a: t.a ?? 0, y: t.y ?? 0 }));
+    for (const t of list) { t.el = toyEl(t); box.append(t.el); }
+    if (ghost) box.append(ghost.el);
+  }
+  const toyEl = t => { const e = document.createElement('div'); e.className = 'toy'; e.innerHTML = `<i></i><b>${esc(t.e)}</b>`; still(t.gift, t.kind).then(u => { if (u) e.lastElementChild.innerHTML = `<img src="${u}" alt="" draggable="false">`; }); return e; };
+  const frame = (m, vy, now) => {
+    const W = sc.el.clientWidth, n = list.length + (ghost ? 1 : 0), k = W * (n <= 12 ? .165 : n <= 28 ? .14 : .115);
+    for (const t of ghost ? [...list, ghost] : list) {
+      const nz = mul(m, [Math.cos(t.a), .12, Math.sin(t.a)])[2], v = mul(m, at(t)), s = sc.proj(v), o = Math.max(0, Math.min(1, (nz + .12) / .28)), st = t.el.style;
+      if (o <= 0) { st.visibility = 'hidden'; t.x = null; continue; }
+      const sw = calm ? 0 : Math.max(-24, Math.min(24, -vy * 9)) + 2.4 * Math.sin(now * 1.7 + t.a * 5); t.sw = (t.sw || 0) * .9 + sw * .1;
+      const z = k * (.80 + .24 * Math.max(0, nz)) * (t === ghost && t.held ? 1.25 : 1); t.x = s[0] * W; t.yy = s[1] * W + z * .34; t.z = z;
+      st.visibility = 'visible'; st.opacity = o; st.width = st.height = z.toFixed(1) + 'px'; st.zIndex = Math.round(v[2] * 100) + 200; st.transform = `translate(${(t.x - z / 2).toFixed(1)}px,${(s[1] * W - z * .16).toFixed(1)}px) rotate(${t.sw.toFixed(1)}deg)`;
+    }
+  };
+  /* Точка на ёлке под пальцем: идём вдоль луча до поверхности */
+  function pick(x, y) {
+    const b = sc.el.getBoundingClientRect(), u = ((x - b.left) / b.width * 2 - 1) * sc.F, w = (1 - (y - b.top) / b.height * 2) * sc.F, m = sc.mat(), l = Math.hypot(u, w, 1), inv = p => [m[0] * p[0] + m[3] * p[1] + m[6] * p[2], m[1] * p[0] + m[4] * p[1] + m[7] * p[2], m[2] * p[0] + m[5] * p[1] + m[8] * p[2]];
+    const o = inv([0, 0, sc.CAM]), d = inv([u / l, w / l, -1 / l]);
+    for (let t = sc.CAM - 1.2; t < sc.CAM + .6; t += .008) { const p = [o[0] + d[0] * t, o[1] + d[1] * t, o[2] + d[2] * t]; if (p[1] > -.68 && p[1] < .70 && Math.hypot(p[0], p[2]) <= rad(p[1]) + .02) return { a: Math.atan2(p[2], p[0]), y: Math.max(-.66, Math.min(.68, p[1])) }; }
+    return null;
+  }
+  /* Нажатие на игрушку. Протянули — это вращение */
+  let dx, dy, dt;
+  const down = e => { dx = e.clientX; dy = e.clientY; dt = e.timeStamp; }, up = e => {
+    if (ghost || Math.hypot(e.clientX - dx, e.clientY - dy) > 9 || e.timeStamp - dt > 500) return; const b = sc.el.getBoundingClientRect(), x = e.clientX - b.left, y = e.clientY - b.top; let hit = null, z = 1e9;
+    for (const t of list) if (t.x != null) { const d = Math.hypot(t.x - x, t.yy - y); if (d < Math.max(24, t.z * .55) && d - (+t.el.style.zIndex) * .1 < z) { z = d - (+t.el.style.zIndex) * .1; hit = t; } } if (hit) open(hit);
+  };
+  function open(t) {
+    hap(); sc.face(t.a); const d = new Date(t.ts).toLocaleDateString('ru', { day: 'numeric', month: 'long' });
+    sheet(`<div class="bigaw">${gan({ id: t.gift, kind: t.kind, e: t.e }, 'big')}</div><div class="from">${t.anon ? '<span class="av"><i>?</i></span>' : face('', 'photo?t=' + t.id, t.from)}<span class="t"><span class="dim small">Подарил(а)</span><b>${esc(t.from)}</b></span></div>${t.text ? `<blockquote class="wish">${esc(t.text)}</blockquote>` : ''}<p class="dim small mid">${d}, ${t.stars} ${STAR}</p>
+      ${t.username ? `<button class="btn" data-y="write">Написать</button>` : ''}${T.self || t.mine ? '<button class="btn alt redt" data-y="off">Снять с ёлки</button>' : ''}<button class="btn alt" data-a="close">Закрыть</button>`);
+    const s = document.querySelector('#sheet'); faces(s); loopGift(s.querySelector('.gan'));
+    s.querySelector('[data-y=write]')?.addEventListener('click', () => tgLink('https://t.me/' + t.username));
+    s.querySelector('[data-y=off]')?.addEventListener('click', async e => { if (await ask('Снять игрушку? Вернуть её на ёлку нельзя. Сам подарок останется у хозяина в Telegram.')) run(e.target, async () => { await call('takeoff', { id: t.id }); hap('ok'); closeSheet(); await load(); toast('Игрушка снята'); }); });
+  }
+  /* ---- низ страницы ---- */
+  function body() {
+    root.classList.remove('deco'); ghost = null; const n = T.toys.length;
+    $('.who2').innerHTML = `${face('', 'photo?p=' + T.slug, T.name)}<h1>${T.self ? 'Моя ёлка' : 'Ёлка: ' + esc(T.name)}</h1><p class="dim">${n ? count(n) + ' на ёлке' : 'Пока ни одной игрушки'}</p>`;
+    $('.ybody').innerHTML = `${T.self ? `<button class="btn" data-y="share">Позвать наряжать</button><div class="two"><button class="btn alt" data-y="deco">Повесить самому</button><button class="btn alt" data-y="story">В сторис</button></div>` : `<button class="btn" data-y="deco">Повесить подарок</button><div class="two"><button class="btn alt" data-y="share">Поделиться</button><button class="btn alt" data-a="tab" data-k="tree">Моя ёлка</button></div>`}
+      ${n ? `<h2>Игрушки</h2><div class="box ylist">${T.toys.map((t, i) => `<button class="row" data-y="toy" data-i="${i}"><span class="ti" data-g="${t.gift}" data-kind="${t.kind}">${esc(t.e)}</span><span class="t"><b>${esc(t.from)}</b><span class="dim small wrap">${t.text ? esc(t.text) : new Date(t.ts).toLocaleDateString('ru', { day: 'numeric', month: 'long' })}</span></span><span class="n">${t.stars} ${STAR}</span></button>`).join('')}</div>` : `<p class="note mid" style="margin-top:22px">${T.self ? 'Отправьте ёлку друзьям. Каждый сможет купить подарок Telegram и повесить его сюда. Подарок достанется вам.' : 'Станьте первым. Подарок достанется хозяину ёлки, а здесь останется игрушка с вашим именем.'}</p>`}`;
+    faces(root); root.querySelectorAll('.ti').forEach(async e => { const u = await still(e.dataset.g, e.dataset.kind); if (u) e.innerHTML = `<img src="${u}" alt="">`; });
+  }
+  async function deco() {
+    hap(); root.classList.add('deco'); scrollTo({ top: 0, behavior: 'smooth' }); const box = $('.ybody'); box.innerHTML = '<div class="pan"><div class="sk" style="height:200px"></div></div>';
+    try { G ||= await c.catalog(); } catch (e) { toast(e.message); return body(); } if (!live) return;
+    if (!G.length) { toast('Telegram сейчас не отдаёт подарки. Попробуйте позже.'); return body(); }
+    ghost?.el.remove(); ghost = null;
+    box.innerHTML = `<div class="pan"><div class="phead"><button class="x" data-y="cancel" aria-label="Закрыть">×</button><b>Выберите игрушку</b></div><p class="dim small mid">Это настоящий подарок Telegram. Получит его ${T.self ? 'ваш профиль' : esc(T.name)}.</p><div class="ggrid">${G.map(g => `<button data-y="pick" data-k="${g.id}" aria-label="Подарок ${esc(g.e)}, ${g.stars} звёзд">${gan(g)}<span class="price">${STAR}${g.stars}</span></button>`).join('')}</div></div>`; showGifts(box);
+  }
+  function place(g) {
+    hap('medium'); stopGifts(); const p = free(list, sc, true); ghost = { ...p, gift: g.id, kind: g.kind, e: g.e }; ghost.el = toyEl(ghost); ghost.el.classList.add('ghost'); sc.el.querySelector('.toys').append(ghost.el);
+    let id = null; const G0 = ghost;
+    ghost.el.addEventListener('pointerdown', e => { e.stopPropagation(); id = e.pointerId; ghost.el.setPointerCapture(id); G0.held = true; hap(); });
+    ghost.el.addEventListener('pointermove', e => { if (e.pointerId !== id) return; const k = pick(e.clientX, e.clientY - G0.z * .75); if (k) { G0.a = k.a; G0.y = k.y; } });
+    for (const k of ['pointerup', 'pointercancel']) ghost.el.addEventListener(k, e => { if (e.pointerId !== id) return; e.stopPropagation(); id = null; G0.held = false; hap(); });
+    $('.ybody').innerHTML = `<div class="pan"><div class="phead"><button class="x" data-y="deco" aria-label="Назад">‹</button><b>Повесьте на ветку</b></div><p class="dim small mid">Тяните игрушку пальцем. Ёлку можно крутить.</p>
+      <label class="fld"><span>Пожелание. Его увидят все, кто откроет ёлку</span><input name="wish" maxlength="80" placeholder="С Новым годом!" enterkeyhint="done"></label>
+      ${T.self ? '' : '<button class="row anon" role="switch" aria-checked="false" data-y="anon"><span class="t">Скрыть моё имя</span><span class="sw"></span></button>'}
+      <button class="btn" data-y="buy" data-k="${g.id}">Повесить за ${g.stars} ${STAR}</button>${T.self ? '' : `<p class="dim small mid" style="margin:10px 0 0">Вам +${pts(g.stars)} к наградам. Не дойдёт — звёзды вернутся.</p>`}</div>`; scrollTo({ top: 0, behavior: 'smooth' });
+  }
+  async function buy(b) {
+    const g = G.find(x => x.id === b.dataset.k), x = ghost, st = await invoice(b, chat => call('hang', { p: T.slug, gift: g.id, a: x.a, y: x.y, text: $('[name=wish]')?.value || '', anon: $('[data-y=anon]')?.getAttribute('aria-checked') === 'true', ...(chat && { chat: true }) }));
+    if (st === 'cancelled') return; if (st === 'chat') { toast('Счёт отправлен в чат с ботом'); return body(); }
+    await load(); if (st === 'sent') { hap('ok'); const n = list.find(t => t.mine && Math.abs(t.a - x.a) < .01) || list[0]; if (n) { sc.face(n.a); n.el.classList.add('pop'); } toast('Готово! Игрушка на ёлке'); } else if (st === 'refunded') { hap('err'); toast('Подарок не дошёл, звёзды вернулись'); } else toast('Подарок в пути. Результат напишем в чат');
+  }
+  /* Картинка для сторис: ёлка спереди вместе с игрушками */
+  async function picture() {
+    const W = 1080, H = 1920, cv = document.createElement('canvas'); cv.width = W; cv.height = H; const g = cv.getContext('2d'), bg = g.createLinearGradient(0, 0, 0, H); bg.addColorStop(0, '#241a4d'); bg.addColorStop(.5, '#3b1d45'); bg.addColorStop(1, '#0b0612'); g.fillStyle = bg; g.fillRect(0, 0, W, H);
+    for (const [x, y, r, col] of [[250, 700, 640, '86,92,230'], [860, 900, 640, '210,70,150']]) { const l = g.createRadialGradient(x, y, 0, x, y, r); l.addColorStop(0, `rgba(${col},.42)`); l.addColorStop(1, `rgba(${col},0)`); g.fillStyle = l; g.fillRect(0, 0, W, H); }
+    g.fillStyle = '#fff'; for (let i = 0; i < 90; i++) { g.globalAlpha = .15 + .5 * ((i * .37) % 1); g.beginPath(); g.arc((i * 397.3) % W, (i * 613.7) % H, 2 + (i * 1.7) % 5, 0, 7); g.fill(); } g.globalAlpha = 1;
+    const S = 1040, X0 = 20, Y0 = 470, now = sc.mat(), shot = await sc.snap(S, 1, true); if (shot) g.drawImage(shot, X0, Y0, S, S);
+    const n = list.length, k = S * (n <= 12 ? .165 : n <= 28 ? .14 : .115), vis = list.map(t => ({ t, nz: mul(now, [Math.cos(t.a), .12, Math.sin(t.a)])[2], v: mul(now, at(t)) })).filter(x => x.nz > .06).sort((a, b) => a.v[2] - b.v[2]);
+    for (const { t, nz, v } of vis) { const u = await still(t.gift, t.kind), z = k * (.8 + .24 * nz), s = sc.proj(v); if (!u) continue; const m = new Image(); m.src = u; await m.decode().catch(() => {}); try { g.drawImage(m, X0 + s[0] * S - z / 2, Y0 + s[1] * S - z * .16, z, z); } catch {} }
+    const F = 'ui-rounded,"SF Pro Rounded",system-ui,Roboto,sans-serif'; g.textAlign = 'center'; g.fillStyle = '#fff'; g.font = `800 96px ${F}`; g.fillText('Моя ёлка', W / 2, 330); g.font = `600 46px ${F}`; g.fillStyle = 'rgba(255,255,255,.75)'; g.fillText(n ? count(T.toys.length) + ' от друзей' : 'Повесь первую игрушку', W / 2, 410); g.fillStyle = '#fff'; g.font = `700 50px ${F}`; g.fillText('Повесь на неё подарок', W / 2, 1610); return cv;
+  }
+  const acts = {
+    share: () => { hap(); share(T); }, deco, cancel: () => { hap(); ghost?.el.remove(); stopGifts(); body(); }, pick: b => place(G.find(g => g.id === b.dataset.k)), toy: b => { scrollTo({ top: 0, behavior: 'smooth' }); open(T.toys[+b.dataset.i]); },
+    anon: b => { hap(); b.setAttribute('aria-checked', b.getAttribute('aria-checked') !== 'true'); }, buy: b => run(b, () => buy(b)), story: b => run(b, async () => c.story(await picture(), T))
+  };
+  const click = e => { const b = e.target.closest('[data-y]'); if (b && root.contains(b) && !b.disabled) acts[b.dataset.y]?.(b); }; root.addEventListener('click', click);
+  async function load() { T = await call('tree' + q); if (!live) return; ghost?.el.remove(); ghost = null; if (sc) await hang(); body(); }
+  (async () => {
+    try { const [, s] = await Promise.all([load(), treeScene()]); if (!live) return; sc = s; $('.fir').append(sc.el); sc.onTick(sc.mat ? frame : null); sc.el.addEventListener('pointerdown', down); sc.el.addEventListener('pointerup', up); await hang(); }
+    catch (e) { if (live && !e.gate) $('.ybody').innerHTML = `<p class="dim mid">${esc(e.message)}</p><button class="btn alt" data-a="tab" data-k="tree">Моя ёлка</button>`; }
+  })();
+  return { end() { live = false; root.classList.remove('deco'); root.removeEventListener('click', click); stopGifts(); if (sc) { sc.onTick(null); sc.el.removeEventListener('pointerdown', down); sc.el.removeEventListener('pointerup', up); sc.el.querySelector('.toys')?.remove(); } }, back() { if (!root.classList.contains('deco')) return false; acts.cancel(); return true; }, busy: () => root.classList.contains('deco') };
+}
+function snow(cv) {
+  const g = cv.getContext('2d'), N = 46, d = Math.min(devicePixelRatio || 1, 2); let W, H;
+  const step = now => { if (!cv.isConnected) return; if (!W || cv.clientWidth * d !== W) { W = cv.width = cv.clientWidth * d; H = cv.height = cv.clientHeight * d; } g.clearRect(0, 0, W, H); g.fillStyle = '#fff'; const t = calm ? 9 : now / 1000;
+    for (let i = 0; i < N; i++) { const s = .5 + (i * .37) % 1, y = ((i * .5698403 + t * .022 * s) % 1) * H, x = (((i * .7548777) % 1) + .018 * Math.sin(t * .6 + i)) * W; g.globalAlpha = (.18 + .45 * s * .6) * Math.min(1, (H - y) / (H * .2)); g.beginPath(); g.arc(x, y, (1 + 1.5 * s) * d, 0, 7); g.fill(); }
+    if (!calm) requestAnimationFrame(step); };
+  requestAnimationFrame(step);
+}

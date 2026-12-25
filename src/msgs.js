@@ -20,7 +20,7 @@ export const help = (A, share) => ({ img: 'lit-0', c: [h('Огонёк на дв
   more('Как не отмечаться руками', p('Подключите бота к чатам, и обычные сообщения засчитаются сами. Хватит, если это сделает один из вас: /business')),
   more('Что такое заморозка', p('Спасает один пропущенный день. Одна есть сразу, новая даётся за каждые 7 дней, хранится до двух.')),
   more('Награды', table(MILESTONES.map(n => [days(n), FLAMES[n]]))),
-  foot('Все команды: /flames, /create, /business, /commands, /awards, /gifts, /privacy')] });
+  foot('Все команды: /flames, /create, /business, /commands, /awards, /tree, /gifts, /privacy')] });
 /* l: { id, name, streak, me, peer, left } */
 export const flames = (A, l, share) => l.length ? { alt: l.filter(f => !f.me).slice(0, 8).map(f => [cb('🔥 Отметиться: ' + f.name, 'cl:' + f.id)]), c: [h('Ваши огоньки 🔥'),
   table(l.map(f => [esc(f.name), f.streak ? b(days(f.streak)) : '🧊 погас', f.me && f.peer ? '✅ оба' : f.me ? 'ждём друга' : cell('Отметиться', 'cl:' + f.id)]), { head: ['Друг', 'Серия', 'Сегодня'] }),
@@ -73,3 +73,5 @@ export const giftDoubt = (o, from, to) => ({ c: [h('Проверьте пода�
 export const paySupport = owner => ({ c: [h('Помощь с оплатой'), p('Если подарок не дошёл, звёзды возвращаются сами, обычно в течение пары минут.'), p(`Не вернулись? Напишите <a href="tg://user?id=${owner}">владельцу бота</a>: кому был подарок, когда и сколько звёзд.`), foot('Поддержка Telegram не решает вопросы по покупкам в этом боте.')] });
 export const terms = () => ({ c: [h('Условия покупки подарков'), ol(['Вы платите звёздами, бот сразу отправляет выбранный подарок другу.', 'Цена равна цене подарка в Telegram, наценки нет.', 'Если подарок не дошёл, звёзды возвращаются полностью.', 'Доставленный подарок вернуть нельзя: он уже у друга.', 'Очки нужны только для наград внутри Flamiq, в звёзды и деньги они не меняются.']), foot('Вопросы по оплате: /paysupport')] });
 export const stickers = (A, url) => ({ c: [h('Стикеры «Огоньки и лёд» 🔥'), p('18 живых стикеров: цветные огоньки, они же во льду, кубик льда и огонёк, который гаснет.'), [[link('Добавить стикеры', url, 'primary')]], foot('Бесплатно. Premium не нужен.')] });
+export const treeMsg = (A, url, share) => ({ c: [h('Моя ёлка 🎄'), p('Отправьте ссылку друзьям. Каждый сможет купить подарок Telegram и повесить его как игрушку. Подарок достанется вам.'), `<blockquote><a href="${esc(url)}">${esc(url.replace('https://', ''))}</a></blockquote>`, [[{ ...A('🎄 Открыть ёлку', '?tab=tree'), style: 'primary' }, link('Поделиться', share)]], foot('Нажмите на игрушку, чтобы узнать, кто её подарил.')] });
+export const toyHung = (A, name, o) => ({ c: [h('Новая игрушка на ёлке 🎄'), table([['Подарок', o.e || '🎁'], ['От кого', esc(name || 'Друг')]]), o.text ? `<blockquote>${esc(o.text)}</blockquote>` : '', [[{ ...A('🎄 Посмотреть', '?tab=tree'), style: 'primary' }]]].filter(Boolean) });
