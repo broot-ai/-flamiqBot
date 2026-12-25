@@ -2,6 +2,7 @@ import { hmac, say, once } from './tg.js';
 import { act } from './points.js';
 import * as E from './engine.js';
 import * as Y from './year.js';
+import { bioLine } from './live.js';
 import { yearDone } from './msgs.js';
 import { appUrl, botInfo } from './bot.js';
 import { claim, parse, run } from './commands.js';
@@ -71,7 +72,7 @@ export class Userbot {
     const run = async () => {
       await this.open(); this.d.uid = b.uid;
       try {
-        const r = b.op === 'status' ? null : b.op === 'year' ? await this.opYear(b) : b.op === 'yearpic' ? { pic: (await this.unseal(b.k === 'c' ? 'cpics' : 'ypics'))?.[b.i] || null } : b.op === 'wake' ? await this.opWake() : await this.using(() => this[{ close: 'opClose', qr: 'opQr', resend: 'opResend', start: 'opStart', code: 'opCode', password: 'opPassword', sync: 'opSync', add: 'opAdd', restyle: 'opRestyle', wake: 'opWake', name: 'opName', logout: 'opLogout', pin: 'opPin' }[b.op]](b));
+        const r = b.op === 'status' ? null : b.op === 'year' ? await this.opYear(b) : b.op === 'yearpic' ? { pic: (await this.unseal(b.k === 'c' ? 'cpics' : 'ypics'))?.[b.i] || null } : b.op === 'wake' ? await this.opWake() : await this.using(() => this[{ close: 'opClose', qr: 'opQr', resend: 'opResend', start: 'opStart', code: 'opCode', password: 'opPassword', sync: 'opSync', add: 'opAdd', restyle: 'opRestyle', wake: 'opWake', name: 'opName', logout: 'opLogout', pin: 'opPin', bio: 'opBio', folder: 'opFolder', greet: 'opGreet', ungreet: 'opUngreet' }[b.op]](b));
         return Response.json({ ...this.view(), ...r });
       } catch (e) { console.warn('userbot', b.op, e?.errorMessage || e?.message); return Response.json({ ...this.view(), fail: human(e) }); }
     };
@@ -178,7 +179,7 @@ export class Userbot {
   }
   async wipe(error) { this.qr = null; await this.drop(); this.y = null; const uid = this.d.uid; this.d = { uid, stage: 'none', error }; await this.st.deleteAll(); await this.st.deleteAlarm(); await this.env.DB.prepare('UPDATE users SET ub_on=0 WHERE id=?').bind(uid).run(); }
   async opLogout() {
-    if (this.d.stage === 'on') try { const c = await this.client(); await this.tagAll(c, true); const m = await E.getUser(this.env, this.d.uid); if (m?.show_name && !await E.bizOf(this.env, this.d.uid)) { await this.opName({ tag: '' }); await this.env.DB.prepare('UPDATE users SET show_name=0, name_tag=NULL WHERE id=?').bind(this.d.uid).run(); } await c.invoke(new this.lib.Api.auth.LogOut()); } catch (e) { console.warn('userbot logout', e?.message); }
+    if (this.d.stage === 'on') try { const c = await this.client(); await this.tagAll(c, true); await this.extras(c, true); const m = await E.getUser(this.env, this.d.uid); if (m?.show_name && !await E.bizOf(this.env, this.d.uid)) { await this.opName({ tag: '' }); await this.env.DB.prepare('UPDATE users SET show_name=0, name_tag=NULL WHERE id=?').bind(this.d.uid).run(); } await c.invoke(new this.lib.Api.auth.LogOut()); } catch (e) { console.warn('userbot logout', e?.message); }
     await this.wipe();
   }
 
@@ -200,7 +201,7 @@ export class Userbot {
   async work() {
     try {
       const c = await this.client(); await this.note('связь есть, v2'); await this.loadPeers(); if (this.d.pin) { delete this.d.pin; await this.save(); await this.pinBot(c); } if (await this.yearRun(c)) return;
-      if (!this.live() || Date.now() - this.lastSync > SYNC) { this.lastSync = Date.now(); await this.warm(c); await this.count(c); await this.totals(c); await this.note('сообщения проверены'); await this.tagAll(c); await this.env.DB.prepare('UPDATE users SET ub_seen=? WHERE id=?').bind(Date.now(), this.d.uid).run(); await this.report('имён ' + this.d.tagged + (this.miss ? ', счётчик: ' + this.miss : '')); this.miss = null; this.d.seen = Date.now(); delete this.d.error; this.d.session = c.session.save(); await this.save(); }
+      if (!this.live() || Date.now() - this.lastSync > SYNC) { this.lastSync = Date.now(); await this.warm(c); await this.count(c); await this.totals(c); await this.note('сообщения проверены'); await this.tagAll(c); await this.extras(c); await this.env.DB.prepare('UPDATE users SET ub_seen=? WHERE id=?').bind(Date.now(), this.d.uid).run(); await this.report('имён ' + this.d.tagged + (this.miss ? ', счётчик: ' + this.miss : '')); this.miss = null; this.d.seen = Date.now(); delete this.d.error; this.d.session = c.session.save(); await this.save(); }
     } catch (e) {
       const m = String(e?.errorMessage || e?.message);
       console.warn('userbot alarm', m); await this.note('ошибка: ' + m);
@@ -264,6 +265,64 @@ export class Userbot {
       await c.invoke(new Api.messages.ToggleDialogPin({ pinned: true, peer: new Api.InputDialogPeer({ peer: await c.getInputEntity(bot) }) })); this.d.pinned = 'ok';
     } catch (e) { const m = String(e?.errorMessage || e?.message); if (DEAD.test(m)) throw e; console.warn('userbot pin', m); this.d.pinned = m === 'PINNED_DIALOGS_TOO_MUCH' ? 'full' : 'fail'; }
     await this.tick('pin:' + this.d.pinned); await this.save();
+  }
+  /* ---- папка, описание, поздравление ---- */
+  async extras(c, off) {
+    const me = await E.getUser(this.env, this.d.uid);
+    for (const f of [() => this.folderSync(c, !off && !!me?.folder), () => this.bioSync(c, off)]) try { await f(); } catch (e) { const m = String(e?.errorMessage || e?.message); if (DEAD.test(m)) throw e; console.warn('userbot extras', m); }
+    if (off) await this.env.DB.batch(['UPDATE users SET folder=0, greet_at=NULL, greet_n=0 WHERE id=?', 'DELETE FROM bios WHERE uid=?'].map(s => this.env.DB.prepare(s).bind(this.d.uid)));
+  }
+  lit() { return [...this.peers].filter(([, f]) => f.streak > 0 && f.last_day >= E.local(Date.now(), f.tz).day - 2); }
+  /* Папка «Огоньки»: наши в ней только друзья с живой серией. Чаты, которые человек добавил сам, не трогаем.
+     Удалил папку в Telegram — не создаём заново, а выключаем */
+  async folderSync(c, on, fresh) {
+    const d = this.d, { Api } = this.lib; if (!on && !d.folder) return; await this.loadPeers();
+    const ids = on ? this.lit().map(([id]) => id).sort((x, y) => x - y) : [], sig = ids.join(); if (on && !fresh && d.folder?.sig === sig) return;
+    const r = await c.invoke(new Api.messages.GetDialogFilters()), all = (r.filters || r || []); let cur = d.folder && all.find(x => x.id === d.folder.id && x.className === 'DialogFilter');
+    /* После повторного входа узнаём свою прежнюю папку, чтобы не завести вторую */
+    if (!cur && !d.folder && on) { cur = all.find(x => x.className === 'DialogFilter' && (x.title?.text ?? x.title) === 'Огоньки 🔥'); if (cur) d.folder = { id: cur.id, mine: ids }; }
+    if (d.folder && !cur) { d.folder = null; if (!fresh) { if (on) await this.env.DB.prepare('UPDATE users SET folder=0 WHERE id=?').bind(d.uid).run(); await this.save(); return; } }
+    const pid = p => Number(p.userId || 0), mine = new Set(d.folder?.mine || []), foreign = p => !mine.has(pid(p));
+    const rest = cur ? cur.includePeers.filter(foreign) : [], pins = cur ? cur.pinnedPeers.filter(p => foreign(p) || ids.includes(pid(p))) : [], have = new Set([...rest, ...pins].map(pid)), add = [], got = [];
+    for (const id of ids) { if (have.has(id)) { if (mine.has(id)) got.push(id); continue; } try { add.push(await c.getInputEntity(id)); got.push(id); } catch (e) { console.warn('userbot folder', e?.message); } }
+    const id = cur ? cur.id : [...Array(254)].map((_, i) => i + 2).find(i => !all.some(x => x.id === i));
+    if (!rest.length && !pins.length && !add.length) { if (cur) await c.invoke(new Api.messages.UpdateDialogFilter({ id })); d.folder = null; await this.save(); return { empty: true }; }
+    const f = cur || new Api.DialogFilter({ id, title: new Api.TextWithEntities({ text: 'Огоньки 🔥', entities: [] }), pinnedPeers: [], includePeers: [], excludePeers: [] }); f.includePeers = [...rest, ...add]; f.pinnedPeers = pins;
+    await c.invoke(new Api.messages.UpdateDialogFilter({ id, filter: f })); d.folder = on ? { id, sig, mine: got } : null; await this.save();
+  }
+  async opFolder(b) {
+    if (this.d.stage !== 'on') return { fail: 'Сначала войдите.' }; const c = await this.client(), on = !!(await E.getUser(this.env, this.d.uid))?.folder; await this.warm(c);
+    try { return await this.folderSync(c, on, b.fresh); } catch (e) { const m = String(e?.errorMessage || e?.message); if (/TOO_MUCH|TOO_MANY/.test(m)) return { fail: 'В Telegram закончились места для папок. Удалите одну и попробуйте ещё раз.' }; throw e; }
+  }
+  /* Огонёк в описании: меняем только свой кусок. Убрал его человек руками — считаем, что выключил */
+  async bioSync(c, off) {
+    const d = this.d, { Api } = this.lib, r = off ? null : await this.env.DB.prepare("SELECT b.label, b.ts, f.streak, f.last_day, f.tz FROM bios b JOIN flames f ON f.id=b.flame AND f.status='active' WHERE b.uid=? AND b.ok=1").bind(d.uid).first();
+    const line = r && r.streak > 0 && r.last_day >= E.local(Date.now(), r.tz).day - 2 ? bioLine(r.streak, r.label) : '', old = d.bio || ''; if (line === old) return;
+    const about = (await c.invoke(new Api.users.GetFullUser({ id: 'me' }))).fullUser?.about || '';
+    if (old && !about.includes(old)) { d.bio = null; if (r) await this.env.DB.prepare('DELETE FROM bios WHERE uid=? AND ts=?').bind(d.uid, r.ts).run(); await this.save(); return { gone: true }; }
+    const base = old ? about.replace(about.includes(' · ' + old) ? ' · ' + old : old, '').trim() : about.replace(/(^|\s*·\s*)🔥 \d+ (день|дня|дней) с [^·]{1,24}$/u, '').trim(), next = line ? (base ? base + ' · ' : '') + line : base, max = (await c.getMe())?.premium ? 140 : 70;
+    const over = line ? next.length - max : 0; if (over > 0) { if (old) { await c.invoke(new Api.account.UpdateProfile({ about: base })); d.bio = null; await this.save(); } return { over }; }
+    await c.invoke(new Api.account.UpdateProfile({ about: next })); d.bio = line || null; await this.save();
+  }
+  async opBio() {
+    if (this.d.stage !== 'on') return { fail: 'Сначала войдите.' }; const r = await this.bioSync(await this.client());
+    if (r?.over) { await say(this.env, this.d.uid, `Огонёк не поместился в описание: сократите его на ${r.over} ${r.over % 10 === 1 && r.over % 100 !== 11 ? 'символ' : r.over % 10 > 1 && r.over % 10 < 5 && (r.over % 100 < 12 || r.over % 100 > 14) ? 'символа' : 'символов'}. Потом он встанет сам.`); } return {};
+  }
+  /* Поздравление кладём в «Отложенные» самого Telegram: он и отправит. Текст у себя не храним, только номера сообщений */
+  async opGreet(b) {
+    if (this.d.stage !== 'on') return { fail: 'Сначала войдите.' }; if (this.d.greet?.at > Date.now()) return { fail: 'Поздравление уже запланировано. Сначала отмените его.' };
+    const c = await this.client(); await this.warm(c); const l = [], missed = []; let stop = null;
+    for (const x of b.list) {
+      try { const m = await c.sendMessage(await c.getInputEntity(x.peer), { message: b.text.replaceAll('{имя}', () => x.name), schedule: Math.floor(b.at / 1000), parseMode: false, linkPreview: false }); l.push([x.peer, m?.id || 0]); this.d.greet = { at: b.at, l }; await this.save(); }
+      catch (e) { if (DEAD.test(String(e?.errorMessage))) throw e; console.warn('userbot greet', e?.errorMessage || e?.message); missed.push(x.name); if (e?.seconds || /FLOOD/.test(String(e?.errorMessage))) { stop = human(e); break; } }
+      await sleep(this.pause / 6);
+    }
+    return l.length ? { sent: l.length, missed: missed.slice(0, 10) } : { fail: stop || 'Не нашли чаты с этими друзьями. Напишите им и попробуйте ещё раз.' };
+  }
+  async opUngreet() {
+    if (this.d.stage !== 'on') return { fail: 'Сначала войдите.' }; const g = this.d.greet; if (!g) return {}; const c = await this.client(), { Api } = this.lib, left = []; await this.warm(c);
+    if (g.at > Date.now()) for (const [peer, id] of g.l) { try { if (!id) throw new Error('нет номера'); await c.invoke(new Api.messages.DeleteScheduledMessages({ peer: await c.getInputEntity(peer), id: [id] })); } catch (e) { const m = String(e?.errorMessage || e?.message); if (DEAD.test(m)) throw e; if (!/MESSAGE_ID_INVALID/.test(m)) left.push([peer, id]); } await sleep(this.pause / 10); }
+    this.d.greet = left.length ? { at: g.at, l: left } : null; await this.save(); if (left.length) return { fail: `Не удалось отменить: ${left.length}. Удалите их в Telegram: чат с другом, «Отложенные сообщения».` };
   }
   async opPin() {
     if (this.d.stage !== 'on') return { fail: 'Сначала войдите.' }; await this.pinBot(await this.client());

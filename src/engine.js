@@ -138,6 +138,7 @@ export async function accept(env, me, owner) {
 export async function endFlame(env, f, uid) {
   const r = await env.DB.prepare("UPDATE flames SET status='ended', ended=? WHERE id=? AND status='active'").bind(Date.now(), f.id).run();
   if (!r.meta.changes) return;
+  await env.DB.prepare('DELETE FROM bios WHERE flame=?').bind(f.id).run();
   const me = await getUser(env, uid), p = await getUser(env, other(f, uid));
   if (p && !p.blocked) await say(env, p.id, M.ended((...x) => app(env, ...x), me?.first_name, f));
   await syncName(env, f.a); await syncName(env, f.b);
@@ -229,6 +230,7 @@ export async function cron(env) {
     }
   }
   await lastChance(env, now).catch(e => console.error('last', e.message));
+  await (await import('./live.js')).liveCron(env).catch(e => console.error('live', e.message));
   await giftCron(env).catch(e => console.error('gifts', e.message));
   if (env.USERBOT) {
     const late = (await db.prepare('SELECT id FROM users WHERE ub_on=1 AND COALESCE(ub_seen,0)<? LIMIT 50').bind(now - 40 * 6e4).all()).results;

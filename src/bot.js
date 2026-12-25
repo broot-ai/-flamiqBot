@@ -1,3 +1,4 @@
+import { answerBio } from './live.js';
 import { tg, say, edit as editMsg, once, esc, days, app, sha, hookSecret, emojis, paint, SLOTS } from './tg.js';
 import * as E from './engine.js';
 import * as M from './msgs.js';
@@ -135,6 +136,10 @@ async function onCallback(env, q, later) {
     await setEmoji(env, k, id); await edit(`${SLOTS[k][0]} <b>Эмодзи заменён</b>\n\nТеперь он стоит на месте «${SLOTS[k][1]}» во всех сообщениях бота.`, [[app(env, 'Все эмодзи', '?admin=emoji')]]); return answer();
   }
   if (d.startsWith('go:') && String(me.id) === env.ADMIN_ID) { const [, k, id] = d.split(':'), ok = await G.settleGift(env, id, k === 'y'); if (ok) await edit(k === 'y' ? 'Отмечено: подарок дошёл.' : 'Звёзды возвращаются покупателю.'); return answer(ok ? '' : 'Уже решено'); }
+  if (d.startsWith('bo:')) {
+    const [, k, uid, ts] = d.split(':'), r = await answerBio(env, me, Number(uid), k === 'y', ts); if (!r) return answer('Этот запрос уже не действует.', true);
+    await edit(k === 'y' ? '<b>Вы разрешили</b> 🔥\n\nДруг может показывать ваш огонёк в своём описании.' : 'Не разрешено. Ваш огонёк в описании друга не появится.', k === 'y' ? [[{ text: 'Запретить', callback_data: `bo:n:${uid}:${ts}` }]] : []); return answer();
+  }
   if (d === 'gifts') { await edit(await giftFriends(env, me)); return answer(); }
   if (d.startsWith('gf:')) {
     const f = await E.myFlame(env, d.slice(3), me.id); if (!f) return answer('Этот огонёк уже завершён.', true);

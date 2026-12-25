@@ -263,3 +263,11 @@ main.mapp{max-width:none;margin:0;padding:0}.mtop{max-width:560px;margin:0 auto}
 
 /* Переключатель на экране входа */
 .pinsw{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;margin:12px 0;padding:14px 16px;border-radius:30px;background:var(--ash2);text-align:left}.pinsw[aria-checked=false] .sw{background:#5a5a5f}
+
+/* Больше огонька */
+.abt{display:flex;flex-direction:column;gap:3px;background:var(--ash2);border-radius:22px;padding:13px 16px;margin:0 0 14px;text-align:left;overflow-wrap:anywhere}.scene .abt{margin:58px 0 4px}.scene:not(:has(.ar)) .abt{margin:6px 0}
+.gm{width:auto;max-width:86%;padding:10px 14px;text-align:left;white-space:pre-wrap;overflow-wrap:anywhere}.gm time{display:block;text-align:right;font-size:13px;color:#c4dcfa;margin-top:2px}
+.gtx{background:var(--soot);border-radius:24px;padding:2px 16px 8px;margin:4px 0 10px}.gtx textarea{min-height:96px}.gex{display:flex;gap:8px;margin-bottom:10px}.gex .chip{flex:1;padding:0 4px;text-align:center}#sheet h3{margin-top:22px}
+.fold{display:flex;gap:18px;padding:8px 14px 12px;font-size:16px;color:var(--smoke)}.fold b{color:var(--sky);border-bottom:3px solid var(--sky);padding-bottom:5px}
+.askb{background:var(--ash2);border-radius:24px;padding:14px 16px;margin-bottom:10px}.askb>span{display:flex;flex-direction:column;gap:2px}.askb .two:has(.btn:only-child){grid-template-columns:1fr}
+#sheet .fr button[aria-checked=true] .av{box-shadow:0 0 0 2.5px #1c1c1e,0 0 0 4.5px var(--blue)}#sheet .btn:disabled{opacity:.45}

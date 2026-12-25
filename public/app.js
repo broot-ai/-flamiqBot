@@ -1,3 +1,4 @@
+import { live } from './live.js';
 import { flame, cube, kid, kidMood, icon, lookIcon, TONES, NAMES, award } from './fire.js';
 import { grabbable, letGo, warmUp } from './grab.js';
 import { showGifts, stopGifts, loopGift, still } from './anim.js';
@@ -364,6 +365,7 @@ const item = (k, t, a, right, o = {}) => `<div class="row li"><button data-a="${
 const val = v => `<span class="val dim">${v}</span>${ARR}`;
 const tog = (k, t, a, on, ic, key) => item(k, t, a, '<span class="sw"></span>', { ic, attr: ` role="switch" aria-checked="${!!on}"${key ? ` data-k="${key}"` : ''}` });
 const plural = n => { const a = n % 10, b = n % 100; return a === 1 && b !== 11 ? 'огонёк' : a > 1 && a < 5 && (b < 12 || b > 14) ? 'огонька' : 'огоньков'; };
+const LV = live({ S: () => S, set: x => { S = x; }, call: (...a) => call(...a), run: (...a) => run(...a), sheet: h => sheet(h), closeSheet: () => closeSheet(), render: () => render(), esc, inits, days, item, tog, val, eimg: (...a) => eimg(...a), ARR, toast: (...a) => toast(...a), hap: (...a) => hap(...a), ask: t => ask(t), fillPhotos: () => fillPhotos(), tg, can, isPrem });
 function profile() {
   const m = S.me, live = S.flames.filter(f => f.streak > 0), ex = S.flames[0];
   const ring = [[58, 0, 26], [58, 60, 26], [58, 120, 26], [58, 180, 26], [58, 240, 26], [58, 300, 26]].flatMap(([, a]) => [[98, a + 30, 26, .5], [142, a, 22, .38], [150, a + 32, 20, .3], [196, a + 12, 17, .2]]).map(([d, a, z, o]) => `<img src="/flame.webp" alt="" style="width:${z * 1.5}px;left:${(Math.cos(a / 57.3) * d * 1.15 - z * .75).toFixed(0)}px;top:${(Math.sin(a / 57.3) * d * .82 - z * .75).toFixed(0)}px;opacity:${o}">`).join('');
@@ -375,6 +377,7 @@ function profile() {
     ${item('style', 'Вид огонька', 'style', val(mark(12)), { ic: 'brush' })}
     ${S.pack ? item('glass', 'Эмодзи-статус', 'emoji', ARR, { tile: eimg('kid', 'e36') }) : ''}
     ${S.stickers ? item('sticks', 'Анимированные стикеры', 'sticks', ARR, { tile: award(100, false, 'e36 stk') }) : ''}</div>
+  ${LV.section()}
   <h2>Напоминания</h2><div class="box">
     ${tog('remind', 'Огонёк тускнеет', 'set', m.remind, 'bell', 'remind')}
     ${m.remind ? `<label class="row sub"><span class="t">Во сколько</span><select data-s="remind_hour">${Array.from({ length: 24 }, (_, i) => `<option value="${i}"${i === m.remind_hour ? ' selected' : ''}>${String(i).padStart(2, '0')}:00</option>`).join('')}</select></label>` : ''}
@@ -583,7 +586,7 @@ function ubSheet0(u) {
   <div id="manual" hidden>${inp('phone', 'Телефон', 'type="tel" autocomplete="tel" placeholder="+7 900 000-00-00"')}<button class="btn" data-a="ubgo" data-op="start">Получить код</button></div>
   ${!setup && !onPhone() ? '<button class="btn" data-a="ubqr" data-k="go">Войти по QR-коду</button><button class="btn alt" id="viatg" data-a="ubphone">Войти по номеру</button>' : '<button class="btn" id="viatg" data-a="ubphone">Войти через Telegram</button>'}<button class="link wide" id="other" data-a="ubmanual">Ввести номер вручную</button>${!setup && onPhone() ? '<button class="link wide" data-a="ubqr">Войти по QR-коду, без кода</button>' : ''}
   <p class="small mid acc">Seriychik получит доступ к вашему аккаунту. Он меняет имена контактов и смотрит, кто и когда писал в чатах с огоньком.</p>
-  <details class="small dim"><summary>Подробнее о доступе и рисках</summary><p>Имена контактов может менять только сам аккаунт, поэтому нужен вход. Текст сообщений не сохраняется. Сессия хранится зашифрованной и удаляется при выходе. Закрыть доступ можно и в Telegram: Настройки, Устройства.</p><p>Seriychik не связан с Telegram. Telegram может ограничить аккаунт за сторонние программы.</p></details>
+  <details class="small dim"><summary>Подробнее о доступе и рисках</summary><p>Имена контактов может менять только сам аккаунт, поэтому нужен вход. Папку, описание профиля и поздравления Seriychik трогает, только если вы включите их сами. Текст сообщений не сохраняется. Сессия хранится зашифрованной и удаляется при выходе. Закрыть доступ можно и в Telegram: Настройки, Устройства.</p><p>Seriychik не связан с Telegram. Telegram может ограничить аккаунт за сторонние программы.</p></details>
   ${ubAuto ? '<div class="two foot"><button class="btn alt" data-a="close">Не сейчас</button><button class="btn alt" data-a="ubskip">Не интересно</button></div>' : ''}`);
 }
 
@@ -718,7 +721,8 @@ const acts = {
       $('#sheet [name=phone]').value = '+' + n.replace(/\D/g, ''); b.dataset.op = 'start'; acts.ubgo(b);
     });
   },
-  ublogout: async b => { if (await ask('Выключить? Огоньки у имён друзей уберутся, вход в аккаунт удалится.')) acts.ubgo(b); },
+  ...LV.acts,
+  ublogout: async b => { if (await ask((S.x?.greet ? 'Запланированное поздравление останется в Telegram. ' : '') + 'Выключить? Огоньки у имён друзей уберутся, вход в аккаунт удалится.')) acts.ubgo(b); },
   accept: b => run(b, async () => { const r = await call('accept', { t: b.dataset.t }); hap('ok'); closeSheet(); open = r.id; await refresh(); setTimeout(() => offer().catch(() => {}), 2500); if (!tg.initDataUnsafe?.user?.allows_write_to_pm) try { tg.requestWriteAccess(); } catch {} }),
   del: async b => { if (await ask('Удалить аккаунт? Все огоньки и награды пропадут, вернуть их нельзя.')) run(b, async () => { await call('delete', {}); toast('Аккаунт удалён'); setTimeout(() => tg?.close(), 1200); }); },
   retry: () => boot()

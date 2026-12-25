@@ -13,6 +13,7 @@ import { board } from './points.js';
 import * as G from './gifts.js';
 import { stickers } from './stickers.js';
 import * as Year from './year.js';
+import * as L from './live.js';
 import { noteOn, setNote, storied } from './storied.js';
 import { tree, trees, moveToy, treeUrl, takeOff, toyGiver, spot } from './tree.js';
 import { gate, channel, channelAdmin } from './channel.js';
@@ -48,6 +49,7 @@ async function state(env, me) {
   return {
     pack: pack.ids ? { name: pack.name, kids: pack.kids || null, list: Object.entries({ ...COLORS, ...KIDS }).filter(([k]) => pack.ids[k]).map(([k, [t]]) => ({ k, t, id: pack.ids[k] })) } : null,
     year: Year.season(), stickers: await stickers(env), points: await board(env, me), channel: (await channel(env)).link, bot: b.username, app: appUrl(b), profile: await profileUrl(env, me), web: `${env.PUBLIC_URL}/u/${await E.slugOf(env, me)}`, flames, awards, link: inviteUrl(b.username, me), share: shareUrl(b.username, me),
+    x: await L.extras(env, me),
     me: { name: me.first_name, tz: me.tz, tz_set: !!me.tz_set, remind: !!me.remind, remind_hour: me.remind_hour, notify: !!me.notify, show_name: !!me.show_name, name_tag: me.name_tag, tag_pos: me.tag_pos, tag_num: me.tag_num, ub_on: !!me.ub_on, ub_skip: !!me.ub_skip, ub_ready: !!await getApi(env), owner: isOwner(env, me.id), admin: isAdmin(env, me.id) },
     biz: { available: !!b.biz, on: !!c, can_name: !!rights.can_edit_name, can_reply: !!rights.can_reply, seen: c?.seen || null }
   };
@@ -226,6 +228,15 @@ export async function api(env, req, url, later = p => p) {
       if (name && name !== 'ok') st.warn = { noconn: 'Сначала включите «Серия растёт сама» или «У имён друзей».', noright: 'Разрешите боту менять имя: Настройки Telegram, «Автоматизация чатов».', fail: 'Telegram не дал сменить имя. Попробуйте позже.' }[name];
       return json(st);
     }
+    case 'live': { const e = await L.setStatus(env, me, body.on === true); return e ? bad(e) : json(await state(env, await E.getUser(env, me.id))); }
+    case 'folder': {
+      if (!me.ub_on) return bad('Сначала войдите в аккаунт.'); const on = body.on === true; await env.DB.prepare('UPDATE users SET folder=? WHERE id=?').bind(on ? 1 : 0, me.id).run();
+      const r = await ubCall(env, me.id, 'folder', { fresh: on }); if (r.fail) { await env.DB.prepare('UPDATE users SET folder=? WHERE id=?').bind(me.folder, me.id).run(); return bad(r.fail); }
+      return json({ ...await state(env, await E.getUser(env, me.id)), empty: !!r.empty });
+    }
+    case 'bio': { if (!me.ub_on) return bad('Сначала войдите в аккаунт.'); if (body.off) await L.dropBio(env, me.id); else { const e = await L.askBio(env, me, body.id, body.label); if (e) return bad(e); } return json(await state(env, await E.getUser(env, me.id))); }
+    case 'bioanswer': { if (!await L.answerBio(env, me, Number(body.uid) || 0, body.ok === true, String(body.ts || '-'))) return bad('Этот запрос уже не действует.'); return json(await state(env, await E.getUser(env, me.id))); }
+    case 'greet': { const r = body.off ? await L.ungreet(env, me) : await L.greet(env, me, body.text, body.ids); if (typeof r === 'string') return bad(r); return json({ ...await state(env, await E.getUser(env, me.id)), done: r }); }
     case 'bizcheck': {
       const c = await env.DB.prepare('SELECT * FROM biz WHERE uid=? ORDER BY updated DESC LIMIT 1').bind(me.id).first();
       if (c) {
@@ -241,6 +252,7 @@ export async function api(env, req, url, later = p => p) {
       return r.fail ? bad(r.fail) : json(r);
     }
     case 'delete': {
+      if (me.live) await L.setStatus(env, me, false); for (const r of (await env.DB.prepare('SELECT uid FROM bios WHERE peer=?').bind(me.id).all()).results) await L.dropBio(env, r.uid);
       if (me.ub_on) await ubCall(env, me.id, 'logout');
       if (me.name_tag) { await env.DB.prepare('UPDATE users SET show_name=0 WHERE id=?').bind(me.id).run(); await E.syncName(env, me.id, true); }
       const fs = (await env.DB.prepare('SELECT * FROM flames WHERE a=?1 OR b=?1').bind(me.id).all()).results;
@@ -248,7 +260,7 @@ export async function api(env, req, url, later = p => p) {
         if (f.status === 'active') await E.endFlame(env, f, me.id);
         await env.DB.batch(['DELETE FROM activity WHERE flame=?', 'DELETE FROM counts WHERE flame=?', 'DELETE FROM events WHERE flame=?', 'DELETE FROM flames WHERE id=?'].map(s => env.DB.prepare(s).bind(f.id)));
       }
-      await env.DB.batch(['DELETE FROM awards WHERE uid=?', 'DELETE FROM refs WHERE uid=?1 OR by=?1', 'DELETE FROM points WHERE uid=?', 'DELETE FROM acts WHERE uid=?', "UPDATE gifts SET text='' WHERE uid=?", 'DELETE FROM cards WHERE uid=?', 'DELETE FROM biz WHERE uid=?', 'DELETE FROM sent WHERE uid=?', 'DELETE FROM users WHERE id=?'].map(s => env.DB.prepare(s).bind(me.id)));
+      await env.DB.batch(['DELETE FROM awards WHERE uid=?', 'DELETE FROM bios WHERE uid=?1 OR peer=?1', 'DELETE FROM refs WHERE uid=?1 OR by=?1', 'DELETE FROM points WHERE uid=?', 'DELETE FROM acts WHERE uid=?', "UPDATE gifts SET text='' WHERE uid=?", 'DELETE FROM cards WHERE uid=?', 'DELETE FROM biz WHERE uid=?', 'DELETE FROM sent WHERE uid=?', 'DELETE FROM users WHERE id=?'].map(s => env.DB.prepare(s).bind(me.id)));
       return json({ ok: true });
     }
   }
