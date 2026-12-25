@@ -1,6 +1,7 @@
 import { live } from './live.js';
 import { flame, cube, kid, kidMood, icon, lookIcon, TONES, NAMES, award } from './fire.js';
 import { chip } from './chip.js';
+import { NUMS, flameOf } from './nums.js';
 import { grabbable, letGo, warmUp } from './grab.js';
 import { showGifts, stopGifts, loopGift, still } from './anim.js';
 import { treePage } from './tree.js';
@@ -524,30 +525,30 @@ function render() {
   back(); nav.hidden = !!open; clearTimeout(demoT);
   letGo(); stopGifts(); Y?.end(); Y = null;
   nav.innerHTML = [['home', 'Огоньки', IC.me[1]], ['awards', 'Награды', '<path d="M7 3h10v2h3.500v2.500A4.500 4.500 0 0 1 16.500 12 5 5 0 0 1 13.200 14v3H16v3H8v-3h2.800v-3a5 5 0 0 1-3.300-2A4.500 4.500 0 0 1 3.500 7.500V5H7Zm0 4H5.500c0 1.300.6 2.200 1.600 2.600ZM17 7v2.600c1-.4 1.500-1.300 1.500-2.600Z"/>'], ['tree', 'Ёлка', '<path d="M12 1.800 7 8.500h2.200L5.300 14h2.500L3.500 19.500h7V22h3v-2.500h7L16.200 14h2.500l-3.900-5.500H17z"/>'], ['gifts', 'Подарки', GIFT], ['me', 'Профиль', '<circle cx="12" cy="7.500" r="4.200"/><path d="M3.800 20.500c0-4.200 3.500-7 8.200-7s8.200 2.800 8.200 7z"/>']].map(([k, t, p]) => `<button data-a="tab" data-k="${k}"${k === tab ? ' aria-current="page"' : ''}><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">${p}</svg>${t}</button>`).join('');
-  if (open === 'how') return howPage(); if (open === 'links') return linksPage(); if (open === 'cmds') return cmdsPage(); if (open === 'trees') return treesPage(); if (open?.startsWith('m:')) { const f = S.flames.find(x => x.id === open.slice(2)); if (f) { Y = mapPage({ days, esc, hap, toast, run, ava, fillPhotos, play: (f, k) => { go(f.id === S.flames[0].id ? null : f.id); setTimeout(() => move(f, k), 1300); }, name: f => { goBack(); setTimeout(() => lookSheet(f), 60); }, save: async (f, x) => { const r = await call('look', { id: f.id, ...x }); S.flames = S.flames.map(y => y.id === r.id ? { ...y, skin: r.skin, wear: r.wear, bg: r.bg } : y); return r; } }, root, f); return; } open = null; } if (open === 'year') { Y = yearPage({ call, esc, hap, toast, run, pic, upload, storyOut, sendOut: c => sendOut(c, { year: true }), saveOut, isPrem, me: () => S.me.name, bot: () => S.bot }, root); return; } if (open === 'admin') return adminPage(); if (open === 'mail') return mailPage(); if (open === 'toys') return toysPage(); if (open === 'ads') return adsAdmin(); if (open === 'glass') return emojiPage(); if (open === 'emoji') return adminEmoji(); if (open?.startsWith('u:')) return personPage(open.slice(2)); if (open?.startsWith('t:')) return fir(open.slice(2)); if (open?.startsWith('pr:')) return adsPage(open.slice(3)); if (open?.startsWith('p:')) return profilePage(open.slice(2)); if (open?.startsWith('s:')) return storyPage(open.slice(2)); if (open) return flamePage(); ({ home, awards, tree: () => fir(), gifts, me: profile }[tab] || home)();
+  if (open === 'how') return howPage(); if (open === 'links') return linksPage(); if (open === 'cmds') return cmdsPage(); if (open === 'trees') return treesPage(); if (open?.startsWith('m:')) { const f = S.flames.find(x => x.id === open.slice(2)); if (f) { Y = mapPage({ days, esc, hap, toast, run, ava, fillPhotos, photo, inits, me: () => S.me.name, vibe: k => { try { const h = tg.HapticFeedback; k === 'step' ? h.impactOccurred('soft') : k === 'level' ? h.impactOccurred('medium') : h.selectionChanged(); } catch {} }, play: (f, k) => { go(f.id === S.flames[0].id ? null : f.id); setTimeout(() => move(f, k), 1300); }, name: f => { goBack(); setTimeout(() => lookSheet(f), 60); }, save: async (f, x) => { const r = await call('look', { id: f.id, ...x }); S.flames = S.flames.map(y => y.id === r.id ? { ...y, skin: r.skin, wear: r.wear, bg: r.bg } : y); return r; } }, root, f); return; } open = null; } if (open === 'year') { Y = yearPage({ call, esc, hap, toast, run, pic, upload, storyOut, sendOut: c => sendOut(c, { year: true }), saveOut, isPrem, me: () => S.me.name, bot: () => S.bot }, root); return; } if (open === 'admin') return adminPage(); if (open === 'mail') return mailPage(); if (open === 'toys') return toysPage(); if (open === 'ads') return adsAdmin(); if (open === 'glass') return emojiPage(); if (open === 'emoji') return adminEmoji(); if (open?.startsWith('u:')) return personPage(open.slice(2)); if (open?.startsWith('t:')) return fir(open.slice(2)); if (open?.startsWith('pr:')) return adsPage(open.slice(3)); if (open?.startsWith('p:')) return profilePage(open.slice(2)); if (open?.startsWith('s:')) return storyPage(open.slice(2)); if (open) return flamePage(); ({ home, awards, tree: () => fir(), gifts, me: profile }[tab] || home)();
 }
 const refresh = async () => { S = await call('me'); if ($('#sheet').hidden && !Y) render(); };
 
 const inp = (n, label, attr) => `<label class="fld"><span>${label}</span><input name="${n}" ${attr} autocapitalize="off" autocorrect="off" spellcheck="false"></label>`;
 /* ---- вид огонька: место и цифры ---- */
-const DG = { sup: '⁰¹²³⁴⁵⁶⁷⁸⁹', sub: '₀₁₂₃₄₅₆₇₈₉', norm: '0123456789' };
-const mark = (n, num = S.me.tag_num) => '🔥' + String(n).replace(/\d/g, d => DG[num][d]);
+const mark = (n, num = S.me.tag_num) => flameOf(n, num);
 const named = (name, n, pos = S.me.tag_pos, num = S.me.tag_num) => pos === 'start' ? `${mark(n, num)} ${name}` : `${name} ${mark(n, num)}`;
 let ST = null;
 /* Строка из списка чатов Telegram: видно ровно то, что увидят в нём */
 const chatRow = (o, b, sub, time = '12:30') => `<div class="crow">${o}<span class="t"><b>${b}</b><span class="dim">${sub}</span></span><time>${time}</time></div>`;
 const ghost = w => `<div class="crow gho" aria-hidden="true"><i></i><span class="t"><u style="width:${w}px"></u><u style="width:${w + 70}px"></u></span></div>`;
 function styleSheet(first) {
-  ST = { pos: S.me.tag_pos, num: S.me.tag_num, first }; const f = S.flames.find(x => x.streak > 0), av = f ? `<span class="av" data-ph="${f.id}" data-who="peer"><i>${esc(inits(f.name))}</i></span>` : '<span class="av"><i>А</i></span>';
+  ST = { pos: S.me.tag_pos, num: S.me.tag_num.replace(/_$/, ''), gap: S.me.tag_num.endsWith('_') ? '1' : '', first }; const f = S.flames.find(x => x.streak > 0), av = f ? `<span class="av" data-ph="${f.id}" data-who="peer"><i>${esc(inits(f.name))}</i></span>` : '<span class="av"><i>А</i></span>';
   sheet(`${first ? stepper(3) : ''}<h2 class="mid big">Огонёк у имени</h2><div class="clist">${ghost(86)}${chatRow(av, '<span id="sv" aria-live="polite"></span>', 'Доброе утро! Как дела?')}${ghost(120)}</div>
-    <div class="opts"><div class="opt"><span>Место</span><div class="seg" id="sp" role="tablist"></div></div><div class="opt"><span>Цифры</span><div class="seg s3" id="sn" role="tablist"></div></div></div><button class="btn" data-a="savestyle">Готово</button>`);
+    <div class="opts"><div class="opt"><span>Место</span><div class="seg" id="sp" role="tablist"></div></div><div class="opt"><span>Пробел</span><div class="seg" id="sg" role="tablist"></div></div><div class="nums" id="sn" role="tablist" aria-label="Цифры"></div></div><button class="btn" data-a="savestyle">Готово</button>`);
   drawStyle(); fillPhotos();
 }
 function drawStyle() {
   const f = S.flames.find(x => x.streak > 0), opt = (k, v, t, a) => `<button role="tab" data-a="pickstyle" data-k="${k}" data-v="${v}" aria-selected="${ST[k] === v}"${a ? ` aria-label="${a}"` : ''}>${t}</button>`;
-  $('#sv').textContent = named(f?.name || 'Аня', f?.streak || 12, ST.pos, ST.num);
+  $('#sv').textContent = named(f?.name || 'Аня', f?.streak || 20, ST.pos, ST.num + (ST.gap ? '_' : ''));
   $('#sp').innerHTML = opt('pos', 'start', 'До имени') + opt('pos', 'end', 'После имени');
-  $('#sn').innerHTML = opt('num', 'sup', mark(12, 'sup'), 'Маленькие сверху') + opt('num', 'sub', mark(12, 'sub'), 'Маленькие снизу') + opt('num', 'norm', mark(12, 'norm'), 'Обычные');
+  $('#sg').innerHTML = opt('gap', '', mark(20, ST.num), 'Без пробела') + opt('gap', '1', mark(20, ST.num + '_'), 'С пробелом');
+  const n = $('#sn'), y = n.scrollTop; n.innerHTML = Object.entries(NUMS).map(([k, [, t]]) => opt('num', k, mark(20, k + (ST.gap ? '_' : '')), t)).join(''); n.scrollTop = y;
 }
 /* Пример из списка чатов: стрелка показывает, где появится огонёк */
 const sample = on => { const f = S.flames.find(x => x.streak > 0), n = f?.name || 'Аня'; return `<div class="chats" aria-hidden="true"><div class="gh"><i></i><span><u></u><u></u></span></div><div class="hot2">${f ? `<span class="av warm" data-ph="${f.id}" data-who="peer"><i>${esc(inits(n))}</i></span>` : '<span class="av warm"><i>А</i></span>'}<span class="t"><b>${S.me.tag_pos === 'start' ? `<em class="l">${mark(f?.streak || 12)}</em><span class="nm">${esc(n)}</span>` : `<span class="nm">${esc(n)}</span><em>${mark(f?.streak || 12)}</em>`}${on ? '' : '<svg class="arrow" viewBox="0 0 84 60"><path d="M78 6C76 34 50 42 10 40M28 22 8 40l22 13" fill="none" stroke="#ffd23d" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/></svg>'}</b><span class="dim small">Сегодня вы оба на месте</span></span></div><div class="gh"><i></i><span><u></u><u></u></span></div></div>`; };
@@ -697,7 +698,7 @@ const acts = {
   bizcheck: b => run(b, async () => { S = await call('bizcheck', {}); if (S.biz.on) { hap('ok'); closeSheet(); render(); toast('Готово, теперь серия растёт сама'); } else toast('Подключения пока нет. Проверьте шаги выше.'); }),
   style: b => { hap(); styleSheet(b.dataset.k === 'first'); },
   pickstyle: b => { hap(); ST[b.dataset.k] = b.dataset.v; drawStyle(); },
-  savestyle: b => run(b, async () => { S = await call('settings', { tag_pos: ST.pos, tag_num: ST.num }); hap('ok'); closeSheet(); render(); toast(S.me.ub_on ? 'Готово. Имена обновятся в течение минуты' : 'Вид сохранён'); }),
+  savestyle: b => run(b, async () => { S = await call('settings', { tag_pos: ST.pos, tag_num: ST.num + (ST.gap ? '_' : '') }); hap('ok'); closeSheet(); render(); toast(S.me.ub_on ? 'Готово. Имена обновятся в течение минуты' : 'Вид сохранён'); }),
   ubskip: b => run(b, async () => { S = await call('settings', { ub_skip: true }); closeSheet(); toast('Больше не предложим. Включить можно в профиле'); }),
   codechat: () => { hap(); const u = 'https://t.me/+42777'; tg?.openTelegramLink ? tg.openTelegramLink(u) : window.open(u); },
   ub: b => (ubAuto = false) || run(b, async () => ubSheet(await call('ub', { op: 'status' }))),

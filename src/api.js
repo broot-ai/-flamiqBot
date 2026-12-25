@@ -14,6 +14,7 @@ import * as G from './gifts.js';
 import { stickers } from './stickers.js';
 import * as Year from './year.js';
 import * as L from './live.js';
+import { okNum } from '../public/nums.js';
 import { noteOn, setNote, storied } from './storied.js';
 import { tree, trees, moveToy, treeUrl, takeOff, toyGiver, spot } from './tree.js';
 import { gate, channel, channelAdmin } from './channel.js';
@@ -214,7 +215,7 @@ export async function api(env, req, url, later = p => p) {
       for (const k of ['remind', 'notify', 'show_name', 'ub_skip', 'tree_pub']) if (typeof body[k] === 'boolean') { set.push(k + '=?'); val.push(body[k] ? 1 : 0); }
       if (Number.isInteger(body.remind_hour) && body.remind_hour >= 0 && body.remind_hour < 24) { set.push('remind_hour=?'); val.push(body.remind_hour); }
       if (body.tz && E.validTz(body.tz)) { set.push('tz=?', 'tz_set=1'); val.push(body.tz); }
-      const style = ['end', 'start'].includes(body.tag_pos) && ['sup', 'sub', 'norm'].includes(body.tag_num);
+      const style = ['end', 'start'].includes(body.tag_pos) && okNum(body.tag_num);
       if (style) { set.push('tag_pos=?', 'tag_num=?'); val.push(body.tag_pos, body.tag_num); }
       if (!set.length) return bad('Нечего менять.');
       await env.DB.prepare(`UPDATE users SET ${set.join(',')} WHERE id=?`).bind(...val, me.id).run();

@@ -231,3 +231,13 @@ export async function snapLook(look, px) { let s; if (look.skin === 'kid') s = a
 export const lookIcon = (look, cls = 'mini', heat = 1, out) => { const kd = look.skin === 'kid', t = TONES[look.hue]?.[5] || '', c = !out && heat < 1 ? ` grayscale(${(1 - heat).toFixed(2)}) brightness(${(.75 + .25 * heat).toFixed(2)})` : ''; return `<img class="${cls}" src="/${kd ? out || heat < .5 ? 'kid-out' : 'kid' : 'flame'}.webp" alt="" draggable="false"${t || c ? ` style="filter:${t}${kd && heat < .5 ? '' : c}"` : ''}>`; };
 export async function snapCube(pic, px, cold) { I ||= make(iceScene); I.picture(pic); return I.snap(px, cold); }
 export function cube(place, cold, canvas) { I ||= make(iceScene); place.replaceChildren(I.el); I.set(cold); I.picture(canvas); return I; }
+/* Серийчик со всех сторон для карты: 24 поворота в одной картинке 6 на 4 */
+export async function snapTurn(look, px, alive) {
+  const kd = look.skin === 'kid', s = kd ? await kidScene('live') : F ||= make(fireScene), w = kd && WEAR[look.wear], c = document.createElement('canvas'), g = c.getContext('2d'); c.width = px * 6; c.height = px * 4; let m = null; if (w) try { m = new Image(); m.src = `/wear/${look.wear}.webp`; await m.decode(); } catch { m = null; }
+  for (let i = 0; i < 24; i++) {
+    if (!alive()) return null; s.tone(look.hue); const x = i % 6 * px, y = Math.floor(i / 6) * px, p = await s.snap(px, 1, { yaw: YAW0 + i / 24 * Math.PI * 2 }); if (!p) return null; g.drawImage(p, x, y);
+    if (m) { const k = Math.round(i / 24 * WN) % WN, W = m.naturalWidth / 6, H = m.naturalHeight / 6; g.drawImage(m, k % 6 * W, Math.floor(k / 6) * H, W, H, x + w[0] * px, y + w[1] * px, w[2] * px, w[3] * px); }
+    if (i % 3 === 2) await new Promise(r => setTimeout(r));
+  }
+  return c;
+}

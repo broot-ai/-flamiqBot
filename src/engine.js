@@ -1,3 +1,4 @@
+import { ANY, DEF, flameOf } from '../public/nums.js';
 import { rid, say, once, esc, days, app, tg } from './tg.js';
 import * as M from './msgs.js';
 import { give, DAY } from './points.js';
@@ -20,7 +21,7 @@ export function local(ts, tz) {
 export const getUser = (env, id) => env.DB.prepare('SELECT * FROM users WHERE id=?').bind(id).first();
 export async function touchUser(env, u, alive) {
   const now = Date.now();
-  await env.DB.prepare(`INSERT INTO users(id,first_name,username,link,link_exp,created,seen) VALUES(?1,?2,?3,?4,?5,?6,?6)
+  await env.DB.prepare(`INSERT INTO users(id,first_name,username,link,link_exp,created,seen,tag_num) VALUES(?1,?2,?3,?4,?5,?6,?6,'${DEF}')
     ON CONFLICT(id) DO UPDATE SET first_name=?2, username=?3, seen=?6${alive ? ', blocked=0' : ''}`)
     .bind(u.id, (stripTag(u.first_name) || u.username || 'Без имени').slice(0, 64), u.username || null, rid(16), now + LINK_LIFE, now).run();
   let me = await getUser(env, u.id);
@@ -145,10 +146,10 @@ export async function endFlame(env, f, uid) {
 }
 
 /* ---- огонёк рядом с именем ---- */
-const DIG = '[0-9⁰¹²³⁴⁵⁶⁷⁸⁹₀₁₂₃₄₅₆₇₈₉]+', TAIL = new RegExp(`\\s*🔥\\s?${DIG}\\s*$`, 'u'), HEAD = new RegExp(`^\\s*🔥\\s?${DIG}\\s*`, 'u');
+const DIG = ANY, TAIL = new RegExp(`\\s*🔥\\s?${DIG}\\s*$`, 'u'), HEAD = new RegExp(`^\\s*🔥\\s?${DIG}\\s*`, 'u');
 export const stripTag = s => String(s || '').replace(TAIL, '').replace(HEAD, '').trim();
 /* Вид огонька выбирает сам человек: место в имени и цифры */
-export const tagOf = (n, num) => '🔥' + String(n).replace(/\d/g, d => num === 'norm' ? d : (num === 'sub' ? '₀₁₂₃₄₅₆₇₈₉' : '⁰¹²³⁴⁵⁶⁷⁸⁹')[d]);
+export const tagOf = flameOf;
 const cut = (s, n) => [...s].slice(0, n).join('');
 /* Чистые имя и фамилия + огонёк -> [имя, фамилия] */
 export function compose(first, last, tag, pos, none = 'Друг') {

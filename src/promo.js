@@ -51,7 +51,7 @@ export async function sendPromo(env, uid, f) {
   const me = await E.getUser(env, uid), peer = await E.getUser(env, E.other(f, uid));
   if (!me || !peer || me.blocked || me.ub_on || me.ub_skip || me.promo || !await getApi(env)) return;
   if (!(await env.DB.prepare('UPDATE users SET promo=? WHERE id=? AND promo IS NULL').bind(Date.now(), uid).run()).meta.changes) return;
-  const caption = `🔥 <b>Хотите видеть огонёк рядом с именем друга?</b>\n\nВ списке чатов будет «${esc(peer.first_name)} ${E.tagOf(f.streak, 'sup')}», а число обновится само. Для этого нужно один раз войти в свой аккаунт в приложении.`;
+  const caption = `🔥 <b>Хотите видеть огонёк рядом с именем друга?</b>\n\nВ списке чатов будет «${esc(peer.first_name)} ${E.tagOf(f.streak)}», а число обновится само. Для этого нужно один раз войти в свой аккаунт в приложении.`;
   const rows = [[app(env, '🔥 Включить', '?ub=1')], [{ text: 'Не интересно', callback_data: 'nopromo' }]];
   try {
     const img = new Blob([await promoImage(env, peer, f.streak)], { type: 'image/png' }), { map } = await emojis(env);

@@ -1,6 +1,6 @@
 import test from 'node:test'; import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite'; import { readFileSync } from 'node:fs';
-import worker from '../src/index.js'; import * as E from '../src/engine.js'; import { dropEmojis, hmac, hex, hookSecret, resetOff, rich, SLOTS } from '../src/tg.js'; import { ensureSetup } from '../src/bot.js'; import { nice, picture } from '../src/promo.js'; import { Userbot, saveApi } from '../src/userbot.js';
+import worker from '../src/index.js'; import * as E from '../src/engine.js'; import { dropEmojis, hmac, hex, hookSecret, resetOff, rich, SLOTS } from '../src/tg.js'; import { NUMS } from '../public/nums.js'; import { ensureSetup } from '../src/bot.js'; import { nice, picture } from '../src/promo.js'; import { Userbot, saveApi } from '../src/userbot.js';
 
 function d1() {
   const db = new DatabaseSync(':memory:'); for (const f of ['0001_init', '0002_userbot', '0003_stories', '0004_admin', '0005_promo', '0006_tag_style', '0007_points', '0008_tree', '0009_mail', '0010_shop', '0011_refs', '0012_look', '0013_trees', '0014_map', '0015_live']) db.exec(readFileSync(new URL(`../migrations/${f}.sql`, import.meta.url), 'utf8'));
@@ -59,8 +59,8 @@ test('Business: переписка обоих засчитывается, авт
 });
 test('огонёк в имени: ставится, растёт, снимается, имя цело', async () => {
   at('2026-12-25T10:00:00Z'); const t = mk(); const id = await t.pair(); assert.ok((await t.api(1, 'settings', { show_name: true })).warn);
-  await t.hook({ business_connection: t.conn }); await t.api(1, 'settings', { show_name: true }); assert.equal(t.conn.user.last_name, 'Ким 🔥¹');
-  at('2026-12-26T10:00:00Z'); await t.biz(1, 2); await t.biz(2, 2); assert.equal(t.conn.user.last_name, 'Ким 🔥²');
+  await t.hook({ business_connection: t.conn }); await t.api(1, 'settings', { show_name: true }); assert.equal(t.conn.user.last_name, 'Ким 🔥𝟭');
+  at('2026-12-26T10:00:00Z'); await t.biz(1, 2); await t.biz(2, 2); assert.equal(t.conn.user.last_name, 'Ким 🔥𝟮');
   await t.api(1, 'settings', { show_name: false }); assert.equal(t.conn.user.last_name, 'Ким');
   t.conn.rights = {}; assert.match((await t.api(1, 'settings', { show_name: true })).warn, /Разрешите/); assert.equal((await t.api(1, 'me')).me.show_name, false);
 });
@@ -104,11 +104,11 @@ test('серверный userbot: вход, шифрование, имена, у
   assert.match((await t.api(2, 'ub', { op: 'start', phone: '+79001112233' })).error, /не открыт/); assert.equal((await t.api(2, 'me')).me.ub_ready, false); assert.equal((await t.api(1, 'ub', { ...START, api_hash: 'z' })).s, 400);
   { const c = await t.api(1, 'ub', START); assert.deepEqual([c.stage, c.len, c.via], ['code', 6, 'app']); } assert.match((await t.api(1, 'ub', { op: 'code', code: '1' })).error, /не подошёл/); assert.equal((await t.api(1, 'ub', { op: 'code', code: '12 345' })).stage, 'password');
   assert.match((await t.api(1, 'ub', { op: 'password', password: 'no' })).error, /Пароль/); const on = await t.api(1, 'ub', { op: 'password', password: 'ok' }); assert.equal(on.stage, 'on'); assert.ok(!JSON.stringify(on).includes('SECRET'));
-  assert.ok(!Buffer.from(x.m.get('box').data).includes('SECRET')); await x.u.alarm(); assert.deepEqual(x.contacts.map(c => c.lastName), ['🔥¹', '🔥5', 'Ивановна']);
+  assert.ok(!Buffer.from(x.m.get('box').data).includes('SECRET')); await x.u.alarm(); assert.deepEqual(x.contacts.map(c => c.lastName), ['🔥𝟭', '🔥5', 'Ивановна']);
   at('2026-12-26T10:00:00Z'); const msg = (out, message, o = {}) => ({ message: { id: 9, out, message, date: clock / 1000, peerId: { userId: 2n }, ...o } });
   await x.log.handler(msg(true, 'привет', { offline: true })); await x.log.handler(msg(true, 'привет')); assert.equal((await t.f(id)).streak, 1); await x.log.handler(msg(false, 'и тебе')); assert.equal((await t.f(id)).streak, 2);
-  await x.log.handler(msg(true, '.огонь')); assert.match(x.log.filter(l => l[0] === 'edit').at(-1)[1].text, /2 дня/); await t.api(1, 'ub', { op: 'sync' }); assert.equal(x.contacts[0].lastName, '🔥²');
-  assert.equal((await t.api(1, 'settings', { show_name: true })).warn, undefined); assert.equal(x.me.lastName, 'Ким 🔥²');
+  await x.log.handler(msg(true, '.огонь')); assert.match(x.log.filter(l => l[0] === 'edit').at(-1)[1].text, /2 дня/); await t.api(1, 'ub', { op: 'sync' }); assert.equal(x.contacts[0].lastName, '🔥𝟮');
+  assert.equal((await t.api(1, 'settings', { show_name: true })).warn, undefined); assert.equal(x.me.lastName, 'Ким 🔥𝟮');
   assert.equal(x.u.c?.connected, true); assert.equal((await t.api(2, 'me')).me.ub_ready, true);
   await t.api(1, 'ub', { op: 'logout' }); assert.deepEqual([x.contacts[0].lastName, x.me.lastName, x.m.size], ['', 'Ким', 0]); assert.equal((await t.api(1, 'me')).me.ub_on, false);
 });
@@ -120,7 +120,7 @@ test('userbot для всех: только номер и код, без клю�
   at('2026-12-25T10:00:00Z'); const t = mk(); const id = await t.pair(); await saveApi(t.env, { apiId: 5, apiHash: 'b'.repeat(32) }); assert.ok(!t.env.DB.raw.prepare("SELECT v FROM meta WHERE k='api'").get().v.includes('bbb'));
   const x = ubMk(t, { id: 2, history: [{ out: true, date: clock / 1000 }] }); x.contacts[0].id = 1n; const go = () => t.api(2, 'ub', { op: 'start', phone: '79001112233' });
   assert.equal((await go()).stage, 'code'); assert.ok(!x.u.c); const on = await t.api(2, 'ub', { op: 'code', code: '12345' }); assert.deepEqual([on.stage, on.live], ['on', false]);
-  await x.u.alarm(); assert.equal(x.contacts[0].lastName, '🔥¹'); assert.ok(!x.u.c); assert.ok(x.m.alarm - clock >= 15 * 6e4);
+  await x.u.alarm(); assert.equal(x.contacts[0].lastName, '🔥𝟭'); assert.ok(!x.u.c); assert.ok(x.m.alarm - clock >= 15 * 6e4);
   await t.api(2, 'ub', { op: 'logout' }); await go(); await t.api(2, 'ub', { op: 'logout' }); await go(); await t.api(2, 'ub', { op: 'logout' }); assert.match((await go()).error, /много попыток/);
   t.env.UB_LIMIT = '0'; assert.match((await go()).error, /заняты/); assert.equal((await t.f(id)).streak, 1);
 });
@@ -214,8 +214,8 @@ test('друга не из контактов добавляем только п
   assert.equal((await t.api(1, 'ub', { op: 'status' })).skipped.length, 1); await t.api(1, 'ub', { op: 'add' }); assert.equal(x.log.filter(l => l[0] === 'AddContact' && l[1].id.id === 2n).length, 1);
 });
 test('вид огонька: место и цифры меняются без следов старого', async () => {
-  assert.equal(E.tagOf(1024, 'sub'), '🔥₁₀₂₄'); for (const tag of ['🔥¹²', '🔥₁₂', '🔥12']) for (const pos of ['start', 'end']) for (const l of ['', 'Ким']) { const [f, x] = E.compose('Аня', l, tag, pos); assert.deepEqual(E.compose(f, x, '', pos), ['Аня', l]); assert.ok((f + ' ' + x).trim()[pos === 'start' ? 'startsWith' : 'endsWith'](tag)); }
-  assert.equal(E.stripTag('Огонь 🔥'), 'Огонь 🔥'); assert.ok([...E.compose('я'.repeat(64), '', '🔥³⁶⁵', 'start')[0]].length <= 64);
+  assert.equal(E.tagOf(1024, 'sub'), '🔥₁₀₂₄'); for (const tag of Object.keys(NUMS).flatMap(k => [E.tagOf(1290, k), E.tagOf(1290, k + '_')])) for (const pos of ['start', 'end']) for (const l of ['', 'Ким']) { const [f, x] = E.compose('Аня', l, tag, pos); assert.deepEqual(E.compose(f, x, '', pos), ['Аня', l]); assert.ok((f + ' ' + x).trim()[pos === 'start' ? 'startsWith' : 'endsWith'](tag)); }
+  assert.equal(E.stripTag('Огонь 🔥'), 'Огонь 🔥'); assert.ok([...E.compose('я'.repeat(64), '', '🔥𝟯𝟲𝟱', 'start')[0]].length <= 64);
   at('2026-12-25T10:00:00Z'); const t = mk(); await t.pair(); const x = ubMk(t); await t.api(1, 'ub', START); await t.api(1, 'ub', { op: 'code', code: '12345' }); await x.u.alarm(); await t.api(1, 'settings', { show_name: true });
   await t.api(1, 'settings', { tag_pos: 'start', tag_num: 'sub' }); await x.u.alarm(); assert.deepEqual([x.contacts[0].firstName, x.contacts[0].lastName, x.me.firstName, x.me.lastName], ['🔥₁ Боря', '', '🔥₁ Аня', 'Ким']); assert.equal(x.contacts[1].lastName, '🔥5');
   assert.equal((await t.api(1, 'settings', { tag_pos: 'x', tag_num: 'sup' })).s, 400); await t.api(1, 'ub', { op: 'logout' }); assert.deepEqual([x.contacts[0].firstName, x.me.firstName], ['Боря', 'Аня']);
@@ -337,7 +337,7 @@ test('итоги года: считает по датам, хранит шифр
   /* 250 сообщений по часу назад у Бори, у Мамы 3, причём одно прошлогоднее; бот и чужой канал не считаются */
   const day = d => Date.parse('2026-12-20T09:00:00Z') / 1000 - d * 86400, hist = { 2: Array.from({ length: 250 }, (_, i) => ({ id: 1000 - i, out: i % 2 === 0, date: day(Math.floor(i / 10)), message: 'секрет', ...(i === 3 && { media: { document: { attributes: [{ className: 'DocumentAttributeAudio', voice: true }] } } }) })), 8: [{ id: 5, out: true, date: day(1) }, { id: 4, date: day(1) }, { id: 3, date: Date.parse('2025-12-30T10:00:00Z') / 1000 }] };
   const L = await u.load(), cls = n => class { constructor(a) { Object.assign(this, a); this.n = n; } }; L.Api.contacts.GetTopPeers = cls('GetTopPeers'); L.Api.messages = { GetHistory: cls('GetHistory') }; L.Api.InputPeerUser = class { constructor(a) { this.id = Number(a.userId); } };
-  const inv = L.TelegramClient.prototype.invoke; L.TelegramClient.prototype.invoke = async function (r) { return r.n === 'GetTopPeers' ? { categories: [{ peers: [{ peer: { userId: 9n } }, { peer: { userId: 8n } }, { peer: { userId: 2n } }] }], users: [{ id: 2n, accessHash: 1n, firstName: 'Боря', lastName: '🔥¹²' }, { id: 8n, accessHash: 2n, firstName: 'Мама' }, { id: 9n, accessHash: 3n, firstName: 'Бот', bot: true }] } : inv.call(this, r); };
+  const inv = L.TelegramClient.prototype.invoke; L.TelegramClient.prototype.invoke = async function (r) { return r.n === 'GetTopPeers' ? { categories: [{ peers: [{ peer: { userId: 9n } }, { peer: { userId: 8n } }, { peer: { userId: 2n } }] }], users: [{ id: 2n, accessHash: 1n, firstName: 'Боря', lastName: '🔥𝟭𝟮' }, { id: 8n, accessHash: 2n, firstName: 'Мама' }, { id: 9n, accessHash: 3n, firstName: 'Бот', bot: true }] } : inv.call(this, r); };
   let flood = true; L.TelegramClient.prototype.getMessages = async (p, o) => { if (flood && o.offsetId) { flood = false; throw { errorMessage: 'FLOOD_WAIT_30', seconds: 30 }; } const l = hist[p.id] || []; return l.filter(x => !o.offsetId || x.id < o.offsetId).slice(0, 100); }; L.TelegramClient.prototype.getEntity = async x => x; L.TelegramClient.prototype.downloadProfilePhoto = async () => Buffer.alloc(300, 1);
   u.lib = L; await u.drop(); let r = await t.api(1, 'year', {}); assert.equal(r.state, 'run'); await u.alarm(); r = await t.api(1, 'year'); assert.equal(r.state, 'run'); assert.equal(r.wait, true);
   u.y = null; at('2026-12-25T10:02:00Z'); await u.alarm(); r = await t.api(1, 'year'); assert.equal(r.state, 'done'); const d = r.data;
