@@ -36,6 +36,9 @@ const ERR = {
   API_ID_INVALID: 'Неверный api_id или api_hash. Проверьте их на my.telegram.org.', PHONE_NUMBER_INVALID: 'Неверный номер. Введите его с кодом страны, например +7…', PHONE_NUMBER_BANNED: 'Этот номер заблокирован в Telegram.',
   PHONE_NUMBER_FLOOD: 'Слишком много попыток входа. Подождите сутки.', PHONE_CODE_INVALID: 'Код не подошёл. Проверьте цифры.', PHONE_CODE_EMPTY: 'Введите код.', PHONE_CODE_EXPIRED: 'Код устарел. Начните вход заново.', PASSWORD_HASH_INVALID: 'Пароль не подошёл.', PHONE_NUMBER_UNOCCUPIED: 'На этот номер нет аккаунта Telegram.'
 };
+ERR.SEND_CODE_UNAVAILABLE = 'Telegram больше не шлёт код на этот номер. Войдите по QR-коду или попробуйте через сутки.'; ERR.AUTH_TOKEN_EXPIRED = 'QR-код устарел. Откройте вход заново.';
+/* Куда ушёл код: Telegram решает сам, выбрать способ приложение не может */
+const viaOf = t => { const k = String(t?.className || ''); return /App$/.test(k) ? 'app' : /SetUpEmail/.test(k) ? 'setup' : /Email/.test(k) ? 'email' : /Fragment/.test(k) ? 'fragment' : /Missed/.test(k) ? 'missed' : /Call/.test(k) ? 'call' : 'sms'; };
 const human = e => { const m = String(e?.errorMessage || e?.message || e); return ERR[m] || (e?.seconds ? `Telegram просит подождать ${Math.ceil(e.seconds / 60)} мин.` : 'Telegram ответил ошибкой: ' + m.slice(0, 120)); };
 const DEAD = /AUTH_KEY|SESSION_REVOKED|SESSION_EXPIRED|USER_DEACTIVATED/;
 
@@ -47,7 +50,7 @@ export class Userbot {
   async key() { return this._k ||= await boxKey(this.env); }
   live() { return isOwner(this.env, this.d.uid); }
   /* Соединение закрывается, как только им никто не пользуется */
-  async using(f) { this.busy = (this.busy || 0) + 1; try { return await f(); } finally { if (!--this.busy && !(this.live() && this.d.stage === 'on')) await this.drop(); } }
+  async using(f) { this.busy = (this.busy || 0) + 1; try { return await f(); } finally { if (!--this.busy && !this.qr && !(this.live() && this.d.stage === 'on')) await this.drop(); } }
   async save() { await this.seal('box', this.d); }
   async seal(k, v) {
     const iv = crypto.getRandomValues(new Uint8Array(12));
@@ -60,7 +63,7 @@ export class Userbot {
     if (b) try { this.d = JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b.iv }, await this.key(), b.data))); } catch { this.d.error = 'Токен бота сменился, войдите заново.'; }
     return this.d;
   }
-  view() { const d = this.d; return { stage: d.stage, phone: d.phone ? d.phone.slice(0, 2) + ' ••• ' + d.phone.slice(-2) : null, via: d.via || (d.viaApp ? 'app' : 'sms'), len: d.len || 0, seen: d.seen || null, tagged: d.tagged || 0, skipped: d.skipped || [], live: this.live(), error: d.error || null }; }
+  view() { const d = this.d; return { next: d.next || null, stage: d.stage, phone: d.phone ? d.phone.slice(0, 2) + ' ••• ' + d.phone.slice(-2) : null, via: d.via || (d.viaApp ? 'app' : 'sms'), len: d.len || 0, seen: d.seen || null, tagged: d.tagged || 0, skipped: d.skipped || [], live: this.live(), error: d.error || null }; }
 
   async fetch(req) {
     const b = await req.json();
@@ -68,7 +71,7 @@ export class Userbot {
     const run = async () => {
       await this.open(); this.d.uid = b.uid;
       try {
-        const r = b.op === 'status' ? null : b.op === 'year' ? await this.opYear(b) : b.op === 'yearpic' ? { pic: (await this.unseal('ypics'))?.[b.i] || null } : b.op === 'wake' ? await this.opWake() : await this.using(() => this[{ start: 'opStart', code: 'opCode', password: 'opPassword', sync: 'opSync', add: 'opAdd', restyle: 'opRestyle', wake: 'opWake', name: 'opName', logout: 'opLogout' }[b.op]](b));
+        const r = b.op === 'status' ? null : b.op === 'year' ? await this.opYear(b) : b.op === 'yearpic' ? { pic: (await this.unseal('ypics'))?.[b.i] || null } : b.op === 'wake' ? await this.opWake() : await this.using(() => this[{ qr: 'opQr', resend: 'opResend', start: 'opStart', code: 'opCode', password: 'opPassword', sync: 'opSync', add: 'opAdd', restyle: 'opRestyle', wake: 'opWake', name: 'opName', logout: 'opLogout' }[b.op]](b));
         return Response.json({ ...this.view(), ...r });
       } catch (e) { console.warn('userbot', b.op, e?.errorMessage || e?.message); return Response.json({ ...this.view(), fail: human(e) }); }
     };
@@ -92,6 +95,46 @@ export class Userbot {
   async drop() { const c = this.c; this.c = null; try { await c?.destroy(); } catch {} }
 
   /* ---- вход ---- */
+  /* Сколько раз в час можно начинать вход */
+  async gate(uid, k, max) {
+    if (this.live()) return null; const n = (await this.env.DB.prepare('SELECT COUNT(*) n FROM users WHERE ub_on=1').first()).n; if (n >= Number(this.env.UB_LIMIT || 100)) return 'Все места заняты. Попробуйте позже.';
+    const h = Math.floor(Date.now() / 36e5); for (let i = 0; i < max; i++) if (await once(this.env, uid, `${k}:${h}:${i}`)) return null; return k === 'login' ? 'Слишком много попыток. Попробуйте через час или войдите по QR-коду.' : 'Слишком много попыток. Попробуйте через час.';
+  }
+  /* Счётчики без имён и номеров: каким путём Telegram отправил код и дошёл ли человек до конца */
+  async tick(k) { await this.env.DB.prepare('INSERT INTO meta(k,v) VALUES(?1,1) ON CONFLICT(k) DO UPDATE SET v=CAST(v AS INTEGER)+1').bind('ub:' + k).run().catch(() => {}); }
+  /* Код не пришёл: просим следующий способ, если Telegram его предложил, иначе запрашиваем заново */
+  async opResend(b) {
+    if (this.d.stage !== 'code') return { fail: 'Начните вход заново.' }; const left = 60 - Math.floor((Date.now() - (this.d.sent || 0)) / 1000); if (left > 0) return { fail: `Подождите ещё ${left} с. Код может прийти с задержкой.` };
+    const no = await this.gate(b.uid, 'resend', 4); if (no) return { fail: no }; const c = await this.client(), { Api } = this.lib; await this.tick('resend');
+    const r = await c.invoke(this.d.next ? new Api.auth.ResendCode({ phoneNumber: this.d.phone, phoneCodeHash: this.d.hash }) : new Api.auth.SendCode({ phoneNumber: this.d.phone, apiId: this.d.apiId, apiHash: this.d.apiHash, settings: new Api.CodeSettings({}) }));
+    if (!r.phoneCodeHash) return { fail: ERR.SEND_CODE_UNAVAILABLE }; await this.sent(c, r); return { again: true };
+  }
+  async sent(c, r) {
+    const via = viaOf(r.type), next = r.nextType ? viaOf({ className: r.nextType.className.replace('CodeType', 'SentCodeType') }) : null; await this.tick(`sent:${via}:${next || 'нет'}`);
+    Object.assign(this.d, { stage: 'code', hash: r.phoneCodeHash, via, next, sent: Date.now(), len: Number(r.type?.length) || 0, session: c.session.save() }); await this.save(); await this.st.setAlarm(Date.now() + 15 * 6e4);
+  }
+  /* Вход по QR-коду: кода не нужно, человек подтверждает вход в самом Telegram. Приложение спрашивает раз в 3 секунды */
+  async opQr(b) {
+    if (this.d.stage === 'on' || (this.d.stage === 'password' && !b.fresh)) return;
+    if (!this.qr) {
+      const api = await getApi(this.env); if (!api) return { fail: 'Вход пока не открыт: владелец ещё не настроил его.' }; const no = await this.gate(b.uid, 'qr', 10); if (no) return { fail: no };
+      await this.drop(); this.d = { uid: b.uid, stage: 'none', apiId: api.apiId, apiHash: api.apiHash, byQr: true }; const c = await this.client(), q = this.qr = { exp: 0 }; await this.tick('qr'); c.addEventHandler(u => { if (u?.className === 'UpdateLoginToken') q.hit = true; });
+    }
+    await this.st.setAlarm(Date.now() + 9e4); const q = this.qr;
+    if (q.hit || q.exp < Date.now() + 3000) {
+      q.hit = false; const { Api } = this.lib; let r;
+      try {
+        const c = await this.client(); r = await c.invoke(new Api.auth.ExportLoginToken({ apiId: this.d.apiId, apiHash: this.d.apiHash, exceptIds: [] }));
+        if (r.className === 'auth.LoginTokenMigrateTo') { await c._switchDC(r.dcId); r = await c.invoke(new Api.auth.ImportLoginToken({ token: r.token })); }
+      } catch (e) {
+        if (e?.errorMessage === 'SESSION_PASSWORD_NEEDED') { this.qr = null; this.d.stage = 'password'; this.d.session = this.c.session.save(); await this.save(); await this.st.setAlarm(Date.now() + 15 * 6e4); return; }
+        this.qr = null; throw e;
+      }
+      if (r.className === 'auth.LoginTokenSuccess') { this.qr = null; return this.signedIn(); }
+      q.url = 'tg://login?token=' + b64(new Uint8Array(r.token)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); q.exp = r.expires * 1000;
+    }
+    return { stage: 'qr', url: q.url };
+  }
   async opStart(b) {
     if (this.d.stage === 'on') return;
     const phone = '+' + String(b.phone || '').replace(/\D/g, ''), own = this.live() && b.api_id;
@@ -100,20 +143,15 @@ export class Userbot {
     const { apiId, apiHash } = api;
     if (!Number.isInteger(apiId) || apiId <= 0 || !/^[a-f0-9]{32}$/i.test(apiHash)) return { fail: ERR.API_ID_INVALID };
     if (phone.length < 9) return { fail: ERR.PHONE_NUMBER_INVALID };
-    if (!this.live()) {
-      const n = (await this.env.DB.prepare('SELECT COUNT(*) n FROM users WHERE ub_on=1').first()).n;
-      if (n >= Number(this.env.UB_LIMIT || 100)) return { fail: 'Все места заняты. Попробуйте позже.' };
-      let free = false; const h = Math.floor(Date.now() / 36e5); for (let i = 0; i < 3 && !free; i++) free = await once(this.env, b.uid, `login:${h}:${i}`);
-      if (!free) return { fail: 'Слишком много попыток. Попробуйте через час.' };
-    }
+    const no = await this.gate(b.uid, 'login', 3); if (no) return { fail: no }; this.qr = null;
     await this.drop(); this.d = { uid: b.uid, stage: 'none', apiId, apiHash, phone };
     const c = await this.client(), { Api } = this.lib, ask = () => c.invoke(new Api.auth.SendCode({ phoneNumber: phone, apiId, apiHash, settings: new Api.CodeSettings({}) }));
     const r = await ask().catch(e => { if (e?.errorMessage === 'AUTH_RESTART') return ask(); throw e; });
     if (!r.phoneCodeHash) return { fail: 'Telegram не прислал код. Попробуйте позже.' };
-    /* Длину кода Telegram сообщает сам: бывает 5 и 6 цифр */
-    const kind = String(r.type?.className || '');
     if (own) await saveApi(this.env, { apiId, apiHash }); /* Telegram принял ключи — открываем вход всем */
-    Object.assign(this.d, { stage: 'code', hash: r.phoneCodeHash, via: /App$/.test(kind) ? 'app' : /Email/.test(kind) ? 'email' : /Call/.test(kind) ? 'call' : 'sms', len: Number(r.type?.length) || 0, session: c.session.save() }); await this.save(); await this.st.setAlarm(Date.now() + 15 * 6e4);
+    if (viaOf(r.type) === 'setup') { await this.tick('sent:setup'); return { fail: 'Telegram просит сначала добавить почту для входа и код не отправил. Войдите по QR-коду.' }; }
+    /* Длину кода Telegram сообщает сам: бывает 5 и 6 цифр */
+    await this.sent(c, r);
   }
   async opCode(b) {
     if (this.d.stage !== 'code') return { fail: 'Начните вход заново.' };
@@ -133,11 +171,11 @@ export class Userbot {
   async signedIn() {
     const c = this.c, { Api } = this.lib, me = await c.getMe();
     if (Number(me.id) !== this.d.uid) { await c.invoke(new Api.auth.LogOut()).catch(() => {}); await this.wipe(); return { fail: 'Это другой аккаунт. Входите в тот, из которого открыли бота.' }; }
-    this.d = { uid: this.d.uid, stage: 'on', apiId: this.d.apiId, apiHash: this.d.apiHash, phone: this.d.phone, session: c.session.save(), seen: Date.now() }; await this.save();
+    await this.tick('ok:' + (this.d.byQr ? 'qr' : this.d.via || 'код')); this.d = { uid: this.d.uid, stage: 'on', apiId: this.d.apiId, apiHash: this.d.apiHash, phone: this.d.phone, session: c.session.save(), seen: Date.now() }; await this.save();
     await this.env.DB.prepare('UPDATE users SET ub_on=1 WHERE id=?').bind(this.d.uid).run();
     await this.drop(); this.lastSync = 0; await this.st.setAlarm(Date.now() + 500);
   }
-  async wipe(error) { await this.drop(); this.y = null; const uid = this.d.uid; this.d = { uid, stage: 'none', error }; await this.st.deleteAll(); await this.st.deleteAlarm(); await this.env.DB.prepare('UPDATE users SET ub_on=0 WHERE id=?').bind(uid).run(); }
+  async wipe(error) { this.qr = null; await this.drop(); this.y = null; const uid = this.d.uid; this.d = { uid, stage: 'none', error }; await this.st.deleteAll(); await this.st.deleteAlarm(); await this.env.DB.prepare('UPDATE users SET ub_on=0 WHERE id=?').bind(uid).run(); }
   async opLogout() {
     if (this.d.stage === 'on') try { const c = await this.client(); await this.tagAll(c, true); const m = await E.getUser(this.env, this.d.uid); if (m?.show_name && !await E.bizOf(this.env, this.d.uid)) { await this.opName({ tag: '' }); await this.env.DB.prepare('UPDATE users SET show_name=0, name_tag=NULL WHERE id=?').bind(this.d.uid).run(); } await c.invoke(new this.lib.Api.auth.LogOut()); } catch (e) { console.warn('userbot logout', e?.message); }
     await this.wipe();
@@ -145,7 +183,7 @@ export class Userbot {
 
   /* ---- работа ---- */
   async alarm() {
-    await this.open();
+    await this.open(); if (this.qr) { this.qr = null; await this.drop(); }
     if (this.d.stage !== 'on') { if (this.d.stage !== 'none') await this.wipe(); return; } /* незаконченный вход стираем через 15 минут */
     await this.st.setAlarm(Date.now() + (this.live() ? BEAT : VISIT + Math.random() * 6e4));
     await this.shareApi(); await this.note('старт');

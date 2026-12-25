@@ -116,6 +116,16 @@ test('userbot для всех: только номер и код, без клю�
   await t.api(2, 'ub', { op: 'logout' }); await go(); await t.api(2, 'ub', { op: 'logout' }); await go(); await t.api(2, 'ub', { op: 'logout' }); assert.match((await go()).error, /много попыток/);
   t.env.UB_LIMIT = '0'; assert.match((await go()).error, /заняты/); assert.equal((await t.f(id)).streak, 1);
 });
+test('вход без кода: QR с переездом между серверами и паролем, чужой аккаунт не проходит; повтор кода', async () => {
+  at('2026-12-25T10:00:00Z'); const t = mk(); await t.pair(); await saveApi(t.env, { apiId: 5, apiHash: 'b'.repeat(32) }); const x = ubMk(t, { id: 2 }), L = await x.u.load(), cls = n => class { constructor(a) { Object.assign(this, a); this.n = n; } }; for (const n of ['ExportLoginToken', 'ImportLoginToken', 'ResendCode']) L.Api.auth[n] = cls(n);
+  let step = 0, sw = 0, next = null; const P = L.TelegramClient.prototype, inv = P.invoke; P._switchDC = async d => { sw = d; };
+  P.invoke = async function (r) { if (r.n === 'ExportLoginToken') { if (step === 2) throw { errorMessage: 'SESSION_PASSWORD_NEEDED' }; return step ? { className: 'auth.LoginTokenMigrateTo', dcId: 4, token: Buffer.from('m') } : { className: 'auth.LoginToken', token: Buffer.from([251, 255, 1]), expires: clock / 1000 + 30 }; } if (r.n === 'ImportLoginToken') return { className: 'auth.LoginTokenSuccess' }; if (r.n === 'SendCode' || r.n === 'ResendCode') { x.log.push([r.n]); return { phoneCodeHash: 'h', type: { className: r.n === 'SendCode' ? 'auth.SentCodeTypeApp' : 'auth.SentCodeTypeSms', length: 5 }, nextType: next }; } return inv.call(this, r); }; x.u.load = async () => L;
+  const qr = () => t.api(2, 'ub', { op: 'qr' }); let r = await qr(); assert.equal(r.stage, 'qr'); assert.equal(r.url, 'tg://login?token=-_8B'); assert.ok(x.u.c); assert.equal((await qr()).url, r.url);
+  step = 1; x.log.handler({ className: 'UpdateLoginToken' }); r = await qr(); assert.equal(r.stage, 'on'); assert.equal(sw, 4); assert.ok(!x.u.c); assert.equal(t.env.DB.raw.prepare("SELECT v FROM meta WHERE k='ub:ok:qr'").get().v, '1');
+  await t.api(2, 'ub', { op: 'logout' }); step = 0; await qr(); step = 2; x.log.handler({ className: 'UpdateLoginToken' }); assert.equal((await qr()).stage, 'password'); assert.equal((await t.api(2, 'ub', { op: 'password', password: 'ok' })).stage, 'on');
+  await t.api(2, 'ub', { op: 'logout' }); step = 0; await qr(); await x.u.alarm(); assert.ok(!x.u.c); step = 1; x.me.id = 9n; assert.match((await qr()).error, /другой аккаунт/); x.me.id = 2n;
+  next = { className: 'auth.CodeTypeSms' }; r = await t.api(2, 'ub', { op: 'start', phone: '79001112233' }); assert.deepEqual([r.stage, r.via, r.next], ['code', 'app', 'sms']); assert.match((await t.api(2, 'ub', { op: 'resend' })).error, /Подождите/); at('2026-12-25T10:02:00Z'); r = await t.api(2, 'ub', { op: 'resend' }); assert.deepEqual([r.stage, r.via], ['code', 'sms']); assert.equal(x.log.at(-1)[0], 'ResendCode');
+});
 test('погасший огонёк: видно, кто молчал; фото доступны только паре', async () => {
   at('2026-12-25T10:00:00Z'); const t = mk(); const id = await t.pair(); at('2026-12-27T10:00:00Z'); await E.cron(t.env); at('2026-12-28T10:00:00Z'); await t.api(1, 'checkin', { id }); at('2026-12-29T10:00:00Z');
   const f = (await t.api(1, 'me')).flames[0]; assert.equal(f.streak, 0); assert.deepEqual(f.lost.n, 1);

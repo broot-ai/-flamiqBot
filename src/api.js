@@ -227,8 +227,8 @@ export async function api(env, req, url, later = p => p) {
       return json(await state(env, me));
     }
     case 'ub': {
-      if (!['status', 'start', 'code', 'password', 'sync', 'add', 'logout'].includes(body.op)) return bad('Неизвестное действие.');
-      const r = await ubCall(env, me.id, body.op, { api_id: body.api_id, api_hash: body.api_hash, phone: body.phone, code: body.code, password: body.password });
+      if (!['status', 'qr', 'resend', 'start', 'code', 'password', 'sync', 'add', 'logout'].includes(body.op)) return bad('Неизвестное действие.');
+      const r = await ubCall(env, me.id, body.op, { api_id: body.api_id, api_hash: body.api_hash, phone: body.phone, code: body.code, password: body.password, fresh: body.fresh === true });
       return r.fail ? bad(r.fail) : json(r);
     }
     case 'delete': {
