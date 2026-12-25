@@ -158,11 +158,11 @@ function drawLook() {
 
 function home() {
   if (!S.flames.length) {
-    root.innerHTML = `<div class="empty"><div class="stage"></div><h1>Чтобы зажечь огонёк, нужны двое</h1><p class="dim">Позовите человека, с которым общаетесь каждый день. Когда он согласится, пламя разгорится в полную силу.</p><button class="btn" data-a="invite">Выбрать друга</button><button class="btn alt" data-a="copylink">Скопировать ссылку</button></div>${closeBox()}${S.me.ub_on || !S.me.ub_ready ? '' : '<button class="lvb" data-a="ub"><img src="/year/half.webp" alt=""><span class="t"><b>Не знаете, кого позвать?</b><span class="small">Войдите, и покажем, с кем вы пишете каждый день</span></span>' + ARR + '</button>'}${yearBan()}<button class="link wide" data-a="how">Как это работает</button>`;
+    root.innerHTML = `<div class="empty"><div class="stage"></div><h1>Чтобы зажечь огонёк, нужны двое</h1><p class="dim">Позовите человека, с которым общаетесь каждый день. Когда он согласится, пламя разгорится в полную силу.</p><button class="btn" data-a="invite">Выбрать друга</button><button class="btn alt" data-a="copylink">Скопировать ссылку</button></div>${closeBox()}${S.me.ub_on || !S.me.ub_ready ? '' : '<button class="lvb" data-a="ub"><img src="/year/half.webp" alt=""><span class="t"><b>Не знаете, кого позвать?</b><span class="small">Войдите, и покажем, с кем вы пишете каждый день</span></span>' + ARR + '</button>'}<button class="link wide" data-a="how">Как это работает</button>`;
     drawClose(); return light(null);
   }
   const [f, ...rest] = S.flames;
-  root.innerHTML = hero(f) + pairRow(f) + yearBan() +
+  root.innerHTML = hero(f) + pairRow(f) +
     (rest.length ? '<h2>Остальные огоньки</h2><div class="box fl2">' + rest.map(x => `<button class="row" data-a="open" data-id="${x.id}">${ava(x, 'peer')}<span class="t"><b>${esc(x.name)}</b><span class="dim small">${esc(status(x))}</span></span><span class="n">${x.lost ? (isKid(x) ? lookIcon(x, 'mini', 0, true) : '🧊') : lookIcon(x, 'mini', heat(x)) + x.streak}</span></button>`).join('') + '</div>' : '') +
     `${closeBox()}<h2>Ещё один огонёк</h2><button class="btn alt" data-a="invite">Позвать друга</button><button class="link wide" data-a="how">Как это работает</button>`;
   drawClose(); light(f);
