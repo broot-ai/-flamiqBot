@@ -212,7 +212,7 @@ const kids = {
 const KS = {};
 async function kidScene(n) { const m = await import('./kid-shader.js'); return KS[n] ||= make({ ...kids[n](), fs: n === 'live' ? m.LIVE : m.SAD }); }
 /* Наряды: каждый снят с 36 сторон. Берём кадр под нынешний поворот, остаток поворота досчитываем сдвигом */
-const WEAR = {"cap": [0.0464, 0.1679, 0.9071, 0.3982], "glasses": [0.1321, 0.5321, 0.7339, 0.2857], "beanie": [0.2232, -0.0036, 0.5536, 0.4839], "phones": [0.1143, 0.2286, 0.7714, 0.4929], "crown": [0.1786, 0.1321, 0.6429, 0.3286]}, WN = 36, YAW0 = -.10, PIT0 = .05;
+const WEAR = {"cap": [0.0464, 0.1679, 0.9071, 0.3982], "glasses": [0.1321, 0.5321, 0.7339, 0.2857], "beanie": [0.2232, -0.0036, 0.5536, 0.4839], "phones": [0.1143, 0.2286, 0.7714, 0.4929], "crown": [0.1786, 0.1321, 0.6429, 0.3286], "horns": [0.1321, -0.0018, 0.7339, 0.4589]}, WN = 36, YAW0 = -.10, PIT0 = .05;
 const rotm = (y, p) => { const a = Math.cos(y), b = Math.sin(y), c = Math.cos(p), s = Math.sin(p); return [a, 0, b, s * b, c, -s * a, -c * b, s, c * a]; };
 function dress(s, k) {
   let e = s.el.querySelector('.wear'); if (!s.mat || !WEAR[k]) { e?.remove(); s.onTick(null); return; }

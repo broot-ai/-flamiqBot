@@ -1,4 +1,5 @@
 import { live } from './live.js';
+import { grow } from './grow.js';
 import { flame, cube, kid, kidMood, icon, lookIcon, TONES, NAMES, award } from './fire.js';
 import { chip } from './chip.js';
 import { NUMS, flameOf } from './nums.js';
@@ -38,7 +39,7 @@ const copy = async (t, ok) => { try { await navigator.clipboard.writeText(t); to
 /* Приглашение: готовая карточка, друга выбирают в списке чатов. Старый Telegram получит обычную ссылку */
 async function invite(b) {
   if (!can('8.0') || !tg.shareMessage) return share();
-  await run(b, async () => { let r; try { r = await call('invitecard', {}); } catch { return share(); } tg.shareMessage(r.id, ok => { if (ok) { hap('ok'); toast('Отправлено. Когда друг согласится, огонёк загорится'); } }); });
+  await run(b, async () => { let r; try { r = await call('invitecard', {}); } catch { return share(); } tg.shareMessage(r.id, ok => { if (ok) { call('invsent', {}).catch(() => {}); hap('ok'); toast('Отправлено. Когда друг согласится, огонёк загорится'); } }); });
 }
 /* С кем зажечь огонёк: те, с кем вы и так пишете каждый день. Считает userbot, раз в полдня */
 let CL = null; const asked = new Set();
@@ -128,7 +129,7 @@ let tap = null;
 document.addEventListener('pointerdown', e => { tap = e.target.closest?.('.lit .flame') ? [e.clientX, e.clientY, e.timeStamp] : null; }, true);
 document.addEventListener('pointerup', e => { if (!tap || Math.hypot(e.clientX - tap[0], e.clientY - tap[1]) > 8 || e.timeStamp - tap[2] > 350) return; tap = null; move(open ? S.flames.find(x => x.id === open) : S.flames[0]); }, true);
 const hero = f => `${f.bg && !f.lost ? `<div class="hbg" style="background-image:url(/bg/${f.bg}.webp)" aria-hidden="true"></div>` : ''}<button class="fname" data-a="look" data-id="${f.id}" aria-label="${esc(f.title || 'Огонёк')}. Изменить имя, персонажа и цвет"><b>${esc(f.title || 'Огонёк')}</b>${PEN}</button>${f.lost ? '<div class="stage"></div>' : `<div class="lit${isKid(f) ? ' kd' : ''}"><div class="stage"></div><b style="--n:${String(f.streak).length}">${f.streak}</b></div>`}
-  <div class="count${f.lost ? ' ice' : ''}">${f.lost ? `<b class="w">Огонёк погас ${ago(f.lost.days)}</b>Серия была ${days(f.lost.n)}. ${esc(blame(f))}` : `${days(f.streak, 1)} подряд`}<div class="dim small">${esc(status(f))}</div></div>
+  <div class="count${f.lost ? ' ice' : ''}">${f.lost ? `<b class="w">Огонёк погас ${ago(f.lost.days)}</b>Серия была ${days(f.lost.n)}. ${esc(blame(f))}` : `${days(f.streak, 1)} подряд`}<div class="dim small">${esc(status(f))}</div>${GR.chip(f)}</div>
   <div class="duo">${['me', 'peer'].map(w => `<div>${ava(f, w, 'big')}<b>${w === 'me' ? 'Вы' : esc(f.name)}</b><span class="small${f[w] ? ' hot' : cold(f, w) > .05 ? ' cool' : ' dim'}">${mood(f, w)}</span></div>`).join('')}</div>
 ${mainBtn(f)}${lvBar(f)}`;
 function light(f) { const p = $('.stage'); fillPhotos(); if (p) burn(p, f); }
@@ -148,7 +149,7 @@ function lookSheet(f) {
     <label class="fld"><span>Имя огонька</span><input name="ltitle" maxlength="20" placeholder="Огонёк" value="${esc(f.title)}" autocomplete="off" enterkeyhint="done"></label>
     <h3>Персонаж</h3><div class="pick p2 lks">${[['std', 'Стеклянный'], ['kid', 'С глазами']].map(([k, t]) => `<button data-a="lkskin" data-k="${k}">${lookIcon({ skin: k, hue: 'fire' }, 'lkic')}<span>${t}</span></button>`).join('')}</div>
     <h3>Цвет</h3><div class="hues">${Object.entries(TONES).map(([k, t]) => `<button data-a="lkhue" data-k="${k}" aria-label="${t[0]}" style="--h:${t[4]}"></button>`).join('')}</div>
-    <button class="btn alt" data-a="map" data-id="${f.id}">Наряды и фоны</button><p class="dim small mid">Огонёк у вас общий. ${esc(f.name)} увидит то же самое и получит уведомление.</p><button class="btn" data-a="lksave">Сохранить</button>`);
+    <button class="btn alt" data-a="map" data-id="${f.id}">Наряды и фоны</button>${S.gifts.includes('horns') ? '<button class="btn alt" data-a="horns">Рожки</button>' : ''}<p class="dim small mid">Огонёк у вас общий. ${esc(f.name)} увидит то же самое и получит уведомление.</p><button class="btn" data-a="lksave">Сохранить</button>`);
   shut = () => { LK = null; const x = S.flames.find(y => y.id === f.id) || f; light(x); }; drawLook();
 }
 function drawLook() {
@@ -159,13 +160,13 @@ function drawLook() {
 
 function home() {
   if (!S.flames.length) {
-    root.innerHTML = `<div class="empty"><div class="stage"></div><h1>Чтобы зажечь огонёк, нужны двое</h1><p class="dim">Позовите человека, с которым общаетесь каждый день. Когда он согласится, пламя разгорится в полную силу.</p><button class="btn" data-a="invite">Выбрать друга</button><button class="btn alt" data-a="copylink">Скопировать ссылку</button></div>${closeBox()}${S.me.ub_on || !S.me.ub_ready ? '' : '<button class="lvb" data-a="ub"><img src="/year/half.webp" alt=""><span class="t"><b>Не знаете, кого позвать?</b><span class="small">Войдите, и покажем, с кем вы пишете каждый день</span></span>' + ARR + '</button>'}<button class="link wide" data-a="how">Как это работает</button>`;
+    root.innerHTML = `<div class="empty"><img class="gpic hf" src="/map/g-half.webp" alt=""><h1>Ваша половина уже горит</h1><p class="dim">Вторую зажжёт друг. Отправьте ему приглашение, и когда он согласится, огонёк загорится целиком.</p><button class="btn" data-a="invite">Выбрать друга</button><button class="btn alt" data-a="copylink">Скопировать ссылку</button></div>${GR.card()}${closeBox()}${S.me.ub_on || !S.me.ub_ready ? '' : '<button class="lvb" data-a="ub"><img src="/year/half.webp" alt=""><span class="t"><b>Не знаете, кого позвать?</b><span class="small">Войдите, и покажем, с кем вы пишете каждый день</span></span>' + ARR + '</button>'}<button class="link wide" data-a="how">Как это работает</button>`;
     drawClose(); return light(null);
   }
   const [f, ...rest] = S.flames;
   root.innerHTML = hero(f) + pairRow(f) +
     (rest.length ? '<h2>Остальные огоньки</h2><div class="box fl2">' + rest.map(x => `<button class="row" data-a="open" data-id="${x.id}">${ava(x, 'peer')}<span class="t"><b>${esc(x.name)}</b><span class="dim small">${esc(status(x))}</span></span><span class="n">${x.lost ? (isKid(x) ? lookIcon(x, 'mini', 0, true) : '🧊') : lookIcon(x, 'mini', heat(x)) + x.streak}</span></button>`).join('') + '</div>' : '') +
-    `${closeBox()}<h2>Ещё один огонёк</h2><button class="btn alt" data-a="invite">Позвать друга</button><button class="link wide" data-a="how">Как это работает</button>`;
+    `${closeBox()}<h2>Ещё один огонёк</h2>${GR.card()}<button class="btn alt" style="margin-top:10px" data-a="invite">Позвать друга</button><button class="link wide" data-a="how">Как это работает</button>`;
   drawClose(); light(f);
 }
 function calendar(f) {
@@ -199,6 +200,7 @@ function awards() {
   <div class="box">${P.tasks.map(t => `<div class="row task${t.done ? ' ok' : ''}"><span class="tile" style="background:${TI[t.id][0]}"><svg viewBox="0 0 24 24" fill="#fff" aria-hidden="true">${TI[t.id][1]}</svg></span><span class="t"><b>${t.t}</b><span class="dim small wrap">${t.d}</span>${t.need > 1 && t.have && !t.done ? `<span class="bar thin"><i style="width:${100 * t.have / t.need}%"></i></span>` : ''}</span><span class="gain">${t.done ? '✓' : t.need > 1 && t.have ? `${t.have} из ${t.need}` : '+' + t.p}</span></div>`).join('')}</div>
   ${auto ? '' : '<p class="note">Чтобы задания засчитывались, Seriychik должен видеть, что вы отправляете кружочки и голосовые. Включите «Серия растёт сама».</p><button class="btn alt" data-a="biz">Включить</button>'}
   <button class="row giftrow" data-a="tab" data-k="gifts"><span class="tile" style="background:#ff375f"><svg viewBox="0 0 24 24" fill="#fff" aria-hidden="true">${GIFT}</svg></span><span class="t"><b>Подарок другу</b><span class="dim small">Очков столько же, сколько звёзд он стоит</span></span>${ARR}</button>
+  ${GR.special()}
   <h2>Огоньки во льду</h2><p class="dim small">Возьмите любой пальцем и покрутите.</p>
   <div class="aw">${AW.map(n => `<div class="cell" role="button" tabindex="0" data-n="${n}" data-free="${have.has(n) ? 1 : 0}">${award(n, have.has(n))}<b>${NAMES[n]}</b><span class="dim small">${have.has(n) ? 'Ваш' : pts(P.cost[n])}</span></div>`).join('')}</div>`;
   root.querySelectorAll('.cell').forEach(c => grabbable(c, hap, awardSheet)); setTimeout(() => { if (tab === 'awards' && !open) warmUp(have.size); }, 500);
@@ -368,6 +370,8 @@ const item = (k, t, a, right, o = {}) => `<div class="row li"><button data-a="${
 const val = v => `<span class="val dim">${v}</span>${ARR}`;
 const tog = (k, t, a, on, ic, key) => item(k, t, a, '<span class="sw"></span>', { ic, attr: ` role="switch" aria-checked="${!!on}"${key ? ` data-k="${key}"` : ''}` });
 const plural = n => { const a = n % 10, b = n % 100; return a === 1 && b !== 11 ? 'огонёк' : a > 1 && a < 5 && (b < 12 || b > 14) ? 'огонька' : 'огоньков'; };
+const GR = grow({ S: () => S, call: (...a) => call(...a), run: (...a) => run(...a), sheet: h => sheet(h), esc, days, toast: (...a) => toast(...a), hap: (...a) => hap(...a), go: x => go(x), ARR, face: (...a) => face(...a), who: (...a) => who(...a), row: x => pairRowA(x), watch: () => watch(),
+  apply: r => { S.flames = S.flames.map(y => y.id === r.id ? { ...y, ...r } : y); closeSheet(); render(); } });
 const LV = live({ S: () => S, set: x => { S = x; }, call: (...a) => call(...a), run: (...a) => run(...a), sheet: h => sheet(h), closeSheet: () => closeSheet(), render: () => render(), esc, inits, days, item, tog, val, eimg: (...a) => eimg(...a), ARR, toast: (...a) => toast(...a), hap: (...a) => hap(...a), ask: t => ask(t), fillPhotos: () => fillPhotos(), tg, can, isPrem });
 function profile() {
   const m = S.me, live = S.flames.filter(f => f.streak > 0), ex = S.flames[0];
@@ -413,7 +417,7 @@ const watch = () => document.querySelectorAll('[data-u]:not([data-w])').forEach(
 const drawMust = () => { const e = $('#am'); if (e && A.ch) e.innerHTML = tog('must', 'Обязательная подписка', 'must', A.ch.must, 'mega') + (A.st ? tog('stnote', 'Сообщать о сторис', 'stnote', A.st.on, 'bell') : ''); };
 const channelSheet = () => sheet(`<h2>Сначала подключите канал</h2><p>Telegram покажет боту, кто подписан, только если бот — администратор канала.</p><ol><li>Нажмите кнопку ниже и выберите канал Seriychik.</li><li>Подтвердите. Права можно оставить самые простые.</li><li>Вернитесь и нажмите «Проверить».</li></ol><button class="btn" data-a="channel" data-k="${esc(A.ch?.add || 'https://t.me/' + S.bot)}">Добавить бота в канал</button><button class="btn alt" data-a="mustcheck">Проверить</button><p class="dim small mid" style="margin-top:12px">Бот уже администратор? Перешлите ему любой пост из канала.</p>`);
 async function adminPage() {
-  root.innerHTML = `<h1 class="mid">Админка</h1><div class="tiles" id="as"></div>${S.me.owner ? `<div class="box"><button class="row" data-a="mail">${tile('mail')}<span class="t">Рассылка</span>${ARR}</button><button class="row" data-a="toys">${tile('gift')}<span class="t">Подарки и цены на ёлке</span>${ARR}</button></div>` : ''}<div class="box"><button class="row" data-a="adsadm">${tile('mega')}<span class="t">Рекламная панель</span>${ARR}</button></div><div class="box" id="am"></div><input id="aq" class="search" type="search" placeholder="@username, имя или ID" value="${esc(A.q)}" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="search" aria-label="Поиск">
+  root.innerHTML = `<h1 class="mid">Админка</h1><div class="tiles" id="as"></div>${S.me.owner ? `<div class="box"><button class="row" data-a="mail">${tile('mail')}<span class="t">Рассылка</span>${ARR}</button><button class="row" data-a="toys">${tile('gift')}<span class="t">Подарки и цены на ёлке</span>${ARR}</button></div>` : ''}<div class="box"><button class="row" data-a="adsadm">${tile('mega')}<span class="t">Рекламная панель</span>${ARR}</button><button class="row" data-a="growadm">${tile('people')}<span class="t">Рост: приглашения, рожки, знак 2026</span>${ARR}</button></div><div class="box" id="am"></div><input id="aq" class="search" type="search" placeholder="@username, имя или ID" value="${esc(A.q)}" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="search" aria-label="Поиск">
     <div class="seg" id="at"></div><div class="tpls" id="ao"></div><div id="al"></div>`;
   $('#aq').oninput = e => { clearTimeout(aT); aT = setTimeout(() => { A.q = e.target.value; A.page = 0; adminList(true); }, 300); };
   if (S.me.owner) call('admin/stories').then(x => { A.st = x; drawMust(); }).catch(() => {});
@@ -525,7 +529,7 @@ function render() {
   back(); nav.hidden = !!open; clearTimeout(demoT);
   letGo(); stopGifts(); Y?.end(); Y = null;
   nav.innerHTML = [['home', 'Огоньки', IC.me[1]], ['awards', 'Награды', '<path d="M7 3h10v2h3.500v2.500A4.500 4.500 0 0 1 16.500 12 5 5 0 0 1 13.200 14v3H16v3H8v-3h2.800v-3a5 5 0 0 1-3.300-2A4.500 4.500 0 0 1 3.500 7.500V5H7Zm0 4H5.500c0 1.300.6 2.200 1.600 2.600ZM17 7v2.600c1-.4 1.500-1.300 1.500-2.600Z"/>'], ['tree', 'Ёлка', '<path d="M12 1.800 7 8.500h2.200L5.300 14h2.500L3.500 19.500h7V22h3v-2.500h7L16.200 14h2.500l-3.900-5.500H17z"/>'], ['gifts', 'Подарки', GIFT], ['me', 'Профиль', '<circle cx="12" cy="7.500" r="4.200"/><path d="M3.800 20.500c0-4.200 3.500-7 8.200-7s8.200 2.800 8.200 7z"/>']].map(([k, t, p]) => `<button data-a="tab" data-k="${k}"${k === tab ? ' aria-current="page"' : ''}><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">${p}</svg>${t}</button>`).join('');
-  if (open === 'how') return howPage(); if (open === 'links') return linksPage(); if (open === 'cmds') return cmdsPage(); if (open === 'trees') return treesPage(); if (open?.startsWith('m:')) { const f = S.flames.find(x => x.id === open.slice(2)); if (f) { Y = mapPage({ days, esc, hap, toast, run, ava, fillPhotos, photo, inits, me: () => S.me.name, vibe: k => { try { const h = tg.HapticFeedback; k === 'step' ? h.impactOccurred('soft') : k === 'level' ? h.impactOccurred('medium') : h.selectionChanged(); } catch {} }, play: (f, k) => { go(f.id === S.flames[0].id ? null : f.id); setTimeout(() => move(f, k), 1300); }, name: f => { goBack(); setTimeout(() => lookSheet(f), 60); }, save: async (f, x) => { const r = await call('look', { id: f.id, ...x }); S.flames = S.flames.map(y => y.id === r.id ? { ...y, skin: r.skin, wear: r.wear, bg: r.bg } : y); return r; } }, root, f); return; } open = null; } if (open === 'year') { Y = yearPage({ call, esc, hap, toast, run, pic, upload, storyOut, sendOut: c => sendOut(c, { year: true }), saveOut, isPrem, me: () => S.me.name, bot: () => S.bot }, root); return; } if (open === 'admin') return adminPage(); if (open === 'mail') return mailPage(); if (open === 'toys') return toysPage(); if (open === 'ads') return adsAdmin(); if (open === 'glass') return emojiPage(); if (open === 'emoji') return adminEmoji(); if (open?.startsWith('u:')) return personPage(open.slice(2)); if (open?.startsWith('t:')) return fir(open.slice(2)); if (open?.startsWith('pr:')) return adsPage(open.slice(3)); if (open?.startsWith('p:')) return profilePage(open.slice(2)); if (open?.startsWith('s:')) return storyPage(open.slice(2)); if (open) return flamePage(); ({ home, awards, tree: () => fir(), gifts, me: profile }[tab] || home)();
+  if (open === 'how') return howPage(); if (open === 'links') return linksPage(); if (open === 'cmds') return cmdsPage(); if (open === 'trees') return treesPage(); if (open?.startsWith('m:')) { const f = S.flames.find(x => x.id === open.slice(2)); if (f) { Y = mapPage({ days, esc, hap, toast, run, ava, fillPhotos, photo, inits, me: () => S.me.name, vibe: k => { try { const h = tg.HapticFeedback; k === 'step' ? h.impactOccurred('soft') : k === 'level' ? h.impactOccurred('medium') : h.selectionChanged(); } catch {} }, play: (f, k) => { go(f.id === S.flames[0].id ? null : f.id); setTimeout(() => move(f, k), 1300); }, name: f => { goBack(); setTimeout(() => lookSheet(f), 60); }, save: async (f, x) => { const r = await call('look', { id: f.id, ...x }); S.flames = S.flames.map(y => y.id === r.id ? { ...y, skin: r.skin, wear: r.wear, bg: r.bg } : y); return r; } }, root, f); return; } open = null; } if (open === 'year') { Y = yearPage({ call, esc, hap, toast, run, pic, upload, storyOut, sendOut: c => sendOut(c, { year: true }), saveOut, isPrem, me: () => S.me.name, bot: () => S.bot }, root); return; } if (open === 'admin') return adminPage(); if (open === 'mail') return mailPage(); if (open === 'toys') return toysPage(); if (open === 'ads') return adsAdmin(); if (open === 'glass') return emojiPage(); if (open === 'emoji') return adminEmoji(); if (open === 'grow') return GR.page(root, () => open === 'grow', e => { open = trail.pop() || null; toast(e.message); render(); }); if (open?.startsWith('u:')) return personPage(open.slice(2)); if (open?.startsWith('t:')) return fir(open.slice(2)); if (open?.startsWith('pr:')) return adsPage(open.slice(3)); if (open?.startsWith('p:')) return profilePage(open.slice(2)); if (open?.startsWith('s:')) return storyPage(open.slice(2)); if (open) return flamePage(); ({ home, awards, tree: () => fir(), gifts, me: profile }[tab] || home)();
 }
 const refresh = async () => { S = await call('me'); if ($('#sheet').hidden && !Y) render(); };
 
@@ -724,7 +728,7 @@ const acts = {
       $('#sheet [name=phone]').value = '+' + n.replace(/\D/g, ''); b.dataset.op = 'start'; acts.ubgo(b);
     });
   },
-  ...LV.acts,
+  ...LV.acts, ...GR.acts,
   ublogout: async b => { if (await ask((S.x?.greet ? 'Запланированное поздравление останется в Telegram. ' : '') + 'Выключить? Огоньки у имён друзей уберутся, вход в аккаунт удалится.')) acts.ubgo(b); },
   accept: b => run(b, async () => { const r = await call('accept', { t: b.dataset.t }); hap('ok'); closeSheet(); open = r.id; await refresh(); setTimeout(() => offer().catch(() => {}), 2500); if (!tg.initDataUnsafe?.user?.allows_write_to_pm) try { tg.requestWriteAccess(); } catch {} }),
   del: async b => { if (await ask('Удалить аккаунт? Все огоньки и награды пропадут, вернуть их нельзя.')) run(b, async () => { await call('delete', {}); toast('Аккаунт удалён'); setTimeout(() => tg?.close(), 1200); }); },
@@ -753,8 +757,9 @@ async function boot() {
     const sp = tg.initDataUnsafe?.start_param || ''; if (/^rt_/.test(sp)) tab = 'tree'; render();
     if (sp === 'how') go('how'); else if (/^ry_/.test(sp) && S.year) go('year'); else if (/^pr_[A-Za-z0-9]{20}$/.test(sp)) go('pr:' + sp.slice(3)); else if (/^p_[A-Za-z0-9]{10}$/.test(sp)) go('p:' + sp.slice(2)); else if (/^t_[A-Za-z0-9]{10}$/.test(sp)) go('t:' + sp.slice(2));
     const inv = sp.match(/^i_(\w{16})$/);
-    if (inv) { const o = await call('invite?t=' + inv[1]); sheet(`<h2>${esc(o.name)} зовёт вас держать огонёк</h2><p>Отмечайтесь оба каждый день, и серия будет расти.</p><button class="btn" data-a="accept" data-t="${inv[1]}">Зажечь огонёк</button><button class="btn alt" data-a="close">Отказаться</button>`); }
+    if (inv) { const o = await call('invite?t=' + inv[1]); sheet(`<img class="gpic" src="/map/g-half.webp" alt=""><h2 class="mid big">${esc(o.name)} держит половину огонька</h2><p class="mid">Вторая половина ваша. Зажгите её и пишите друг другу каждый день.</p>${o.fresh ? '<p class="note mid">🎁 Вы здесь впервые, поэтому оба получите рожки для Серийчика.</p>' : ''}<button class="btn" data-a="accept" data-t="${inv[1]}">Зажечь вторую половину</button><button class="btn alt" data-a="close">Отказаться</button>`); }
     else if (q.get('ub') || sp === 'ub') { if (S.me.ub_on) ubSheet(await call('ub', { op: 'status' })); else await offer(true); }
+    else if (q.get('go') === 'horns') GR.hornsSheet(q.get('f'));
     else if (!open) setTimeout(() => offer().catch(() => {}), 900);
   } catch (e) { if (e.gate) return; if (S) return toast(e.message); root.innerHTML = `<div class="empty"><h1>Не получилось открыть</h1><p class="dim">${esc(e.message)}</p><button class="btn" data-a="retry">Попробовать ещё раз</button></div>`; }
 }

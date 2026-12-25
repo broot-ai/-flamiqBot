@@ -15,4 +15,6 @@ export const LEVELS = [
   { d: 100, k: 'crown', wear: 1, x: .633, y: .94, t: 'Корона', s: 'Сто дней вместе. Только для королей.' }
 ];
 export const levelOf = best => LEVELS.filter(l => best >= l.d).length;
-export const item = (k, kind) => LEVELS.find(l => l.k === k && l[kind]);
+/* Подарки: их даёт не серия, а событие */
+export const GIFTS = [{ k: 'horns', wear: 1, t: 'Рожки', s: 'За огонёк с новым другом.' }];
+export const item = (k, kind) => [...LEVELS, ...GIFTS].find(l => l.k === k && l[kind]);

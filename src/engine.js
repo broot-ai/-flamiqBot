@@ -1,3 +1,4 @@
+import * as Grow from './grow.js';
 import { ANY, DEF, flameOf } from '../public/nums.js';
 import { rid, say, once, esc, days, app, tg } from './tg.js';
 import * as M from './msgs.js';
@@ -91,6 +92,7 @@ export async function mark(env, f, uid, ts, src) {
 
 async function onDay(env, f, day) {
   await env.DB.prepare('INSERT OR IGNORE INTO events(flame,day,kind,n,ts) VALUES(?,?,?,?,?)').bind(f.id, day, 'day', f.streak, Date.now()).run();
+  if (day < Grow.Y27 && !f.y26) await env.DB.prepare('UPDATE flames SET y26=1 WHERE id=?').bind(f.id).run();
   for (const uid of [f.a, f.b]) await give(env, uid, `d:${f.id}:${day}`, DAY);
   if (MILESTONES.includes(f.streak)) {
     const ins = env.DB.prepare('INSERT OR IGNORE INTO awards(uid,n,flame,ts) VALUES(?,?,?,?)');
@@ -125,16 +127,18 @@ export async function accept(env, me, owner) {
     const c = await env.DB.prepare("SELECT COUNT(*) c FROM flames WHERE (a=?1 OR b=?1) AND status='active'").bind(id).first();
     if (c.c >= MAX_FLAMES) return { error: `Больше ${MAX_FLAMES} огоньков одновременно вести нельзя.` };
   }
+  const fresh = await Grow.isNew(env, me);
   const id = rid(12), now = Date.now(), today = local(now, owner.tz).day;
-  const r = await env.DB.prepare('INSERT OR IGNORE INTO flames(id,a,b,tz,last_day,created) VALUES(?,?,?,?,?,?)')
-    .bind(id, Math.min(me.id, owner.id), Math.max(me.id, owner.id), owner.tz, today - 1, now).run();
+  const r = await env.DB.prepare('INSERT OR IGNORE INTO flames(id,a,b,tz,last_day,created,inviter,fresh) VALUES(?,?,?,?,?,?,?,?)')
+    .bind(id, Math.min(me.id, owner.id), Math.max(me.id, owner.id), owner.tz, today - 1, now, owner.id, fresh ? 1 : 0).run();
   let f = await pairFlame(env, me.id, owner.id);
   if (!r.meta.changes) return { flame: f, dup: true };
   /* Приглашение и согласие — взаимное действие, это первый день серии */
   await mark(env, f, owner.id, now, 'start');
   f = (await mark(env, f, me.id, now, 'start')).flame;
-  await say(env, owner.id, M.lit((...x) => app(env, ...x), me.first_name, f, true));
-  return { flame: f };
+  const got = fresh ? await Grow.reward(env, f.id, [me.id, owner.id]) : [];
+  await say(env, owner.id, M.lit((...x) => app(env, ...x), me.first_name, f, true, got.includes(owner.id)));
+  return { flame: f, gift: got.includes(me.id) };
 }
 export async function endFlame(env, f, uid) {
   const r = await env.DB.prepare("UPDATE flames SET status='ended', ended=? WHERE id=? AND status='active'").bind(Date.now(), f.id).run();

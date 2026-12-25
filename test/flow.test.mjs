@@ -3,7 +3,7 @@ import { DatabaseSync } from 'node:sqlite'; import { readFileSync } from 'node:f
 import worker from '../src/index.js'; import * as E from '../src/engine.js'; import { dropEmojis, hmac, hex, hookSecret, resetOff, rich, SLOTS } from '../src/tg.js'; import { NUMS } from '../public/nums.js'; import { ensureSetup } from '../src/bot.js'; import { nice, picture } from '../src/promo.js'; import { Userbot, saveApi } from '../src/userbot.js';
 
 function d1() {
-  const db = new DatabaseSync(':memory:'); for (const f of ['0001_init', '0002_userbot', '0003_stories', '0004_admin', '0005_promo', '0006_tag_style', '0007_points', '0008_tree', '0009_mail', '0010_shop', '0011_refs', '0012_look', '0013_trees', '0014_map', '0015_live']) db.exec(readFileSync(new URL(`../migrations/${f}.sql`, import.meta.url), 'utf8'));
+  const db = new DatabaseSync(':memory:'); for (const f of ['0001_init', '0002_userbot', '0003_stories', '0004_admin', '0005_promo', '0006_tag_style', '0007_points', '0008_tree', '0009_mail', '0010_shop', '0011_refs', '0012_look', '0013_trees', '0014_map', '0015_live', '0016_grow']) db.exec(readFileSync(new URL(`../migrations/${f}.sql`, import.meta.url), 'utf8'));
   const st = (sql, a = []) => ({ bind: (...x) => st(sql, x), first: async () => db.prepare(sql).get(...a) ?? null, all: async () => ({ results: db.prepare(sql).all(...a) }), run: async () => ({ meta: { changes: Number(db.prepare(sql).run(...a).changes) } }) });
   return { prepare: s => st(s), batch: async l => { const r = []; for (const x of l) r.push(await x.run()); return r; }, raw: db };
 }
@@ -164,6 +164,15 @@ test('папка, описание, поздравление: согласие, 
 });
 test('полночь считается по часам человека; описание без места не трогаем; удалённую папку не возвращаем', async () => {
   const { newYear } = await import('../src/live.js'); const n = Date.parse('2026-12-25T10:00:00Z'); assert.equal(newYear('Asia/Yekaterinburg', n).at, Date.parse('2026-12-31T19:00:00Z')); assert.equal(newYear('Europe/Moscow', Date.parse('2026-12-31T22:00:00Z')).open, false); assert.equal(newYear('Europe/Moscow', Date.parse('2026-11-30T10:00:00Z')).open, false);
+});
+test('рост: рожки обоим за нового друга и только раз, чужие не наденет; знак 2026 до полуночи; отчёт админу', async () => {
+  at('2026-12-20T10:00:00Z'); const t = mk(); for (const id of [1, 2, 3, 4]) await t.api(id, 'me'); const link = async id => (await t.api(id, 'me')).link.split('i_')[1], join = async (a, b) => (await t.api(b, 'accept', { t: await link(a) }));
+  at('2026-12-26T10:00:00Z'); await t.api(1, 'invsent', {}); assert.equal((await t.api(2, 'invite?t=' + await link(1))).fresh, false); const old = await join(1, 2); assert.equal(old.gift, false); assert.deepEqual((await t.api(1, 'me')).gifts, []); assert.equal((await t.api(1, 'look', { id: old.id, wear: 'horns' })).s, 400);
+  assert.equal((await t.api(9, 'invite?t=' + await link(1))).fresh, true); const f = await join(1, 9); assert.equal(f.gift, true); assert.deepEqual((await t.api(1, 'me')).gifts, ['horns']); assert.deepEqual((await t.api(9, 'me')).gifts, ['horns']); assert.match(t.calls.filter(c => c[1].chat_id === 1).at(-1)[1].text, /Рожки ваши/);
+  assert.equal((await t.api(1, 'look', { id: f.id, wear: 'horns' })).wear, 'horns'); assert.equal((await t.api(2, 'look', { id: old.id, wear: 'horns' })).s, 400); assert.equal((await t.api(9, 'look', { id: f.id, hue: 'blue' })).wear, 'horns');
+  const f2 = await join(9, 3); assert.equal(f2.gift, false); assert.equal((await t.api(1, 'me')).flames.every(x => x.y26), true);
+  const r = await t.api(1, 'admin/grow'); assert.deepEqual([r.sent, r.opened, r.lit, r.fresh, r.horns, r.worn, r.y26, r.alone], [1, 2, 3, 1, 2, 1, 3, 1]); assert.equal(r.top[0].id, 1); assert.equal(r.days[0].fresh, 1); assert.equal(r.alones[0].id, 4); assert.equal((await t.api(2, 'admin/grow')).s, 404);
+  at('2026-12-31T20:59:00Z'); const f3 = await join(2, 4); assert.equal((await t.api(4, 'me')).flames[0].y26, true); at('2026-12-31T21:05:00Z'); const f4 = await join(3, 4); assert.equal((await t.api(4, 'me')).flames.find(x => x.id === f4.id).y26, false); assert.equal((await t.api(4, 'me')).flames.find(x => x.id === f3.id).y26, true);
 });
 test('погасший огонёк: видно, кто молчал; фото доступны только паре', async () => {
   at('2026-12-25T10:00:00Z'); const t = mk(); const id = await t.pair(); at('2026-12-27T10:00:00Z'); await E.cron(t.env); at('2026-12-28T10:00:00Z'); await t.api(1, 'checkin', { id }); at('2026-12-29T10:00:00Z');

@@ -14,6 +14,7 @@ import * as G from './gifts.js';
 import { stickers } from './stickers.js';
 import * as Year from './year.js';
 import * as L from './live.js';
+import * as Grow from './grow.js';
 import { okNum } from '../public/nums.js';
 import { noteOn, setNote, storied } from './storied.js';
 import { tree, trees, moveToy, treeUrl, takeOff, toyGiver, spot } from './tree.js';
@@ -37,7 +38,7 @@ async function view(env, f, uid, p) {
   const st = await E.stats(env, f);
   /* Считает ли сообщения кто-то из двоих: тогда отмечаться руками не нужно */
   const auto = !!(await env.DB.prepare('SELECT EXISTS(SELECT 1 FROM users WHERE id IN (?1,?2) AND ub_on=1) OR EXISTS(SELECT 1 FROM biz WHERE uid IN (?1,?2) AND enabled=1) x').bind(f.a, f.b).first()).x;
-  return { id: f.id, wear: f.wear || null, bg: f.bg || null, skin: f.skin, hue: f.hue, title: f.title || '', auto, lost, msgs: st.msgs, talk: st.days, name: p?.first_name || 'Друг', username: p?.username, streak: f.streak, best: f.best, freezes: f.freezes, me: act.includes(uid), peer: act.includes(p?.id), left: 1440 - t.min, today: t.day, tz: f.tz, created: f.created };
+  return { id: f.id, wear: f.wear || null, bg: f.bg || null, y26: !!f.y26, skin: f.skin, hue: f.hue, title: f.title || '', auto, lost, msgs: st.msgs, talk: st.days, name: p?.first_name || 'Друг', username: p?.username, streak: f.streak, best: f.best, freezes: f.freezes, me: act.includes(uid), peer: act.includes(p?.id), left: 1440 - t.min, today: t.day, tz: f.tz, created: f.created };
 }
 async function state(env, me) {
   const rows = (await env.DB.prepare("SELECT * FROM flames WHERE (a=?1 OR b=?1) AND status='active'").bind(me.id).all()).results;
@@ -50,7 +51,7 @@ async function state(env, me) {
   return {
     pack: pack.ids ? { name: pack.name, kids: pack.kids || null, list: Object.entries({ ...COLORS, ...KIDS }).filter(([k]) => pack.ids[k]).map(([k, [t]]) => ({ k, t, id: pack.ids[k] })) } : null,
     year: Year.season(), stickers: await stickers(env), points: await board(env, me), channel: (await channel(env)).link, bot: b.username, app: appUrl(b), profile: await profileUrl(env, me), web: `${env.PUBLIC_URL}/u/${await E.slugOf(env, me)}`, flames, awards, link: inviteUrl(b.username, me), share: shareUrl(b.username, me),
-    x: await L.extras(env, me),
+    x: await L.extras(env, me), gifts: await Grow.unlocks(env, me.id), y27: Grow.Y27 * 864e5,
     me: { name: me.first_name, tz: me.tz, tz_set: !!me.tz_set, remind: !!me.remind, remind_hour: me.remind_hour, notify: !!me.notify, show_name: !!me.show_name, name_tag: me.name_tag, tag_pos: me.tag_pos, tag_num: me.tag_num, ub_on: !!me.ub_on, ub_skip: !!me.ub_skip, ub_ready: !!await getApi(env), owner: isOwner(env, me.id), admin: isAdmin(env, me.id) },
     biz: { available: !!b.biz, on: !!c, can_name: !!rights.can_edit_name, can_reply: !!rights.can_reply, seen: c?.seen || null }
   };
@@ -138,7 +139,8 @@ export async function api(env, req, url, later = p => p) {
     }
     if (path === 'invite') {
       const o = await E.byLink(env, url.searchParams.get('t'));
-      return o && o.id !== me.id ? json({ name: o.first_name }) : bad('Эта ссылка не действует.', 404);
+      if (o && o.id !== me.id) await Grow.openedOne(env, o.id, me.id);
+      return o && o.id !== me.id ? json({ name: o.first_name, fresh: await Grow.isNew(env, me) }) : bad('Эта ссылка не действует.', 404);
     }
     return bad('Нет такого адреса.', 404);
   }
@@ -172,9 +174,10 @@ export async function api(env, req, url, later = p => p) {
     case 'year': { if (!Year.season()) return bad('Итоги года откроются в декабре.', 404); if (!me.ub_on) return bad('Сначала войдите в аккаунт.'); const r = await ubCall(env, me.id, 'year', { go: true, tz: me.tz }); /* сразу после обновления userbot ещё минуту может работать на старом коде */ if (!r.year) return /is not a function|intermediate/.test(r.fail || '') || !r.fail ? json({ state: 'old' }) : bad(r.fail); return r.fail ? bad(r.fail) : json(r.year); }
     /* Приглашение с картинкой и кнопкой: человек сам выбирает, в какие чаты его отправить */
     case 'invitecard': {
-      const b = await botInfo(env), pic = env.PUBLIC_URL + '/invite.jpg', r = await tg(env, 'savePreparedInlineMessage', { user_id: me.id, allow_user_chats: true, result: { type: 'photo', id: 'inv', photo_url: pic, thumbnail_url: pic, photo_width: 1280, photo_height: 960, caption: 'Давай держать огонёк 🔥 Пишем друг другу каждый день, и он растёт', reply_markup: { inline_keyboard: [[{ text: '🔥 Зажечь огонёк', url: inviteUrl(b.username, me) }]] } } });
+      const b = await botInfo(env), pic = env.PUBLIC_URL + '/half.jpg', r = await tg(env, 'savePreparedInlineMessage', { user_id: me.id, allow_user_chats: true, result: { type: 'photo', id: 'inv', photo_url: pic, thumbnail_url: pic, photo_width: 1280, photo_height: 960, caption: 'Моя половина огонька горит 🔥 А твоя погасла. Зажжём?', reply_markup: { inline_keyboard: [[{ text: '🔥 Зажечь вторую половину', url: inviteUrl(b.username, me) }]] } } });
       return r.ok ? json({ id: r.result.id }) : bad('Telegram не принял приглашение. Отправьте ссылку.');
     }
+    case 'invsent': await Grow.sentOne(env, me.id); return json({ ok: true });
     case 'storied': later(storied(env, me, String(body.k || '')).catch(e => console.warn('storied', e.message))); return json({ ok: true });
     case 'movetoy': return await moveToy(env, me.id, String(body.id || ''), body.a, body.y) ? json({ ok: true }) : bad('Эту игрушку перевесить нельзя.', 404);
     case 'nudge': {
@@ -207,7 +210,7 @@ export async function api(env, req, url, later = p => p) {
     case 'accept': {
       const o = await E.byLink(env, body.t); if (!o) return bad('Эта ссылка не действует.', 404);
       const r = await E.accept(env, me, o); if (r.error) return bad(r.error);
-      if (!r.dup) later(both(env, r.flame)); return json({ id: r.flame.id });
+      if (!r.dup) later(both(env, r.flame)); return json({ id: r.flame.id, gift: !!r.gift });
     }
     case 'link': me = await E.newLink(env, me.id); return json(await state(env, me));
     case 'settings': {
@@ -261,7 +264,7 @@ export async function api(env, req, url, later = p => p) {
         if (f.status === 'active') await E.endFlame(env, f, me.id);
         await env.DB.batch(['DELETE FROM activity WHERE flame=?', 'DELETE FROM counts WHERE flame=?', 'DELETE FROM events WHERE flame=?', 'DELETE FROM flames WHERE id=?'].map(s => env.DB.prepare(s).bind(f.id)));
       }
-      await env.DB.batch(['DELETE FROM awards WHERE uid=?', 'DELETE FROM bios WHERE uid=?1 OR peer=?1', 'DELETE FROM refs WHERE uid=?1 OR by=?1', 'DELETE FROM points WHERE uid=?', 'DELETE FROM acts WHERE uid=?', "UPDATE gifts SET text='' WHERE uid=?", 'DELETE FROM cards WHERE uid=?', 'DELETE FROM biz WHERE uid=?', 'DELETE FROM sent WHERE uid=?', 'DELETE FROM users WHERE id=?'].map(s => env.DB.prepare(s).bind(me.id)));
+      await env.DB.batch(['DELETE FROM awards WHERE uid=?', 'DELETE FROM unlocks WHERE uid=?', 'DELETE FROM invsent WHERE uid=?', 'DELETE FROM invopen WHERE uid=?1 OR peer=?1', 'DELETE FROM bios WHERE uid=?1 OR peer=?1', 'DELETE FROM refs WHERE uid=?1 OR by=?1', 'DELETE FROM points WHERE uid=?', 'DELETE FROM acts WHERE uid=?', "UPDATE gifts SET text='' WHERE uid=?", 'DELETE FROM cards WHERE uid=?', 'DELETE FROM biz WHERE uid=?', 'DELETE FROM sent WHERE uid=?', 'DELETE FROM users WHERE id=?'].map(s => env.DB.prepare(s).bind(me.id)));
       return json({ ok: true });
     }
   }

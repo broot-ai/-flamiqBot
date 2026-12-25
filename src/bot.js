@@ -1,4 +1,5 @@
 import { answerBio } from './live.js';
+import { isNew, openedOne } from './grow.js';
 import { tg, say, edit as editMsg, once, esc, days, app, sha, hookSecret, emojis, paint, SLOTS } from './tg.js';
 import * as E from './engine.js';
 import * as M from './msgs.js';
@@ -117,7 +118,7 @@ async function showInvite(env, me, token) {
   if (o.id === me.id) return say(env, me.id, 'Это ваша собственная ссылка. Отправьте её другу.');
   const f = await E.pairFlame(env, me.id, o.id);
   if (f) return say(env, me.id, `У вас с ${esc(o.first_name)} уже есть огонёк: ${days(f.streak)}.`, [[app(env, 'Открыть огонёк', '?f=' + f.id)]]);
-  return say(env, me.id, M.invite(o.first_name, token));
+  await openedOne(env, o.id, me.id); return say(env, me.id, M.invite(o.first_name, token, await isNew(env, me)));
 }
 
 async function onCallback(env, q, later) {
@@ -157,7 +158,7 @@ async function onCallback(env, q, later) {
     const r = await E.accept(env, me, o);
     if (r.error) return answer(r.error, true);
     if (!r.dup) later(both(env, r.flame));
-    await edit(M.lit(A, o.first_name, r.flame));
+    await edit(M.lit(A, o.first_name, r.flame, false, r.gift));
     return answer();
   }
   if (d.startsWith('rq:')) {
@@ -165,7 +166,7 @@ async function onCallback(env, q, later) {
     if (!u) return answer('Этот запрос уже не действует.', true);
     const r = await E.accept(env, me, u); if (r.error) return answer(r.error, true);
     if (!r.dup) later(both(env, r.flame));
-    await edit(M.lit(A, u.first_name, r.flame));
+    await edit(M.lit(A, u.first_name, r.flame, false, r.gift));
     return answer();
   }
   if (d.startsWith('ck:') || d.startsWith('cl:')) {

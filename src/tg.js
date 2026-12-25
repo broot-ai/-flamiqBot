@@ -91,7 +91,7 @@ async function chain(env, tries) {
 async function forms(env, m, rows) {
   const { map } = await emojis(env), o = typeof m === 'object';
   const text = o ? basic(m.c.filter(x => typeof x === 'string').join('')) : m; if (o) rows = [...(m.alt || []), ...m.c.filter(Array.isArray).flat()];
-  const kb = x => ({ reply_markup: buttons(rows || [], x) }), html = o ? m.c.map(x => typeof x === 'string' ? x : inner(x)).join('') : rich(text), pic = o && m.img ? `<img src="${env.PUBLIC_URL}/b/${m.img}.png"/>` : '';
+  const kb = x => ({ reply_markup: buttons(rows || [], x) }), html = o ? m.c.map(x => typeof x === 'string' ? x : inner(x)).join('') : rich(text), pic = o && m.img ? `<img src="${env.PUBLIC_URL}/${m.img.includes('.') ? m.img : `b/${m.img}.png`}"/>` : '';
   const full = o ? {} : kb(map), r = x => ({ rich_message: { html: x } });
   return { map, kb, text, rich: [...(pic ? [{ ...r(pic + paint(html, map)), ...full }] : []), { ...r(paint(html, map)), ...full }, { ...r(o ? rich(text) : html), ...kb() }],
     plain: [...(Object.keys(map).length ? [map] : []), null].map(x => ({ text: paint(text, x || {}), parse_mode: 'HTML', link_preview_options: { is_disabled: true }, ...kb(x) })) };
