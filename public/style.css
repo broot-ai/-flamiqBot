@@ -116,7 +116,7 @@ nav button{display:flex;flex-direction:column;align-items:center;justify-content
 .cols{display:grid;grid-template-columns:1fr 1fr;gap:10px}.cols>div{background:var(--soot);border-radius:30px;padding:16px}.cols b{display:block;margin-bottom:6px;color:#34c759}.cols .nope b{color:#ff453a}.cols span{display:block;font-size:15px;line-height:1.55;color:#c7c7cc}
 .li>button:has(.val) .t{flex:1 0 auto}.val{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
 @media (max-width:350px){.ar{width:50px;height:42px;right:10px}.msgs+.ar{right:8px}.ill h2{font-size:26px}}
-#sheet{touch-action:none;overscroll-behavior:none}#sheet>div{touch-action:pan-y;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+#sheet{touch-action:none;overscroll-behavior:none}#sheet input,#sheet textarea{touch-action:auto;user-select:text;-webkit-user-select:text;-webkit-touch-callout:default}#sheet>div{touch-action:pan-y;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
 
 /* очки, награды, подарки */
 .cell{touch-action:pan-y;cursor:grab;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;border-radius:30px}.cell img{pointer-events:none}
