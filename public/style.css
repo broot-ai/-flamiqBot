@@ -116,4 +116,4 @@ nav button{display:flex;flex-direction:column;align-items:center;justify-content
 .cols{display:grid;grid-template-columns:1fr 1fr;gap:10px}.cols>div{background:var(--soot);border-radius:30px;padding:16px}.cols b{display:block;margin-bottom:6px;color:#4cd964}.cols .nope b{color:#ff8574}.cols span{display:block;font-size:15px;line-height:1.55;color:#cfc2bb}
 .li>button:has(.val) .t{flex:1 0 auto}.val{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis}
 @media (max-width:350px){.ar{width:50px;height:42px;right:10px}.msgs+.ar{right:8px}.ill h2{font-size:26px}}
-html:has(#sheet:not([hidden])),html:has(#sheet:not([hidden])) body{overflow:hidden}#sheet{touch-action:none;overscroll-behavior:none}#sheet>div{touch-action:pan-y;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+#sheet{touch-action:none;overscroll-behavior:none}#sheet>div{touch-action:pan-y;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
