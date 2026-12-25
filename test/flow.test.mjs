@@ -150,6 +150,7 @@ test('админка: только владелец, поиск по username, �
   const s = await t.api(1, 'admin/stats'); assert.deepEqual([s.users, s.burning], [3, 1]);
   for (const q of ['@anna_kim', 'ANNA_K', 't.me/Anna_Kim', 'анна', 'АНН']) assert.deepEqual((await t.api(1, 'admin/users?q=' + encodeURIComponent(q))).rows.map(x => x.id), [2], q); assert.equal((await t.api(1, 'admin/users?q=' + encodeURIComponent("%' OR 1=1"))).rows.length, 0); assert.equal((await t.api(1, 'admin/users?q=annaXkim')).rows.length, 0);
   assert.equal((await t.api(1, 'admin/flames?q=anna')).rows[0].bname, 'Анна'); const u = await t.api(1, 'admin/user?id=2'); assert.equal(u.flames[0].streak, 1); assert.ok(!('link' in u) && !JSON.stringify(u).includes('ub_hash'));
+  t.env.ADMINS = '5, 3'; for (const p of ['stats', 'users', 'flames', 'user?id=1']) assert.equal((await t.api(3, 'admin/' + p)).s, 200); assert.equal((await t.api(2, 'admin/stats')).s, 404); const w = (await t.api(3, 'me')).me; assert.deepEqual([w.admin, w.owner], [true, false]); delete t.env.ADMINS;
 });
 test('предложение после первого огонька: один раз, не вошедшим, с отказом', async () => {
   at('2026-12-25T10:00:00Z'); const t = mk(); const promo = () => t.calls.filter(c => /Хотите видеть/.test(c[1].caption || c[1].text || '')).map(c => Number(c[1].chat_id));

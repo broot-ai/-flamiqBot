@@ -1,7 +1,7 @@
 import { checkInit, rid, once, say, esc, days, tg, emojis, SLOTS, COLORS } from './tg.js';
 import * as E from './engine.js';
 import * as M from './msgs.js';
-import { getApi, isOwner, ubCall } from './userbot.js';
+import { getApi, isAdmin, isOwner, ubCall } from './userbot.js';
 import { sendPromo, userPhoto } from './promo.js';
 import { admin } from './admin.js';
 import { emojiAdmin, setEmoji } from './emoji.js';
@@ -42,7 +42,7 @@ async function state(env, me) {
   return {
     pack: pack.ids ? { name: pack.name, list: Object.entries(COLORS).filter(([k]) => pack.ids[k]).map(([k, [t]]) => ({ k, t, id: pack.ids[k] })) } : null,
     stickers: await stickers(env), points: await board(env, me), channel: (await channel(env)).link, bot: b.username, app: appUrl(b), profile: await profileUrl(env, me), web: `${env.PUBLIC_URL}/u/${await E.slugOf(env, me)}`, flames, awards, link: inviteUrl(b.username, me), share: shareUrl(b.username, me),
-    me: { name: me.first_name, tz: me.tz, tz_set: !!me.tz_set, remind: !!me.remind, remind_hour: me.remind_hour, notify: !!me.notify, show_name: !!me.show_name, name_tag: me.name_tag, tag_pos: me.tag_pos, tag_num: me.tag_num, ub_on: !!me.ub_on, ub_skip: !!me.ub_skip, ub_ready: !!await getApi(env), owner: isOwner(env, me.id) },
+    me: { name: me.first_name, tz: me.tz, tz_set: !!me.tz_set, remind: !!me.remind, remind_hour: me.remind_hour, notify: !!me.notify, show_name: !!me.show_name, name_tag: me.name_tag, tag_pos: me.tag_pos, tag_num: me.tag_num, ub_on: !!me.ub_on, ub_skip: !!me.ub_skip, ub_ready: !!await getApi(env), owner: isOwner(env, me.id), admin: isAdmin(env, me.id) },
     biz: { available: !!b.biz, on: !!c, can_name: !!rights.can_edit_name, can_reply: !!rights.can_reply, seen: c?.seen || null }
   };
 }
@@ -54,22 +54,22 @@ export async function api(env, req, url, later = p => p) {
   if (!u) return bad('Откройте приложение заново из бота.', 401);
   let me = await E.touchUser(env, u, u.allows_write_to_pm);
   const path = url.pathname.slice(5), post = req.method === 'POST';
-  if (path === 'admin/channel' && isOwner(env, me.id)) { const r = await channelAdmin(env, post ? (await req.json().catch(() => ({}))).must : undefined); return r.error ? bad(r.error) : json(r); }
+  if (path === 'admin/channel' && isAdmin(env, me.id)) { const r = await channelAdmin(env, post ? (await req.json().catch(() => ({}))).must : undefined); return r.error ? bad(r.error) : json(r); }
   /* Удалить свои данные можно и без подписки */
   if (path !== 'delete') { const g = await gate(env, me.id, url.searchParams.has('fresh')); if (g) return json({ error: 'Подпишитесь на канал Flamiq.', gate: g.link }, 403); }
-  if (path === 'admin/emoji' && isOwner(env, me.id)) {
+  if (path === 'admin/emoji' && isAdmin(env, me.id)) {
     if (post) {
       const { k, v } = await req.json().catch(() => ({})), { pack } = await emojis(env); if (!SLOTS[k]) return bad('Нет такого эмодзи.');
       if (v === 'plain') await setEmoji(env, k, ''); else if (v === 'brand') await setEmoji(env, k, null); else if (pack.ids?.[v]) await setEmoji(env, k, pack.ids[v]); else return bad('Нет такого варианта.');
     }
     return json(await emojiAdmin(env));
   }
-  if (path === 'admin/emojitest' && post && isOwner(env, me.id)) {
+  if (path === 'admin/emojitest' && post && isAdmin(env, me.id)) {
     const A = (text, path = '') => ({ text, web_app: { url: env.PUBLIC_URL + '/' + path } }), demo = { id: 'demo', streak: 7, best: 12, freezes: 2 };
     let r; for (const m of [await flamesMsg(env, me), M.award(A, 'Аня', demo), M.remind(A, [{ id: 'demo', pname: 'Аня', streak: 12 }, { id: 'demo', pname: 'Мурад', streak: 5 }], 0, 225), M.lost(A, 'Аня', demo)]) r = await say(env, me.id, m);
     return r.ok ? json({ ok: true }) : bad('Не отправилось: ' + r.description);
   }
-  if (path.startsWith('admin/')) return isOwner(env, me.id) && !post ? admin(env, path.slice(6), url.searchParams, json, bad) : bad('Нет такого адреса.', 404);
+  if (path.startsWith('admin/')) return isAdmin(env, me.id) && !post ? admin(env, path.slice(6), url.searchParams, json, bad) : bad('Нет такого адреса.', 404);
   if (!post) {
     if (path === 'me') return json(await state(env, me));
     if (path === 'tree') { const x = await tree(env, me, url.searchParams.get('p')); return x ? json(x) : bad('Ёлка не найдена. Возможно, хозяин сменил ссылку.', 404); }
@@ -90,7 +90,7 @@ export async function api(env, req, url, later = p => p) {
     if (path === 'photo') {
       let who; const slug = url.searchParams.get('p');
       if (url.searchParams.get('t')) who = await toyGiver(env, url.searchParams.get('t'));
-      else if (url.searchParams.get('u') && isOwner(env, me.id)) who = Number(url.searchParams.get('u'));
+      else if (url.searchParams.get('u') && isAdmin(env, me.id)) who = Number(url.searchParams.get('u'));
       else if (slug) who = (await E.bySlug(env, slug))?.id;
       else { const f = await E.myFlame(env, url.searchParams.get('id'), me.id); who = f && (url.searchParams.get('who') === 'me' ? me.id : E.other(f, me.id)); }
       if (!who) return bad('Огонёк не найден.', 404);

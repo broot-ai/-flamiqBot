@@ -8,6 +8,7 @@ import { act, board, kindOf } from './points.js';
 import * as G from './gifts.js';
 import { showStickers } from './stickers.js';
 import { treeUrl } from './tree.js';
+import { isAdmin } from './userbot.js';
 import { gate, gateMsg, onChannel, fromPost, okMsg } from './channel.js';
 
 export const inviteUrl = (bot, u) => `https://t.me/${bot}?start=i_${u.link}`;
@@ -89,7 +90,7 @@ async function onMessage(env, m) {
   if (c === '/business') return say(env, me.id, M.business(A, bot));
   if (c === '/userbot') return say(env, me.id, M.userbot(A));
   if (c === '/privacy') return say(env, me.id, M.privacy(A));
-  if (c === '/stats' && String(me.id) === env.ADMIN_ID) {
+  if (c === '/stats' && isAdmin(env, me.id)) {
     const q = async (s, ...a) => (await env.DB.prepare(s).bind(...a).first()).n, d = Date.now();
     const [u, un, f, av, ac, bz, b] = [await q('SELECT COUNT(*) n FROM users'), await q('SELECT COUNT(*) n FROM users WHERE created>?', d - 864e5), await q("SELECT COUNT(*) n FROM flames WHERE status='active' AND streak>0"), await q("SELECT ROUND(AVG(streak),1) n FROM flames WHERE status='active' AND streak>0"), await q('SELECT COUNT(DISTINCT uid) n FROM activity WHERE ts>?', d - 864e5), await q('SELECT COUNT(DISTINCT uid) n FROM biz WHERE enabled=1'), await botInfo(env)];
     return say(env, me.id, M.statsMsg(A, { u, un, f, av, ac, bz, biz: b.biz, inline: b.inline }));

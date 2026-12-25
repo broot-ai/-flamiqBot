@@ -1,5 +1,6 @@
 import { tg, esc } from './tg.js';
 import { meta, botInfo } from './bot.js';
+import { isAdmin as admins } from './userbot.js';
 /* Канал Flamiq. Обязательную подписку включает только владелец; проверить подписку Telegram даёт, если бот — администратор канала */
 const LINK = 'https://t.me/+ZcAPeDtwB5FkYjMy';
 const read = async env => ({ link: LINK, id: null, title: null, must: false, ...JSON.parse(await meta(env, 'channel') || '{}') });
@@ -10,7 +11,7 @@ const isAdmin = async (env, id) => { const b = await botInfo(env); const r = awa
 
 /* Нужно ли просить подписку. Если проверить нельзя, пропускаем: сбой канала не должен закрывать приложение всем */
 export async function gate(env, uid, fresh) {
-  if (String(uid) === env.ADMIN_ID) return null;
+  if (admins(env, uid)) return null;
   const c = await read(env); if (!c.must || !c.id) return null;
   const k = c.id + ':' + uid; if (!fresh && passed.get(k) > Date.now()) return null;
   const r = await tg(env, 'getChatMember', { chat_id: c.id, user_id: uid });

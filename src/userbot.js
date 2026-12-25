@@ -10,6 +10,8 @@ import bigInt from 'big-integer';
 const BEAT = 45e3, SYNC = 10 * 6e4, VISIT = 15 * 6e4;
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 export const isOwner = (env, uid) => String(uid) === String(env.ADMIN_ID);
+/* Администратор видит админку. Оплаты, ключи входа и подключение канала остаются у владельца */
+export const isAdmin = (env, uid) => isOwner(env, uid) || String(env.ADMINS || '').split(',').some(x => x.trim() && x.trim() === String(uid));
 /* api_id и api_hash приложения: владелец вводит один раз, дальше они общие для всех */
 const boxKey = async env => crypto.subtle.importKey('raw', await hmac(env.BOT_TOKEN, 'flamiq-userbot-v1'), 'AES-GCM', false, ['encrypt', 'decrypt']);
 const b64 = u => btoa(String.fromCharCode(...u)), unb64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
