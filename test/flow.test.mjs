@@ -3,7 +3,7 @@ import { DatabaseSync } from 'node:sqlite'; import { readFileSync } from 'node:f
 import worker from '../src/index.js'; import * as E from '../src/engine.js'; import { hmac, hex, hookSecret, resetOff, rich, SLOTS } from '../src/tg.js'; import { ensureSetup } from '../src/bot.js'; import { nice, picture } from '../src/promo.js'; import { Userbot, saveApi } from '../src/userbot.js';
 
 function d1() {
-  const db = new DatabaseSync(':memory:'); for (const f of ['0001_init', '0002_userbot', '0003_stories', '0004_admin', '0005_promo', '0006_tag_style', '0007_points', '0008_tree', '0009_mail', '0010_shop']) db.exec(readFileSync(new URL(`../migrations/${f}.sql`, import.meta.url), 'utf8'));
+  const db = new DatabaseSync(':memory:'); for (const f of ['0001_init', '0002_userbot', '0003_stories', '0004_admin', '0005_promo', '0006_tag_style', '0007_points', '0008_tree', '0009_mail', '0010_shop', '0011_refs']) db.exec(readFileSync(new URL(`../migrations/${f}.sql`, import.meta.url), 'utf8'));
   const st = (sql, a = []) => ({ bind: (...x) => st(sql, x), first: async () => db.prepare(sql).get(...a) ?? null, all: async () => ({ results: db.prepare(sql).all(...a) }), run: async () => ({ meta: { changes: Number(db.prepare(sql).run(...a).changes) } }) });
   return { prepare: s => st(s), batch: async l => { const r = []; for (const x of l) r.push(await x.run()); return r; }, raw: db };
 }
@@ -18,7 +18,7 @@ function mk(t0 = {}) {
     if (m === 'setBusinessAccountName') { conn.user.first_name = b.first_name; conn.user.last_name = b.last_name; } return Response.json({ ok: true, result }); };
   const env = { DB: d1(), BOT_TOKEN: '1:T', PUBLIC_URL: 'https://x.test', ADMIN_ID: '1', APP_NAME: 'F' }; let uid = 0;
   const hook = async (up, id) => (await worker.fetch(new Request('https://x.test/tg', { method: 'POST', headers: { 'x-telegram-bot-api-secret-token': await hookSecret(env) }, body: JSON.stringify({ update_id: id ?? ++uid, ...up }) }), env)).status;
-  const api = async (id, path, body, name = 'U' + id) => { const p = new URLSearchParams({ auth_date: String(Math.floor(Date.now() / 1000)), user: JSON.stringify({ id, first_name: name }) });
+  const api = async (id, path, body, name = 'U' + id, start) => { const p = new URLSearchParams({ auth_date: String(Math.floor(Date.now() / 1000)), user: JSON.stringify({ id, first_name: name }), ...(start && { start_param: start }) });
     p.set('hash', hex(await hmac(await hmac('WebAppData', env.BOT_TOKEN), [...p].map(([k, v]) => k + '=' + v).sort().join('\n'))));
     const r = await worker.fetch(new Request('https://x.test/api/' + path, { method: body ? 'POST' : 'GET', headers: { 'x-init-data': p.toString() }, body: body && JSON.stringify(body) }), env); return { s: r.status, ...(await r.json()) }; };
   const pair = async () => { await ensureSetup(env); const a = await api(1, 'me'); const t = a.link.split('i_')[1]; return (await api(2, 'accept', { t })).id; };
@@ -326,4 +326,14 @@ test('витрина ёлки: свои цены, скрытие, коллекц
   assert.equal((await t.api(1, 'admin/toys/add', { link: 'https://evil.com/x', price: 5 })).s, 400); assert.equal((await t.api(1, 'admin/toys/add', { link: 'https://t.me/nft/TopHat-9', price: 777 })).s, 200); assert.equal((await t.api(1, 'admin/toys/add', { link: 't.me/nft/TopHat-9', price: 7 })).s, 400);
   const o = await t.api(7, 'hang', { p: own, gift: 'TopHat-9', stars: 777 }, 'Лена'); await t.hook({ message: { chat: { id: 7, type: 'private' }, from: { id: 7, first_name: 'Лена' }, successful_payment: { currency: 'XTR', total_amount: 777, invoice_payload: t.bill.payload, telegram_payment_charge_id: 'z' } } });
   await t.api(1, 'admin/toys/del', { id: 'TopHat-9' }); assert.ok(!(await L()).some(x => x.id === 'TopHat-9')); assert.equal((await t.api(1, 'tree')).toys[0].gift, 'TopHat-9'); assert.equal((await worker.fetch(new Request('https://x.test/g/TopHat-9'), t.env)).status, 200); assert.equal(t.n('sendGift'), 0);
+});
+
+test('рекламная панель: только по ссылке, готовые сообщения, считает новых людей', async () => {
+  const { readdirSync } = await import('node:fs'), { ADS } = await import('../src/ads.js'), files = readdirSync(new URL('../public/promo/', import.meta.url)); for (const a of ADS) for (const f of a.video ? ['.mp4', '.jpg', '-s.webp'] : ['.jpg', '-l.jpg', '-s.webp']) assert.ok(files.includes(a.k + f), a.k + f); assert.ok(ADS.every(a => a.text.length < 120));
+  at('2026-12-25T10:00:00Z'); const t = mk({ tg: { savePreparedInlineMessage: () => ({ ok: true, result: { id: 'PM' } }) } }); await t.pair(); assert.equal((await t.api(2, 'admin/ads')).s, 404); const adm = await t.api(1, 'admin/ads'), key = adm.link.split('pr_')[1]; assert.equal(key.length, 20);
+  assert.equal((await t.api(2, 'ads')).s, 404); assert.equal((await t.api(2, 'ads?k=nope')).s, 404); assert.ok(!JSON.stringify(await t.api(2, 'me')).includes(key)); const p = await t.api(2, 'ads?k=' + key); assert.equal(p.list.length, ADS.length); assert.match(p.list.find(x => x.k === 'vtree').link, /rt_/);
+  assert.equal((await t.api(2, 'adsend', { key: 'x', k: 'tree' })).s, 400); assert.equal((await t.api(2, 'adsend', { key, k: 'tree' })).id, 'PM'); await t.api(2, 'adsend', { key, k: 'vfire' }); const b = t.calls.at(-1)[1]; assert.equal(b.result.type, 'video'); assert.ok(b.allow_user_chats);
+  const ref = /=(r_\w{10})$/.exec(p.link)[1]; await t.api(50, 'me', undefined, 'Новый', ref); await t.api(50, 'me', undefined, 'Новый', ref); assert.equal((await t.api(2, 'ads?k=' + key)).came, 1);
+  at('2026-12-25T11:00:00Z'); await t.api(1, 'me', undefined, 'Аня', ref); const a2 = await t.api(1, 'admin/ads'); assert.deepEqual([a2.total, a2.top[0].id, a2.top[0].n], [1, 2, 1]);
+  t.env.ADMINS = '2'; assert.equal((await t.api(2, 'admin/ads')).s, 200); assert.equal((await t.api(2, 'admin/ads', {})).s, 403); await t.api(1, 'admin/ads', {}); assert.equal((await t.api(2, 'ads?k=' + key)).s, 404); await t.api(2, 'delete', {}); assert.equal((await t.api(1, 'admin/ads')).total, 0);
 });

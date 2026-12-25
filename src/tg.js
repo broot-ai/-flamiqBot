@@ -124,5 +124,5 @@ export async function checkInit(env, raw) {
   const good = hex(await hmac(await hmac('WebAppData', env.BOT_TOKEN), str));
   if (!same(good, hash)) return null;
   if (Math.abs(Date.now() / 1000 - Number(p.get('auth_date'))) > 86400) return null;
-  try { const u = JSON.parse(p.get('user')); return Number.isSafeInteger(u?.id) ? u : null; } catch { return null; }
+  try { const u = JSON.parse(p.get('user')); return Number.isSafeInteger(u?.id) ? { ...u, start: p.get('start_param') } : null; } catch { return null; }
 }

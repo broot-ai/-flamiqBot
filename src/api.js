@@ -4,6 +4,7 @@ import * as M from './msgs.js';
 import { getApi, isAdmin, isOwner, ubCall } from './userbot.js';
 import * as Mail from './mail.js';
 import * as Shop from './shop.js';
+import * as Ads from './ads.js';
 import { sendPromo, userPhoto } from './promo.js';
 import { admin } from './admin.js';
 import { emojiAdmin, setEmoji } from './emoji.js';
@@ -55,7 +56,7 @@ export async function api(env, req, url, later = p => p) {
   const u = await checkInit(env, req.headers.get('x-init-data'));
   if (!u) return bad('Откройте приложение заново из бота.', 401);
   let me = await E.touchUser(env, u, u.allows_write_to_pm);
-  const path = url.pathname.slice(5), post = req.method === 'POST';
+  const path = url.pathname.slice(5), post = req.method === 'POST'; if (u.start) await Ads.came(env, me, u.start);
   if (path === 'admin/channel' && isAdmin(env, me.id)) { const r = await channelAdmin(env, post ? (await req.json().catch(() => ({}))).must : undefined); return r.error ? bad(r.error) : json(r); }
   /* Удалить свои данные можно и без подписки */
   if (path !== 'delete') { const g = await gate(env, me.id, url.searchParams.has('fresh')); if (g) return json({ error: 'Подпишитесь на канал Flamiq.', gate: g.link }, 403); }
@@ -71,6 +72,7 @@ export async function api(env, req, url, later = p => p) {
     let r; for (const m of [await flamesMsg(env, me), M.award(A, 'Аня', demo), M.remind(A, [{ id: 'demo', pname: 'Аня', streak: 12 }, { id: 'demo', pname: 'Мурад', streak: 5 }], 0, 225), M.lost(A, 'Аня', demo)]) r = await say(env, me.id, m);
     return r.ok ? json({ ok: true }) : bad('Не отправилось: ' + r.description);
   }
+  if (path === 'admin/ads' && isAdmin(env, me.id)) { if (post && !isOwner(env, me.id)) return bad('Сменить ссылку может только владелец.', 403); return json(await Ads.adsAdmin(env, post)); }
   /* Цены и витрина ёлки: деньги, поэтому тоже только владелец */
   if (path.startsWith('admin/toys')) {
     if (!isOwner(env, me.id)) return bad('Нет такого адреса.', 404);
@@ -90,6 +92,7 @@ export async function api(env, req, url, later = p => p) {
   if (!post) {
     if (path === 'me') return json(await state(env, me));
     if (path === 'tree') { const x = await tree(env, me, url.searchParams.get('p')); return x ? json(x) : bad('Ёлка не найдена. Возможно, хозяин сменил ссылку.', 404); }
+    if (path === 'ads') { const x = await Ads.panel(env, me, url.searchParams.get('k')); return x ? json(x) : bad('Ссылка на панель больше не действует.', 404); }
     if (path === 'toys') return json({ list: await Shop.shop(env) });
     if (path === 'gifts') return json({ list: (await G.catalog(env)).map(({ file, ...g }) => g) });
     if (path === 'giftstatus') { const o = await G.getGift(env, url.searchParams.get('o') || ''); return o?.uid === me.id ? json({ status: o.status }) : bad('Заказ не найден.', 404); }
@@ -163,6 +166,7 @@ export async function api(env, req, url, later = p => p) {
       await say(env, p.id, M.nudge(me.first_name, f, v));
       return json({ ok: true });
     }
+    case 'adsend': { const r = await Ads.prepare(env, me, body); return r.error ? bad(r.error) : json(r); }
     case 'sendcard': {
       const c = await env.DB.prepare('SELECT id FROM cards WHERE id=? AND uid=?').bind(String(body.card || ''), me.id).first(); if (!c) return bad('Карточка устарела. Создайте её заново.', 404);
       const u = `${env.PUBLIC_URL}/s/${c.id}.jpg`, b = await botInfo(env);
@@ -226,7 +230,7 @@ export async function api(env, req, url, later = p => p) {
         if (f.status === 'active') await E.endFlame(env, f, me.id);
         await env.DB.batch(['DELETE FROM activity WHERE flame=?', 'DELETE FROM counts WHERE flame=?', 'DELETE FROM events WHERE flame=?', 'DELETE FROM flames WHERE id=?'].map(s => env.DB.prepare(s).bind(f.id)));
       }
-      await env.DB.batch(['DELETE FROM awards WHERE uid=?', 'DELETE FROM points WHERE uid=?', 'DELETE FROM acts WHERE uid=?', "UPDATE gifts SET text='' WHERE uid=?", 'DELETE FROM cards WHERE uid=?', 'DELETE FROM biz WHERE uid=?', 'DELETE FROM sent WHERE uid=?', 'DELETE FROM users WHERE id=?'].map(s => env.DB.prepare(s).bind(me.id)));
+      await env.DB.batch(['DELETE FROM awards WHERE uid=?', 'DELETE FROM refs WHERE uid=?1 OR by=?1', 'DELETE FROM points WHERE uid=?', 'DELETE FROM acts WHERE uid=?', "UPDATE gifts SET text='' WHERE uid=?", 'DELETE FROM cards WHERE uid=?', 'DELETE FROM biz WHERE uid=?', 'DELETE FROM sent WHERE uid=?', 'DELETE FROM users WHERE id=?'].map(s => env.DB.prepare(s).bind(me.id)));
       return json({ ok: true });
     }
   }

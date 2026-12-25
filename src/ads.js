@@ -1,0 +1,46 @@
+/* Рекламная панель. Нигде в приложении не показывается: открывается только по секретной ссылке, саму ссылку видно в админке */
+import * as E from './engine.js';
+import { tg, rid } from './tg.js';
+import { appUrl, botInfo, meta } from './bot.js';
+/* go: куда попадёт новый человек. Картинки лежат в public/promo: k.jpg — под стикер Premium, k-l.jpg — с именем бота */
+const F = '🔥 Зажечь огонёк', T = '🎄 Поставить ёлку';
+export const ADS = [
+  { k: 'fire', g: 'fire', name: 'Сколько дней', text: 'Сколько дней подряд вы пишете друг другу? Flamiq считает сам 🔥', btn: F },
+  { k: 'telegram', g: 'fire', name: 'Огоньки в Telegram', text: 'Огоньки теперь и в Telegram 🔥 Держите серию с друзьями в обычных чатах', btn: F },
+  { k: 'names', g: 'fire', name: 'Список чатов', text: 'Огонёк прямо у имени друга: сразу видно, с кем ты на связи каждый день 🔥', btn: F },
+  { k: 'ice', g: 'fire', name: 'Во льду', text: 'Промолчали день, и огонёк замёрз 🧊 Не дайте ему погаснуть', btn: F },
+  { k: 'grow', g: 'fire', name: 'Цветные огоньки', text: 'Чем дольше дружите, тем ярче огонёк. Соберите все цвета 🔥', btn: F },
+  { k: 'tree', g: 'tree', name: 'Ёлка с друзьями', text: 'Ёлка, которую наряжают друзья 🎄 Поставь свою', btn: T },
+  { k: 'gifts', g: 'tree', name: 'Подарок на ёлку', text: 'Повесь другу подарок на ёлку 🎁🎄', btn: T },
+  { k: 'own', g: 'tree', name: 'Своя ёлка', text: 'Поставь свою ёлку, а друзья её нарядят 🎄', btn: T },
+  { k: 'vtree', g: 'video', to: 'tree', video: 19, name: 'Ролик: ёлка', text: 'Ёлка, которую наряжают друзья 🎄 Поставь свою', btn: T },
+  { k: 'vfire', g: 'video', video: 24, name: 'Ролик: огонёк', text: 'Пишите друг другу каждый день, и огонёк не погаснет 🔥', btn: F }
+];
+const isTree = a => (a.to || a.g) === 'tree';
+async function token(env, fresh) {
+  let t = fresh ? null : await meta(env, 'ads'); if (t) return t;
+  await env.DB.prepare(`INSERT INTO meta(k,v) VALUES('ads',?1) ON CONFLICT(k) DO ${fresh ? 'UPDATE SET v=?1' : 'NOTHING'}`).bind(rid(20)).run(); return meta(env, 'ads');
+}
+const link = async (env, me, a) => appUrl(await botInfo(env), (a && isTree(a) ? 'rt_' : 'r_') + await E.slugOf(env, me));
+/* Новый человек пришёл по чьей-то рекламной ссылке: start_param подписан Telegram, подделать его нельзя */
+export async function came(env, me, start) {
+  const m = /^(rt?)_([A-Za-z0-9]{10})$/.exec(start || ''); if (!m || Date.now() - me.created > 12e4) return;
+  const by = await E.bySlug(env, m[2]); if (by && by.id !== me.id) await env.DB.prepare('INSERT OR IGNORE INTO refs(uid,by,k,ts) VALUES(?,?,?,?)').bind(me.id, by.id, m[1] === 'rt' ? 'tree' : 'fire', Date.now()).run();
+}
+export async function panel(env, me, k) {
+  if (!k || k !== await token(env)) return null;
+  const l = await link(env, me), n = (await env.DB.prepare('SELECT COUNT(*) n FROM refs WHERE by=?').bind(me.id).first()).n;
+  return { came: n, link: l, list: await Promise.all(ADS.map(async a => ({ ...a, link: await link(env, me, a) }))) };
+}
+/* Готовое сообщение: человек сам выбирает, каким контактам и в какие чаты его отправить */
+export async function prepare(env, me, { key, k }) {
+  if (key !== await token(env)) return { error: 'Ссылка на панель больше не действует.' };
+  const a = ADS.find(x => x.k === k); if (!a) return { error: 'Такой рекламы нет.' };
+  const p = `${env.PUBLIC_URL}/promo/${a.k}`, kb = { reply_markup: { inline_keyboard: [[{ text: a.btn, url: await link(env, me, a) }]] } };
+  const result = a.video ? { type: 'video', id: a.k, video_url: p + '.mp4', mime_type: 'video/mp4', thumbnail_url: p + '.jpg', title: a.name, caption: a.text, video_width: 1080, video_height: 1920, video_duration: a.video, ...kb } : { type: 'photo', id: a.k, photo_url: p + '-l.jpg', thumbnail_url: p + '-l.jpg', photo_width: 1080, photo_height: 1920, caption: a.text, ...kb };
+  const r = await tg(env, 'savePreparedInlineMessage', { user_id: me.id, allow_user_chats: true, allow_group_chats: true, allow_channel_chats: true, result }); return r.ok ? { id: r.result.id } : { error: 'Telegram не принял сообщение. Попробуйте ещё раз.' };
+}
+export async function adsAdmin(env, fresh) {
+  const t = await token(env, fresh), all = async s => (await env.DB.prepare(s).all()).results;
+  return { link: appUrl(await botInfo(env), 'pr_' + t), total: (await all('SELECT COUNT(*) n FROM refs'))[0].n, top: await all('SELECT u.id, u.first_name name, u.username, COUNT(*) n FROM refs r JOIN users u ON u.id=r.by GROUP BY r.by ORDER BY n DESC, u.id LIMIT 20') };
+}
