@@ -1,7 +1,14 @@
 /* Две 3D-сцены: пламя, пока серия жива, и кубик льда с двумя фото, когда она прервалась.
    Обе крутятся пальцем, мышью и стрелками. */
-import { FLAME, ICE } from './shaders.js';
-export const NAMES = { 3: 'Огонёк', 7: 'Ровное пламя', 14: 'Яркое пламя', 30: 'Костёр', 50: 'Белый жар', 100: 'Голубое пламя', 200: 'Медное пламя', 365: 'Фиолетовое пламя' };
+import { FLAME, ICE, FREE, FROZEN } from './shaders.js';
+export const NAMES = { 3: 'Огонёк', 7: 'Золотое пламя', 14: 'Розовое пламя', 30: 'Алый костёр', 50: 'Белый жар', 100: 'Голубое пламя', 200: 'Медное пламя', 365: 'Фиолетовое пламя' };
+/* От тени к свету. Медь горит зелёным, поэтому «Медное пламя» изумрудное */
+export const HUES = {
+  3: ['#5c0002', '#d8300a', '#ff7a14', '#ffc62e', '#fff6cc'], 7: ['#5a2a00', '#c87405', '#ffb31a', '#ffe063', '#fffbe0'], 14: ['#5a0030', '#d01470', '#ff4fa0', '#ff9fcb', '#fff0f7'], 30: ['#3a0008', '#a00014', '#ee1c2a', '#ff6a5a', '#ffe2d8'],
+  50: ['#6b5a52', '#c4ab9c', '#f3e2d6', '#fffaf4', '#ffffff'], 100: ['#04135e', '#0d47d8', '#2f9bff', '#8fdcff', '#f0fcff'], 200: ['#003a22', '#00915a', '#1fd98c', '#8dffc8', '#f0fff8'], 365: ['#26065e', '#6a22d6', '#a45bff', '#d6b0ff', '#faf2ff'] };
+const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255);
+/* Картинка награды: во льду или уже на свободе */
+export const award = (n, free, cls = '') => `<img class="${cls}" src="/award/${free ? 'f' : 'i'}${n}.webp" alt="" draggable="false">`;
 export const icon = (cls = 'fl', n = 0, heat = 1) => `<img class="${cls}${n ? ' a' + n : ''}" src="/flame.webp" alt="" draggable="false"${heat < 1 ? ` style="filter:grayscale(${(1 - heat).toFixed(2)}) brightness(${(.75 + .25 * heat).toFixed(2)})"` : ''}>`;
 
 const calm = matchMedia('(prefers-reduced-motion:reduce)').matches, CAM = 6;
@@ -14,9 +21,9 @@ function make(sc) {
   const gl = cv.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: false });
   const fallback = () => { stage.innerHTML = sc.fallback; };
   let val = sc.start, want = sc.start, src = null;
-  if (!gl) { fallback(); return { el: stage, set() {}, kick() {}, picture() {}, async snap() { return null; } }; }
+  if (!gl) { fallback(); return { el: stage, down() {}, drag() {}, drop() {}, ready: () => false, rest: () => true, dye() {}, set() {}, kick() {}, picture() {}, async snap() { return null; } }; }
   const full = Math.min(devicePixelRatio || 1, 2);
-  let prog, uRes, uRot, uT, uV, low = full, scale = full, dirty = true, slow = 0, ready = false;
+  let prog, uRes, uRot, uT, uV, uC, hue = sc.hue ? 3 : 0, low = full * (sc.low || 1), scale = full, dirty = true, slow = 0, ready = false;
   const spots = sc.spots, proj = v => { const k = 1 / ((CAM - v[2]) * sc.F); return [.5 + v[0] * k * .5, .5 - (v[1] * k) * .5]; };
   function star(x,y,r,a){const c=sc.star;
     const gr=g2.createRadialGradient(x,y,0,x,y,r*1.7);
@@ -41,15 +48,16 @@ function make(sc) {
 void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.-1.,0.,1.);}`));
     gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, sc.fs)); gl.linkProgram(prog);
     if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) { console.error(gl.getProgramInfoLog(prog)); return fallback(); }
-    gl.useProgram(prog); [uRes, uRot, uT, uV] = ['res', 'rot', 'T', sc.value].map(k => gl.getUniformLocation(prog, k));
+    gl.useProgram(prog); [uRes, uRot, uT, uV, uC] = ['res', 'rot', 'T', sc.value, 'C[0]'].map(k => gl.getUniformLocation(prog, k));
     sc.textures(gl, tex, () => src); ready = dirty = true;
   }
   function size() {
     const w = stage.clientWidth; if (!w) return;
     cv.width = cv.height = Math.round(w * scale); fx.width = fx.height = Math.round(w * Math.min(devicePixelRatio || 1, 3)); dirty = true;
   }
-  let yaw = calm ? sc.TURN : sc.TURN - 4.6, pit = sc.HOME, vy = 0, vp = 0, held = false, idle = 9;
+  let yaw = calm || sc.remote ? sc.TURN : sc.TURN - 4.6, pit = sc.HOME, vy = 0, vp = 0, held = false, idle = 9;
   const mat = () => { const a = Math.cos(yaw), b = Math.sin(yaw), c = Math.cos(pit), s = Math.sin(pit); return [a, 0, b, s * b, c, -s * a, -c * b, s, c * a]; };
+  const dye = () => { if (hue) gl.uniform3fv(uC, HUES[hue].flatMap(rgb)); };
   function sparkle(m, t) {
     const W = fx.width; g2.clearRect(0, 0, W, W); sc.air?.(g2, t, W);
     for (const s of spots) {
@@ -64,7 +72,7 @@ void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.-
     const pull = ss(.25, 1.3, idle), q = Math.PI * 2, ty = Math.round((yaw - sc.TURN + vy * .25) / q) * q + sc.TURN;
     vy += ((ty - yaw) * 6 * pull - vy * (1.5 + 3.2 * pull)) * dt; vp += ((sc.HOME - pit) * 14 * Math.max(.35, pull) - vp * (3 + 3 * pull)) * dt;
     yaw += vy * dt; pit += vp * dt;
-    if (Math.abs(vy) + Math.abs(vp) + Math.abs(ty - yaw) + Math.abs(sc.HOME - pit) < .002) { yaw = ty; pit = sc.HOME; vy = vp = 0; }
+    if (Math.abs(vy) + Math.abs(vp) + Math.abs(ty - yaw) + Math.abs(sc.HOME - pit) < .002) { yaw = sc.wrap ? sc.TURN : ty; pit = sc.HOME; vy = vp = 0; }
   }
   let last = 0, py, pp, odd = false;
   function frame(now) {
@@ -75,7 +83,7 @@ void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.-
     const move = yaw !== py || pit !== pp; odd = !odd;
     if (sc.still) { const w = move || held ? low : full; if (w !== scale) { scale = w; size(); } }
     if (move || dirty || (odd && !calm && !sc.still)) {
-      gl.viewport(0, 0, cv.width, cv.height); gl.uniform2f(uRes, cv.width, cv.height); gl.uniformMatrix3fv(uRot, true, mat()); if (uT) gl.uniform1f(uT, calm ? 0 : now / 1000 % 6283); gl.uniform1f(uV, val); gl.drawArrays(gl.TRIANGLES, 0, 3);
+      gl.viewport(0, 0, cv.width, cv.height); gl.uniform2f(uRes, cv.width, cv.height); gl.uniformMatrix3fv(uRot, true, mat()); if (uT) gl.uniform1f(uT, calm ? 0 : now / 1000 % 6283); gl.uniform1f(uV, val); dye(); gl.drawArrays(gl.TRIANGLES, 0, 3);
       /* если телефон не успевает, немного снижаем разрешение */
       if (move && !dirty && raw < .2) { slow = raw > .024 ? slow + 1 : Math.max(0, slow - 1); if (slow > 20 && low > .8) { low *= .82; slow = 0; if (!sc.still) { scale = low; size(); return; } } }
       dirty = false; py = yaw; pp = pit;
@@ -83,24 +91,28 @@ void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.-
     sparkle(mat(), calm ? .7 : now / 1000);
   }
   let id = null, lx, ly, lt;
-  stage.addEventListener('pointerdown', e => { if (id !== null) return; id = e.pointerId; stage.setPointerCapture(id); held = true; lx = e.clientX; ly = e.clientY; lt = e.timeStamp; vy = vp = 0; });
-  stage.addEventListener('pointermove', e => {
-    if (e.pointerId !== id) return;
+  const down = e => { held = true; lx = e.clientX; ly = e.clientY; lt = e.timeStamp; vy = vp = 0; };
+  const drag = e => {
     const k = 3.4 / stage.clientWidth, dx = (e.clientX - lx) * k, dy = (e.clientY - ly) * k, dt = Math.max(.004, (e.timeStamp - lt) / 1000);
     yaw += dx; pit += dy * (1 - ss(.7, 1.5, Math.abs(pit)) * (dy * pit > 0 ? 1 : 0));
     vy = vy * .6 + dx / dt * .4; vp = vp * .6 + dy / dt * .4; lx = e.clientX; ly = e.clientY; lt = e.timeStamp;
-  });
-  const up = e => { if (e.pointerId !== id) return; id = null; held = false; idle = 0; if (e.timeStamp - lt > 90) vy = vp = 0; vy = Math.max(-14, Math.min(14, vy)); vp = Math.max(-6, Math.min(6, vp)); };
+  };
+  const drop = e => { held = false; idle = 0; if (e.timeStamp - lt > 90) vy = vp = 0; vy = Math.max(-14, Math.min(14, vy)); vp = Math.max(-6, Math.min(6, vp)); };
+  const up = e => { if (e.pointerId !== id) return; id = null; drop(e); };
+  if (!sc.remote) {
+    stage.addEventListener('pointerdown', e => { if (id !== null) return; id = e.pointerId; stage.setPointerCapture(id); down(e); });
+    stage.addEventListener('pointermove', e => { if (e.pointerId === id) drag(e); });
+  }
   for (const k of ['pointerup', 'pointercancel', 'lostpointercapture']) stage.addEventListener(k, up);
   stage.addEventListener('keydown', e => { const k = { ArrowLeft: [-4, 0], ArrowRight: [4, 0], ArrowUp: [0, -4], ArrowDown: [0, 4] }[e.key]; if (k) { e.preventDefault(); vy += k[0]; vp += k[1]; idle = 0; } });
   cv.addEventListener('webglcontextlost', e => { e.preventDefault(); ready = false; }); cv.addEventListener('webglcontextrestored', build);
   new ResizeObserver(size).observe(stage);
   sc.load().then(() => { build(); size(); requestAnimationFrame(t => { last = t; frame(t); }); }).catch(e => { console.error(e); fallback(); });
-  return { el: stage, set(v) { want = v; }, kick() { if (!calm) { vy = 9; idle = 0; } }, picture(c) { src = c; if (ready) { sc.upload(gl, c); dirty = true; } },
+  return { el: stage, down, drag, drop, ready: () => ready, rest: () => !held && !vy && !vp && yaw === sc.TURN && pit === sc.HOME, dye(n) { hue = n; yaw = sc.TURN; pit = sc.HOME; vy = vp = 0; dirty = true; }, set(v) { want = v; }, kick() { if (!calm) { vy = 9; idle = 0; } }, picture(c) { src = c; if (ready) { sc.upload(gl, c); dirty = true; } },
     /* Кадр для сторис: рисуем в нужном размере и сразу возвращаем экранный */
     async snap(px, v) {
       for (let i = 0; i < 60 && !ready; i++) await new Promise(r => setTimeout(r, 100)); if (!ready) return null;
-      const s = [yaw, pit]; yaw = sc.TURN; pit = sc.HOME; cv.width = cv.height = px; gl.viewport(0, 0, px, px); gl.uniform2f(uRes, px, px); gl.uniformMatrix3fv(uRot, true, mat()); gl.uniform1f(uV, v); gl.drawArrays(gl.TRIANGLES, 0, 3);
+      const s = [yaw, pit]; yaw = sc.TURN; pit = sc.HOME; cv.width = cv.height = px; gl.viewport(0, 0, px, px); gl.uniform2f(uRes, px, px); gl.uniformMatrix3fv(uRot, true, mat()); gl.uniform1f(uV, v); dye(); gl.drawArrays(gl.TRIANGLES, 0, 3);
       const c = document.createElement('canvas'); c.width = c.height = px; c.getContext('2d').drawImage(cv, 0, 0); [yaw, pit] = s; size(); return c;
     } };
 }
@@ -150,6 +162,12 @@ const iceScene = {
   textures(gl, tex, src) { tex(0, 'pic', true); if (src()) this.upload(gl, src()); else gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([90, 130, 160, 255])); },
   upload(gl, c) { gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, c); gl.generateMipmap(gl.TEXTURE_2D); }
 };
+/* Награды: те же сцены, но с палитрой. Жест приходит снаружи, от плитки в сетке */
+const load = async () => { if (!sdf) await fireScene.load(); };
+const freeScene = { ...fireScene, label: 'Награда. Вращается пальцем', fs: FREE, hue: true, remote: true, wrap: true, start: 1, TURN: -.30, load, still: false };
+const frozenScene = { ...iceScene, label: 'Огонёк во льду. Вращается пальцем', fs: FROZEN, low: .75, hue: true, remote: true, wrap: true, start: .55, load, textures(gl, tex) { fireScene.textures(gl, tex); } };
+let W, Z;
+export const awardScene = free => free ? W ||= make(freeScene) : Z ||= make(frozenScene);
 /* По одной сцене на приложение: при смене экрана они переезжают на новое место */
 let F, I;
 export function flame(place, heat) { F ||= make(fireScene); place.replaceChildren(F.el); F.set(heat); return F; }

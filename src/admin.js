@@ -10,12 +10,14 @@ function find(q, t) {
   if (/^\d{4,}$/.test(q)) { sql.push(`${t}.id = ?`); val.push(Number(q)); }
   return { sql: '(' + sql.join(' OR ') + ')', val };
 }
+import { tg } from './tg.js';
 export async function admin(env, path, q, json, bad) {
   const db = env.DB, page = Math.max(0, Math.min(1000, Number(q.get('page')) || 0)), all = async (s, v = []) => (await db.prepare(s).bind(...v).all()).results;
   if (path === 'stats') {
     const d = Date.now() - 864e5, w = Date.now() - 7 * 864e5;
-    return json(await db.prepare(`SELECT (SELECT COUNT(*) FROM users) users, (SELECT COUNT(*) FROM users WHERE created>?1) fresh, (SELECT COUNT(*) FROM users WHERE seen>?1) day, (SELECT COUNT(*) FROM users WHERE seen>?2) week, (SELECT COUNT(*) FROM users WHERE blocked=1) blocked,
-      (SELECT COUNT(*) FROM flames WHERE status='active' AND streak>0) burning, (SELECT COUNT(*) FROM flames WHERE status='active' AND streak=0) frozen, (SELECT COALESCE(MAX(streak),0) FROM flames WHERE status='active') longest, (SELECT COUNT(DISTINCT uid) FROM biz WHERE enabled=1) biz, (SELECT COUNT(*) FROM users WHERE ub_on=1) ub`).bind(d, w).first());
+    const s = await db.prepare(`SELECT (SELECT COUNT(*) FROM gifts WHERE status='sent') gifts, (SELECT COUNT(*) FROM users) users, (SELECT COUNT(*) FROM users WHERE created>?1) fresh, (SELECT COUNT(*) FROM users WHERE seen>?1) day, (SELECT COUNT(*) FROM users WHERE seen>?2) week, (SELECT COUNT(*) FROM users WHERE blocked=1) blocked,
+      (SELECT COUNT(*) FROM flames WHERE status='active' AND streak>0) burning, (SELECT COUNT(*) FROM flames WHERE status='active' AND streak=0) frozen, (SELECT COALESCE(MAX(streak),0) FROM flames WHERE status='active') longest, (SELECT COUNT(DISTINCT uid) FROM biz WHERE enabled=1) biz, (SELECT COUNT(*) FROM users WHERE ub_on=1) ub`).bind(d, w).first(), r = await tg(env, 'getMyStarBalance');
+    return json({ ...s, stars: r.ok ? r.result.amount ?? 0 : null });
   }
   if (path === 'users') {
     const f = find(q.get('q'), 'u'), by = { new: 'u.created DESC', seen: 'COALESCE(u.seen,0) DESC', top: 'top DESC, u.created DESC' }[q.get('sort')] || 'u.created DESC';

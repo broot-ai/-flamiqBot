@@ -1,0 +1,10 @@
+CREATE TABLE IF NOT EXISTS points (uid INTEGER NOT NULL, k TEXT NOT NULL, n INTEGER NOT NULL, ts INTEGER NOT NULL, PRIMARY KEY (uid, k)) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS acts (uid INTEGER NOT NULL, day INTEGER NOT NULL, kind TEXT NOT NULL, flame TEXT NOT NULL, obs TEXT NOT NULL, n INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (uid, day, kind, flame, obs)) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS acts_day ON acts(day);
+CREATE TABLE IF NOT EXISTS gifts (id TEXT PRIMARY KEY, uid INTEGER NOT NULL, peer INTEGER NOT NULL, flame TEXT NOT NULL, gift TEXT NOT NULL, stars INTEGER NOT NULL, text TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'new', charge TEXT UNIQUE, created INTEGER NOT NULL, updated INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS gifts_uid ON gifts(uid, created);
+CREATE INDEX IF NOT EXISTS gifts_status ON gifts(status, updated);
+CREATE TABLE IF NOT EXISTS gift_files (id TEXT PRIMARY KEY, type TEXT NOT NULL, data BLOB NOT NULL);
+INSERT OR IGNORE INTO points(uid,k,n,ts) SELECT f.a, 'd:' || e.flame || ':' || e.day, 5, e.ts FROM events e JOIN flames f ON f.id=e.flame WHERE e.kind='day';
+INSERT OR IGNORE INTO points(uid,k,n,ts) SELECT f.b, 'd:' || e.flame || ':' || e.day, 5, e.ts FROM events e JOIN flames f ON f.id=e.flame WHERE e.kind='day';
+INSERT OR IGNORE INTO awards(uid,n,flame,ts) SELECT uid, 3, '', unixepoch()*1000 FROM points GROUP BY uid HAVING SUM(n)>=20;

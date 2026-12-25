@@ -4,6 +4,8 @@ import * as M from './msgs.js';
 import { both } from './api.js';
 import { LIST, claim, parse, run } from './commands.js';
 import { setEmoji } from './emoji.js';
+import { act, board, kindOf } from './points.js';
+import * as G from './gifts.js';
 import { gate, gateMsg, onChannel, fromPost, okMsg } from './channel.js';
 
 export const inviteUrl = (bot, u) => `https://t.me/${bot}?start=i_${u.link}`;
@@ -17,7 +19,7 @@ export async function meta(env, k) { return (await env.DB.prepare('SELECT v FROM
 const setMeta = (env, k, v) => env.DB.prepare('INSERT INTO meta(k,v) VALUES(?1,?2) ON CONFLICT(k) DO UPDATE SET v=?2').bind(k, v).run();
 export const botInfo = async env => JSON.parse(await meta(env, 'bot') || '{}');
 
-const SETUP = '2';
+const SETUP = '3';
 /* Бот сам прописывает вебхук, команды и кнопку меню, как только появляется BOT_TOKEN */
 export async function ensureSetup(env, refresh) {
   if (!env.BOT_TOKEN) return false;
@@ -26,9 +28,9 @@ export async function ensureSetup(env, refresh) {
   const me = await tg(env, 'getMe'); if (!me.ok) return `getMe: ${me.error_code} ${me.description}`;
   await setMeta(env, 'bot', JSON.stringify({ username: me.result.username, biz: !!me.result.can_connect_to_business, inline: !!me.result.supports_inline_queries, app: !!me.result.has_main_web_app }));
   if (done) return true;
-  const hook = await tg(env, 'setWebhook', { url: env.PUBLIC_URL + '/tg', secret_token: await hookSecret(env), max_connections: 40, allowed_updates: ['message', 'callback_query', 'inline_query', 'my_chat_member', 'business_connection', 'business_message'] });
+  const hook = await tg(env, 'setWebhook', { url: env.PUBLIC_URL + '/tg', secret_token: await hookSecret(env), max_connections: 40, allowed_updates: ['message', 'callback_query', 'inline_query', 'my_chat_member', 'business_connection', 'business_message', 'pre_checkout_query'] });
   if (!hook.ok) return `setWebhook: ${hook.error_code} ${hook.description}`;
-  await tg(env, 'setMyCommands', { commands: [['flames', 'Мои огоньки'], ['create', 'Позвать друга'], ['business', 'Автоматический учёт и огонёк в имени'], ['userbot', 'Огонёк у имён друзей'], ['commands', 'Команды через точку в чатах'], ['privacy', 'Какие данные хранятся'], ['help', 'Как это работает']].map(([command, description]) => ({ command, description })) });
+  await tg(env, 'setMyCommands', { commands: [['flames', 'Мои огоньки'], ['create', 'Позвать друга'], ['awards', 'Очки, задания и награды'], ['gifts', 'Подарить другу подарок'], ['business', 'Автоматический учёт и огонёк в имени'], ['userbot', 'Огонёк у имён друзей'], ['commands', 'Команды через точку в чатах'], ['privacy', 'Какие данные хранятся'], ['help', 'Как это работает']].map(([command, description]) => ({ command, description })) });
   await tg(env, 'setChatMenuButton', { menu_button: { type: 'web_app', text: 'Огоньки', web_app: { url: env.PUBLIC_URL + '/' } } });
   await tg(env, 'setMyShortDescription', { short_description: 'Огонёк на двоих: держите серию каждый день' });
   await tg(env, 'setMyDescription', { description: 'Огонёк на двоих. Отмечайтесь оба каждый день, и серия растёт. Пропустили день — огонёк гаснет.' });
@@ -43,6 +45,7 @@ export async function onUpdate(env, up, later = p => p) {
   try {
     if (up.message) await onMessage(env, up.message);
     else if (up.callback_query) await onCallback(env, up.callback_query, later);
+    else if (up.pre_checkout_query) await G.preCheckout(env, up.pre_checkout_query);
     else if (up.inline_query) await onInline(env, up.inline_query);
     else if (up.business_connection) await onBizConn(env, up.business_connection);
     else if (up.my_chat_member?.chat.type === 'channel') { if (await onChannel(env, up.my_chat_member)) await say(env, Number(env.ADMIN_ID), okMsg(up.my_chat_member.chat.title), [[app(env, 'Открыть админку', '?admin=1')]]); }
@@ -56,6 +59,8 @@ export async function onUpdate(env, up, later = p => p) {
 
 async function onMessage(env, m) {
   if (m.chat.type !== 'private' || !m.from || m.from.is_bot) return;
+  if (m.successful_payment) return G.onPaid(env, m);
+  if (m.refunded_payment || m.gift || m.unique_gift) return;
   if (m.contact) return; /* номер пришёл из входа в приложении */
   const me = await E.touchUser(env, m.from, true), bot = (await botInfo(env)).username;
   if (m.forward_origin?.type === 'channel' && String(me.id) === env.ADMIN_ID) return await fromPost(env, m.forward_origin.chat) ? say(env, me.id, okMsg(m.forward_origin.chat.title), [[app(env, 'Открыть админку', '?admin=1')]]) : say(env, me.id, 'Бот ещё не администратор этого канала. Добавьте его и перешлите пост снова.');
@@ -63,12 +68,17 @@ async function onMessage(env, m) {
   const own = String(me.id) === env.ADMIN_ID && !/^\//.test(m.text || '') && ((m.entities || []).find(e => e.type === 'custom_emoji')?.custom_emoji_id || m.sticker?.custom_emoji_id);
   if (own) return say(env, me.id, '<b>Что заменить этим эмодзи?</b>\n\nОн появится во всех сообщениях бота.', Object.entries(SLOTS).map(([k, [g, t]]) => ({ text: `${g} ${t}`, callback_data: `em:${k}:${own}` })).reduce((a, x, i) => (i % 2 ? a.at(-1).push(x) : a.push([x]), a), []));
   const [cmd, arg] = (m.text || '').trim().split(/\s+/), c = cmd.split('@')[0];
+  /* Поддержку по оплате и условия Telegram требует показывать всем, кто может платить */
+  if (c === '/paysupport') return say(env, me.id, M.paySupport(env.ADMIN_ID));
+  if (c === '/terms') return say(env, me.id, M.terms());
   if (c !== '/privacy') { const g = await gate(env, me.id); if (g) return say(env, me.id, gateMsg(g, c === '/start' && /^i_\w{16}$/.test(arg || '') ? arg : '')); }
   if (c === '/start' && arg?.startsWith('i_')) return showInvite(env, me, arg.slice(2));
   if (c === '/start' && arg?.startsWith('p_')) return say(env, me.id, 'Откройте профиль в приложении.', [[app(env, 'Открыть профиль', '?p=' + encodeURIComponent(arg.slice(2)))]]);
   if (c === '/start' && arg === 'how') return say(env, me.id, 'Огонёк горит, пока вы пишете друг другу. Посмотрите, что будет, если замолчать.', [[app(env, 'Как это работает', '?how=1')]]);
   const A = (...x) => app(env, ...x), share = () => shareUrl(bot, me);
   if (c === '/commands') return say(env, me.id, M.commands(A, LIST));
+  if (c === '/awards') return say(env, me.id, M.awardsMsg(A, await board(env, me), await mineAwards(env, me.id)));
+  if (c === '/gifts') return say(env, me.id, await giftFriends(env, me));
   if (c === '/create') return say(env, me.id, M.create(inviteUrl(bot, me), share()));
   if (c === '/flames') return say(env, me.id, await flamesMsg(env, me));
   if (c === '/business') return say(env, me.id, M.business(A, bot));
@@ -88,6 +98,12 @@ export async function flamesMsg(env, me) {
   return M.flames((...x) => app(env, ...x), l, shareUrl((await botInfo(env)).username, me));
 }
 
+const mineAwards = async (env, uid) => (await env.DB.prepare('SELECT n FROM awards WHERE uid=?').bind(uid).all()).results.map(x => x.n);
+/* Подарок из чата: сначала друг, потом подарок, потом счёт */
+async function giftFriends(env, me) {
+  const l = (await env.DB.prepare("SELECT f.id, f.streak, p.first_name name FROM flames f JOIN users p ON p.id=CASE WHEN f.a=?1 THEN f.b ELSE f.a END WHERE (f.a=?1 OR f.b=?1) AND f.status='active' ORDER BY f.streak DESC LIMIT 10").bind(me.id).all()).results;
+  return M.giftFriends((...x) => app(env, ...x), l, shareUrl((await botInfo(env)).username, me));
+}
 async function showInvite(env, me, token) {
   const o = await E.byLink(env, token);
   if (!o) return say(env, me.id, 'Эта ссылка больше не действует. Попросите друга прислать новую.');
@@ -111,6 +127,17 @@ async function onCallback(env, q, later) {
   if (d.startsWith('em:') && String(me.id) === env.ADMIN_ID) {
     const [, k, id] = d.split(':'); if (!SLOTS[k] || !/^\d{5,25}$/.test(id)) return answer();
     await setEmoji(env, k, id); await edit(`${SLOTS[k][0]} <b>Эмодзи заменён</b>\n\nТеперь он стоит на месте «${SLOTS[k][1]}» во всех сообщениях бота.`, [[app(env, 'Все эмодзи', '?admin=emoji')]]); return answer();
+  }
+  if (d.startsWith('go:') && String(me.id) === env.ADMIN_ID) { const [, k, id] = d.split(':'), ok = await G.settleGift(env, id, k === 'y'); if (ok) await edit(k === 'y' ? 'Отмечено: подарок дошёл.' : 'Звёзды возвращаются покупателю.'); return answer(ok ? '' : 'Уже решено'); }
+  if (d === 'gifts') { await edit(await giftFriends(env, me)); return answer(); }
+  if (d.startsWith('gf:')) {
+    const f = await E.myFlame(env, d.slice(3), me.id); if (!f) return answer('Этот огонёк уже завершён.', true);
+    await edit(M.giftList(A, (await E.getUser(env, E.other(f, me.id)))?.first_name, f.id, await G.catalog(env))); return answer();
+  }
+  if (d.startsWith('gb:')) {
+    const [, fid, gift] = d.split(':'), f = await E.myFlame(env, fid, me.id); if (!f) return answer('Этот огонёк уже завершён.', true);
+    const o = await G.order(env, me, f, gift); if (o.error) return answer(o.error, true);
+    const r = await tg(env, 'sendInvoice', { chat_id: me.id, ...o.bill }); return answer(r.ok ? '' : 'Telegram не создал счёт. Попробуйте ещё раз.', !r.ok);
   }
   if (d === 'no') { await edit('Приглашение отклонено.'); return answer(); }
   if (d.startsWith('ac:')) {
@@ -188,6 +215,7 @@ async function onBizMessage(env, m) {
   if (!c.seen || Date.now() - c.seen > 6e5) await env.DB.prepare('UPDATE biz SET seen=? WHERE id=?').bind(Date.now(), c.id).run();
   await E.seenMsg(env, f, E.local(m.date * 1000, f.tz).day, 'b' + c.uid);
   await E.mark(env, f, m.from.id, m.date * 1000, 'business');
+  const k = kindOf(m); await act(env, f, m.from.id, { msg: 1, ...(k && { [k]: 1 }) }, m.date * 1000, 'b' + c.uid);
 }
 /* Команда превращается в ответ прямо в переписке; если изменить сообщение нельзя, ответ уходит следом */
 async function dotCommand(env, c, m) {

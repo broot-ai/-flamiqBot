@@ -25,6 +25,11 @@ export default {
         const r = await env.DB.prepare('SELECT data FROM cards WHERE id=?').bind(card[1]).first(); if (!r) return new Response('Карточка устарела', { status: 404 });
         return new Response(new Uint8Array(r.data), { headers: { 'content-type': 'image/jpeg', 'cache-control': 'public, max-age=86400', 'x-content-type-options': 'nosniff', 'access-control-allow-origin': 'https://web.telegram.org', ...(url.searchParams.has('dl') && { 'content-disposition': 'attachment; filename="flamiq.jpg"' }) } });
       }
+      const gift = /^\/g\/(\d{5,25})$/.exec(url.pathname);
+      if (gift) {
+        const { giftFile } = await import('./gifts.js'), x = await giftFile(env, gift[1]); if (!x) return new Response('Нет такого подарка', { status: 404 });
+        return new Response(x.data, { headers: { 'content-type': x.type, 'cache-control': 'public, max-age=2592000, immutable', 'x-content-type-options': 'nosniff' } });
+      }
       const pic = /^\/b\/(lit|cup|ice|ash)-(\d{1,4})\.png$/.exec(url.pathname);
       if (pic) {
         const store = globalThis.caches?.default, key = new Request(env.PUBLIC_URL + url.pathname), hit = await store?.match(key); if (hit) return hit;

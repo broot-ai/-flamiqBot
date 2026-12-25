@@ -3,7 +3,7 @@ import { DatabaseSync } from 'node:sqlite'; import { readFileSync } from 'node:f
 import worker from '../src/index.js'; import * as E from '../src/engine.js'; import { hmac, hex, hookSecret, resetOff, rich, SLOTS } from '../src/tg.js'; import { ensureSetup } from '../src/bot.js'; import { nice, picture } from '../src/promo.js'; import { Userbot, saveApi } from '../src/userbot.js';
 
 function d1() {
-  const db = new DatabaseSync(':memory:'); for (const f of ['0001_init', '0002_userbot', '0003_stories', '0004_admin', '0005_promo', '0006_tag_style']) db.exec(readFileSync(new URL(`../migrations/${f}.sql`, import.meta.url), 'utf8'));
+  const db = new DatabaseSync(':memory:'); for (const f of ['0001_init', '0002_userbot', '0003_stories', '0004_admin', '0005_promo', '0006_tag_style', '0007_points']) db.exec(readFileSync(new URL(`../migrations/${f}.sql`, import.meta.url), 'utf8'));
   const st = (sql, a = []) => ({ bind: (...x) => st(sql, x), first: async () => db.prepare(sql).get(...a) ?? null, all: async () => ({ results: db.prepare(sql).all(...a) }), run: async () => ({ meta: { changes: Number(db.prepare(sql).run(...a).changes) } }) });
   return { prepare: s => st(s), batch: async l => { const r = []; for (const x of l) r.push(await x.run()); return r; }, raw: db };
 }
@@ -14,7 +14,7 @@ function mk(t0 = {}) {
   const calls = [], conn = { id: 'C1', user: { id: 1, first_name: 'Аня', last_name: 'Ким' }, is_enabled: true, rights: { can_edit_name: true } };
   globalThis.fetch = async (u, o) => { const m = String(u).split('/').pop(), b = typeof o.body === 'string' ? JSON.parse(o.body) : Object.fromEntries(o.body); calls.push([m, b]);
     if (!t0.rich && (m === 'sendRichMessage' || m === 'sendWidget' || b.rich_message)) return Response.json({ ok: false, error_code: m.startsWith('send') ? 404 : 400, description: 'method not found' });
-    let result = true; if (m === 'getMe') result = { username: 'testbot', can_connect_to_business: true }; if (m === 'getBusinessConnection') result = structuredClone(conn);
+    if (t0.tg?.[m]) return Response.json(t0.tg[m](b)); let result = true; if (m === 'getMe') result = { username: 'testbot', can_connect_to_business: true }; if (m === 'getBusinessConnection') result = structuredClone(conn);
     if (m === 'setBusinessAccountName') { conn.user.first_name = b.first_name; conn.user.last_name = b.last_name; } return Response.json({ ok: true, result }); };
   const env = { DB: d1(), BOT_TOKEN: '1:T', PUBLIC_URL: 'https://x.test', ADMIN_ID: '1', APP_NAME: 'F' }; let uid = 0;
   const hook = async (up, id) => (await worker.fetch(new Request('https://x.test/tg', { method: 'POST', headers: { 'x-telegram-bot-api-secret-token': await hookSecret(env) }, body: JSON.stringify({ update_id: id ?? ++uid, ...up }) }), env)).status;
@@ -207,7 +207,8 @@ test('фирменный набор: создаётся один раз и по�
 
 test('все сообщения: теги закрыты, имена безопасны, запасной текст без лишней разметки', async () => {
   const M = await import('../src/msgs.js'), { say, basic } = await import('../src/tg.js'), A = (text, path = '') => ({ text, web_app: { url: 'https://x.test/' + path } }), N = 'Аня <b>&"', f = { id: 'abc', streak: 7, best: 12, freezes: 2, me: false, peer: false, name: N, left: 65 };
-  const all = [M.help(A, 'https://t.me/s?a=1&b=2'), M.flames(A, [f, { ...f, streak: 0, me: true }, { ...f, me: true, peer: true }], 'https://t'), M.flames(A, [], 'https://t'), M.create('https://t.me/x', 'https://t'), M.commands(A, [['огонь', 'серия']]), M.business(A, 'b'), M.userbot(A), M.privacy(A), M.statsMsg(A, { u: 1, un: 1, ac: 1, bz: 1, f: 1, av: 2, biz: true }), M.invite(N, 'tok'), M.request({ id: 5, first_name: N, username: 'u' }), M.lit(A, N, f), M.lit(A, N, f, true), M.award(A, N, f), M.award(A, N, { ...f, streak: 365 }), M.frozen(A, N, f, 0), M.lost(A, N, f), M.remind(A, [{ id: 'a', pname: N, streak: 3 }], 2, 45), M.nudge(N, f, f), M.friendHere(A, N, f, 60), M.dayDone(A, N, f), M.waiting(A, N, f, 60), M.ended(A, N, f), M.connected(A, {}), M.pack(A, 'p')];
+  const bd = { total: 21, day: 5, tasks: [{ t: '5 кружочков', have: 2, need: 5, p: 3 }, { t: '3 фото', have: 3, need: 3, p: 2, done: true }] };
+  const all = [M.melted(A, 3, 21), M.melted(A, 365, 9000), M.awardsMsg(A, bd, [3]), M.giftFriends(A, [{ id: 'abc', name: N }], 'https://t'), M.giftFriends(A, [], 'https://t'), M.giftList(A, N, 'abc', [{ id: '1', e: '🎂', stars: 50 }]), M.giftSent(A, N, 50), M.giftBack(A, N, 50), M.giftDoubt({ id: 'o', stars: 50 }, N, N), M.paySupport('1'), M.terms(), M.help(A, 'https://t.me/s?a=1&b=2'), M.flames(A, [f, { ...f, streak: 0, me: true }, { ...f, me: true, peer: true }], 'https://t'), M.flames(A, [], 'https://t'), M.create('https://t.me/x', 'https://t'), M.commands(A, [['огонь', 'серия']]), M.business(A, 'b'), M.userbot(A), M.privacy(A), M.statsMsg(A, { u: 1, un: 1, ac: 1, bz: 1, f: 1, av: 2, biz: true }), M.invite(N, 'tok'), M.request({ id: 5, first_name: N, username: 'u' }), M.lit(A, N, f), M.lit(A, N, f, true), M.award(A, N, f), M.award(A, N, { ...f, streak: 365 }), M.frozen(A, N, f, 0), M.lost(A, N, f), M.remind(A, [{ id: 'a', pname: N, streak: 3 }], 2, 45), M.nudge(N, f, f), M.friendHere(A, N, f, 60), M.dayDone(A, N, f), M.waiting(A, N, f, 60), M.ended(A, N, f), M.connected(A, {}), M.pack(A, 'p')];
   at('2026-12-25T10:00:00Z'); const t = mk({ rich: true });
   for (const m of all) { t.calls.length = 0; await say(t.env, 5, { ...m, card: null }); const html = t.calls.find(c => c[0] === 'sendRichMessage')[1].rich_message.html, st = [];
     for (const [, c, tag, , self] of html.matchAll(/<(\/?)([\w-]+)((?:\s+[\w-]+(?:="[^"]*")?)*)\s*(\/?)>/g)) { if (self) continue; if (c) assert.equal(st.pop(), tag, html); else st.push(tag); } assert.equal(st.length, 0); assert.ok(!html.includes('undefined') && !html.includes(N) && !html.includes('NaN'), html);
@@ -224,4 +225,58 @@ test('обязательная подписка: выключена сразу, 
   const inv = (await t.api(1, 'me')).link.split('start=')[1]; t.calls.length = 0; const msg = { chat: { id: 3, type: 'private' }, from: { id: 3, first_name: 'U3' } }; await t.hook({ message: { ...msg, text: '/start ' + inv } }); assert.match(JSON.stringify(t.calls), new RegExp('sub:' + inv));
   const cb = () => t.hook({ callback_query: { id: 's', from: msg.from, data: 'sub:' + inv, message: { message_id: 9, chat: { id: 3 } } } }); t.calls.length = 0; await cb(); assert.ok(!JSON.stringify(t.calls).includes('ac:')); subs.add(3); await cb(); assert.match(JSON.stringify(t.calls), /ac:/);
   broken = true; assert.equal((await t.api(2, 'me')).s, 200); broken = false; await join(1, 'left'); assert.equal((await t.api(2, 'me')).s, 200); assert.equal((await t.api(1, 'admin/channel')).must, false);
+});
+
+const pts = (t, id) => t.env.DB.raw.prepare('SELECT COALESCE(SUM(n),0) n FROM points WHERE uid=?').get(id).n;
+test('очки: день даёт обоим, 5 кружочков один раз, пересланное не считается', async () => {
+  at('2026-12-25T10:00:00Z'); const t = mk(); await t.pair(); assert.deepEqual([pts(t, 1), pts(t, 2)], [5, 5]);
+  await t.hook({ business_connection: t.conn }); for (let i = 0; i < 4; i++) await t.biz(1, 2, { video_note: {} }); await t.biz(1, 2, { video_note: {}, forward_origin: {} });
+  assert.equal(pts(t, 1), 5); let c = (await t.api(1, 'me')).points.tasks.find(x => x.id === 'circle'); assert.deepEqual([c.have, c.done], [4, false]);
+  for (let i = 0; i < 6; i++) await t.biz(1, 2, { video_note: {} }); assert.equal(pts(t, 1), 8);
+  await t.biz(2, 2, { video_note: {} }); assert.deepEqual([pts(t, 1), pts(t, 2)], [11, 8]); /* кружок на кружок — обоим */
+  c = (await t.api(1, 'me')).points; assert.equal(c.total, 11); assert.ok(c.tasks.find(x => x.id === 'circle').done);
+});
+test('очки: порог растапливает лёд, награда и сообщение один раз', async () => {
+  at('2026-12-25T10:00:00Z'); const t = mk(); await t.pair(); const { give } = await import('../src/points.js');
+  await give(t.env, 1, 'x', 20); await give(t.env, 1, 'x', 20); await give(t.env, 1, 'y', 1);
+  assert.deepEqual((await t.api(1, 'me')).awards.map(x => x.n), [3]); assert.equal(t.calls.filter(c => /Лёд растаял/.test(c[1].text || '')).length, 1);
+});
+const GIFT = { ok: true, result: { gifts: [{ id: '5170', star_count: 50, sticker: { emoji: '🎂', file_id: 'F', is_animated: true } }, { id: '9', star_count: 5, is_premium: true, sticker: {} }, { id: '8', star_count: 5, total_count: 3, remaining_count: 0, sticker: {} }] } };
+const shop = async sendGift => {
+  at('2026-12-25T10:00:00Z'); const t = mk({ tg: { getAvailableGifts: () => GIFT, createInvoiceLink: b => (t.bill = b, { ok: true, result: 'https://t.me/$x' }), sendGift } }); const id = await t.pair(); t.id = id;
+  const o = await t.api(1, 'gift', { id, gift: '5170', text: 'С праздником' }); t.o = o.id; t.pay = (charge = 'C') => t.hook({ message: { chat: { id: 1, type: 'private' }, from: { id: 1, first_name: 'Аня' }, successful_payment: { currency: 'XTR', total_amount: 50, invoice_payload: t.bill.payload, telegram_payment_charge_id: charge } } });
+  t.pre = async (x = {}) => { await t.hook({ pre_checkout_query: { id: 'Q', from: { id: 1 }, currency: 'XTR', total_amount: 50, invoice_payload: t.bill.payload, ...x } }); return t.calls.filter(c => c[0] === 'answerPreCheckoutQuery').at(-1)[1].ok; };
+  t.n = m => t.calls.filter(c => c[0] === m).length; t.st = async () => (await t.api(1, 'giftstatus?o=' + t.o)).status; return t;
+};
+test('подарок: счёт, проверка, отправка и очки ровно один раз; второй платёж возвращается', async () => {
+  const t = await shop(() => ({ ok: true, result: true })); assert.deepEqual((await t.api(1, 'gifts')).list.map(x => x.id), ['5170']); assert.ok(!JSON.stringify(await t.api(1, 'gifts')).includes('"file"'));
+  assert.equal(await t.pre({ from: { id: 2 } }), false); assert.equal(await t.pre({ total_amount: 1 }), false); assert.equal(await t.pre(), true);
+  await t.pay(); await t.pay(); assert.equal(t.n('sendGift'), 1); assert.equal(await t.st(), 'sent'); assert.equal(pts(t, 1), 55); assert.equal(await t.pre(), false);
+  const g = t.calls.find(c => c[0] === 'sendGift')[1]; assert.deepEqual([g.user_id, g.gift_id], [2, '5170']); assert.match(g.text, /С праздником/);
+  await t.pay('C2'); assert.equal(t.calls.find(c => c[0] === 'refundStarPayment')[1].telegram_payment_charge_id, 'C2'); assert.equal(t.n('sendGift'), 1);
+  assert.equal((await t.api(3, 'gift', { id: t.id, gift: '5170' })).s, 404); assert.equal((await t.api(2, 'giftstatus?o=' + t.o)).s, 404); assert.equal((await t.api(1, 'gift', { id: t.id, gift: '9' })).s, 400);
+});
+test('подарок не принят: звёзды возвращаются, очков нет', async () => {
+  const t = await shop(() => ({ ok: false, error_code: 400, description: 'Bad Request: USER_DISALLOWED_STARGIFTS' })); await t.pay();
+  assert.equal(await t.st(), 'refunded'); assert.equal(t.n('refundStarPayment'), 1); assert.equal(pts(t, 1), 5);
+});
+test('подарок: Telegram не ответил — не шлём второй раз и не возвращаем сами, решает владелец', async () => {
+  const t = await shop(() => ({ ok: false, error_code: 502 })); await t.pay(); assert.equal(await t.st(), 'check'); at('2026-12-25T10:30:00Z'); await E.cron(t.env); assert.deepEqual([t.n('sendGift'), t.n('refundStarPayment')], [1, 0]);
+  await t.hook({ callback_query: { id: 'q', from: { id: 2 }, data: 'go:y:' + t.o } }); assert.equal(await t.st(), 'check');
+  await t.hook({ callback_query: { id: 'q', from: { id: 1 }, data: 'go:n:' + t.o } }); assert.equal(await t.st(), 'refunded');
+});
+test('подарок: лимит Telegram — отправим позже по расписанию', async () => {
+  let n = 0; const t = await shop(() => n++ ? { ok: true, result: true } : { ok: false, error_code: 429, parameters: { retry_after: 60 } }); await t.pay(); assert.equal(await t.st(), 'paid');
+  at('2026-12-25T10:05:00Z'); await E.cron(t.env); assert.equal(await t.st(), 'sent');
+});
+test('подарок из чата и команды: счёт приходит сообщением', async () => {
+  const t = await shop(() => ({ ok: true, result: true })), say = text => t.hook({ message: { chat: { id: 1, type: 'private' }, from: { id: 1, first_name: 'Аня' }, text } });
+  for (const c of ['/gifts', '/awards', '/terms', '/paysupport']) await say(c); await t.hook({ callback_query: { id: 'q', from: { id: 1 }, data: 'gf:' + t.id, message: { chat: { id: 1 }, message_id: 5 } } });
+  await t.hook({ callback_query: { id: 'q', from: { id: 1 }, data: `gb:${t.id}:5170`, message: { chat: { id: 1 }, message_id: 5 } } }); const i = t.calls.find(c => c[0] === 'sendInvoice')[1]; assert.equal(i.prices[0].amount, 50);
+  const long = t.calls.flatMap(c => (c[1].reply_markup?.inline_keyboard || []).flat()).map(b => b.callback_data || '').filter(d => new TextEncoder().encode(d).length > 64); assert.equal(long.length, 0);
+});
+test('userbot: виды сообщений из истории считаются один раз', async () => {
+  at('2026-12-25T10:00:00Z'); const t = mk(); const id = await t.pair(), f = await t.f(id), now = clock / 1000, cir = i => ({ id: i, out: true, date: now, media: { className: 'MessageMediaDocument', document: { attributes: [{ className: 'DocumentAttributeVideo', roundMessage: true }] } } });
+  const u = { d: { uid: 1 }, env: t.env, save() {}, tally: Userbot.prototype.tally }, l = [1, 2, 3, 4].map(cir); await u.tally(2, f, l); await u.tally(2, f, l); assert.equal(pts(t, 1), 5);
+  await u.tally(2, f, [cir(5), ...l]); assert.equal(pts(t, 1), 8);
 });

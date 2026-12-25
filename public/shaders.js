@@ -295,3 +295,40 @@ void main(){
   al*=solid;
   outc=vec4(min(col,1.)*al,al);
 }`;
+
+/* Награды: цвет огня задаёт палитра C (от тени к свету), поэтому восемь наград рисует одна программа */
+const RAMP = `vec3 ramp(float t){
+  vec3 c=mix(C[0],C[1],smoothstep(0.,.30,t)); c=mix(c,C[2],smoothstep(.24,.62,t)); c=mix(c,C[3],smoothstep(.56,1.0,t));
+  return mix(c,C[4],smoothstep(.98,1.7,t));
+}`;
+const swap = (s, l) => l.reduce((a, [x, y]) => { if (!a.includes(x)) throw new Error('шейдер: ' + x.slice(0, 40)); return a.replace(x, y); }, s);
+export const FREE = swap(FLAME.replace(/vec3 ramp\(float t\)\{[\s\S]*?\n\}/, () => RAMP), [
+  ['uniform float T,lit;', 'uniform float T,lit; uniform vec3 C[5];'],
+  ['mix(vec3(.62,.02,.02),vec3(1.,.22,.05),exp(-md*26.))', 'mix(C[1]*.8,C[2],exp(-md*26.))'],
+  ['mix(col,vec3(1.,.80,.22),.80', 'mix(col,mix(C[3],C[4],.25),.80'], ['mix(col,vec3(.62,.03,.01),.40', 'mix(col,C[0]*1.3,.40']]);
+/* Огонёк, вмороженный в куб: луч, преломлённый льдом, встречает объёмное пламя */
+export const FROZEN = swap(ICE.replace(/void main\(\)\{/, () => RAMP.replace('ramp(', 'hot(') + `
+const float K=.65, FR=.170; const vec2 FB=vec2(.9,1.2);
+float fl2(vec2 p){vec2 q=clamp(p,-FB+.02,FB-.02);return textureLod(sdf,q/FB*.5+.5,0.).r+length(p-q);}
+float fmap(vec3 p){p=p/K;float d=fl2(p.xy);return (length(vec2(max(d+FR,0.),(abs(p.z)+.05*smoothstep(-.12,-.30,d))*.94))-FR)*K*.92;}
+float flameIn(vec3 o,vec3 d,float mx,out vec3 col){
+  col=vec3(0.); float b=dot(o,d),h=b*b-dot(o,o)+.56; if(h<0.)return 9.; float t=max(0.,-b-sqrt(h)); bool hit=false;
+  for(int i=0;i<34;i++){float s=fmap(o+d*t);if(s<.0015){hit=true;break;}t+=s;if(t>mx)break;}
+  if(!hit)return 9.;
+  vec3 p=o+d*t; const vec2 e=vec2(.006,0.);
+  vec3 n=normalize(vec3(fmap(p+e.xyy)-fmap(p-e.xyy),fmap(p+e.yxy)-fmap(p-e.yxy),fmap(p+e.yyx)-fmap(p-e.yyx)));
+  vec2 q=p.xy/K; float dd=fl2(q), f=clamp(-dot(n,d),0.,1.), g=texture(glow,(q+d.xy*.10)/FB*.5+.5).r+.45*texture(glow,(q*.94+d.xy*.2)/FB*.5+.5).r;
+  vec3 ns=rot*n; float rim=smoothstep(-.20,-.06,dd);
+  float L=.30+.34*smoothstep(.2,1.,q.y)+.22*smoothstep(-.09,0.,dd)+.95*(1.-exp(-g*1.7))+.16*ns.y;
+  L=mix(L,.22+.75*bands(reflect(rot*d,ns)),rim*.62);
+  col=hot(L); col=mix(col,C[4],.55*env(reflect(rot*d,ns))); col=mix(col,C[3],.55*pow(1.-f,2.2));
+  return t;
+}
+void main(){`), [
+  ['uniform float cold;', 'uniform float cold; uniform vec3 C[5]; uniform sampler2D sdf, glow; float bands(vec3 d); vec3 tint=vec3(0.);'],
+  ['uniform sampler2D pic; ', ''],
+  ['vec3 ca,cb; float ta=disc(q,r,vec3(.225,.220,.17),.360,0.,ca), tb=disc(q,r,vec3(-.155,-.170,-.07),.444,1.,cb), th=min(ta,tb);', 'vec3 ca; float th=k<2?flameIn(q,r,bt,ca):9.;'],
+  ['ph=ta<tb?ca:cb;', 'ph=ca;'], ['if(tb<ta&&r.z<0.){vec2 g=(q+r*bt).xy-vec2(.205,.195); ph*=1.-.60*smoothstep(.45,.33,length(g));}', ''],
+  ['if(got)break;', '{vec3 c=q+r*clamp(-dot(q,r),0.,bt); tint+=w*C[2]*exp(-dot(c,c)*5.5);} if(got)break;'],
+  ['vec3 icy=pow(ph,vec3(.86))*vec3(1.03,1.02,1.03)*1.16+vec3(.015,.035,.055);', 'col=mix(col,col*.45+tint*.75,.42); vec3 icy=ph*1.06+vec3(.01,.02,.03);'],
+  ['.60*cold);', '.10*cold);'], ['clamp(over+rb*.30,0.,.85)', 'clamp(over*.75+rb*.30,0.,.80)']]).replace(/float disc\([\s\S]*?\n\}\n/, '');

@@ -1,4 +1,5 @@
 import { hmac, say, once } from './tg.js';
+import { act } from './points.js';
 import * as E from './engine.js';
 import { claim, parse, run } from './commands.js';
 import { socketClass } from './sock.js';
@@ -198,11 +199,24 @@ export class Userbot {
 
 ${r.label}: ${r.url}`, linkPreview: false });
   }
+  /* Задания: считаем только вид сообщения. Помним последний номер, чтобы не посчитать дважды */
+  async tally(peer, f, l) {
+    const cur = this.d.cur ||= {}, last = cur[peer] || 0, today = E.local(Date.now(), f.tz).day, sum = { me: {}, peer: {} }, at = {};
+    for (const m of l) {
+      if (!m.date || m.id <= last || m.offline || m.viaBusinessBotId || E.local(m.date * 1000, f.tz).day !== today) continue;
+      const w = m.out ? 'me' : 'peer', d = m.media?.document, a = d?.attributes || [], has = (n, t) => a.some(x => x.className === n && (!t || t(x)));
+      const k = m.fwdFrom ? null : has('DocumentAttributeVideo', x => x.roundMessage) ? 'circle' : has('DocumentAttributeAudio') ? (has('DocumentAttributeAudio', x => x.voice) ? 'voice' : 'song') : m.media?.className === 'MessageMediaPhoto' ? 'photo' : null;
+      sum[w].msg = (sum[w].msg || 0) + 1; if (k) sum[w][k] = (sum[w][k] || 0) + 1;
+      const min = E.local(m.date * 1000, f.tz).min; if (min >= 300 && min < 600) at[w] = m.date; /* для «Доброго утра» */
+    }
+    const top = Math.max(last, ...l.map(m => m.id || 0)); if (top > last) { cur[peer] = top; await this.save(); }
+    for (const w of ['me', 'peer']) if (sum[w].msg) await act(this.env, f, w === 'me' ? this.d.uid : peer, sum[w], at[w] ? at[w] * 1000 : Date.now(), 'u' + this.d.uid);
+  }
   /* Сколько всего сообщений в чате и когда было первое: Telegram отдаёт это сам, тексты не читаем */
   async totals(c) {
     for (const [peer, f] of this.peers) {
       try {
-        const e = await c.getInputEntity(peer), l = await c.getMessages(e, { limit: 1 }); let since = f.tg_since;
+        const e = await c.getInputEntity(peer), l = await c.getMessages(e, { limit: 100 }); await this.tally(peer, f, l); let since = f.tg_since;
         if (!since) since = ((await c.getMessages(e, { limit: 1, reverse: true }))[0]?.date || 0) * 1000 || null;
         if (l.total && (l.total !== f.tg_total || since !== f.tg_since)) await this.env.DB.prepare('UPDATE flames SET tg_total=?, tg_since=? WHERE id=?').bind(l.total, since, f.id).run();
       } catch (x) { if (DEAD.test(String(x?.errorMessage))) throw x; this.miss = String(x?.errorMessage || x?.message).slice(0, 80); }

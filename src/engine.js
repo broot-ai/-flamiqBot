@@ -1,5 +1,7 @@
 import { rid, say, once, esc, days, app, tg } from './tg.js';
 import * as M from './msgs.js';
+import { give, DAY } from './points.js';
+import { giftCron } from './gifts.js';
 
 export const MILESTONES = [3, 7, 14, 30, 50, 100, 200, 365];
 export const MAX_FREEZES = 2, MAX_FLAMES = 50;
@@ -88,6 +90,7 @@ export async function mark(env, f, uid, ts, src) {
 
 async function onDay(env, f, day) {
   await env.DB.prepare('INSERT OR IGNORE INTO events(flame,day,kind,n,ts) VALUES(?,?,?,?,?)').bind(f.id, day, 'day', f.streak, Date.now()).run();
+  for (const uid of [f.a, f.b]) await give(env, uid, `d:${f.id}:${day}`, DAY);
   if (MILESTONES.includes(f.streak)) {
     const ins = env.DB.prepare('INSERT OR IGNORE INTO awards(uid,n,flame,ts) VALUES(?,?,?,?)');
     await env.DB.batch([f.a, f.b].map(u => ins.bind(u, f.streak, f.id, Date.now())));
@@ -207,9 +210,10 @@ export async function cron(env) {
       await say(env, uid, M.remind((...x) => app(env, ...x), top, Math.max(0, l.length - 8), l[0].left));
     }
   }
+  await giftCron(env).catch(e => console.error('gifts', e.message));
   if (env.USERBOT) {
     const late = (await db.prepare('SELECT id FROM users WHERE ub_on=1 AND COALESCE(ub_seen,0)<? LIMIT 50').bind(now - 40 * 6e4).all()).results;
     if (late.length) { const { ubCall } = await import('./userbot.js'); for (const u of late) await ubCall(env, u.id, 'wake').catch(e => console.warn('wake', e.message)); }
   }
-  await db.batch([db.prepare('DELETE FROM updates WHERE ts<?').bind(now - 3 * 864e5), db.prepare('DELETE FROM sent WHERE ts<?').bind(now - 14 * 864e5), db.prepare('DELETE FROM cards WHERE ts<?').bind(now - 7 * 864e5)]);
+  await db.batch([db.prepare('DELETE FROM updates WHERE ts<?').bind(now - 3 * 864e5), db.prepare('DELETE FROM sent WHERE ts<?').bind(now - 14 * 864e5), db.prepare('DELETE FROM acts WHERE day<?').bind(Math.floor(now / 864e5) - 7), db.prepare('DELETE FROM cards WHERE ts<?').bind(now - 7 * 864e5)]);
 }
