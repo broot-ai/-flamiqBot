@@ -8,7 +8,7 @@
   "observability": { "enabled": true },
   "assets": { "directory": "./public", "binding": "ASSETS", "run_worker_first": ["/api/*", "/s/*", "/b/*", "/g/*", "/u/*", "/tg", "/health"] },
   "d1_databases": [{ "binding": "DB", "database_name": "flamiq", "database_id": "8da252ae-4006-4a41-856f-0a938243f7c7", "migrations_dir": "migrations" }],
-  "durable_objects": { "bindings": [{ "name": "USERBOT", "class_name": "Userbot" }] },
+  "durable_objects": { "bindings": [{ "name": "USERBOT", "class_name": "Userbot" }], "code_update_strategy": { "mode": "immediate" } },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Userbot"] }],
   "triggers": { "crons": ["* * * * *"] },
   // Секрет BOT_TOKEN добавляется в панели Cloudflare, в репозитории его быть не должно.
