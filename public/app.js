@@ -87,8 +87,9 @@ const mainBtn = f => {
   }
   return !f.me ? `<div class="ck"><button class="btn${ice}" data-a="check" data-id="${f.id}">${f.lost ? 'Растопить лёд' : 'Отметиться'}</button>${q}</div>` : !f.peer ? `<button class="btn" data-a="nudge" data-id="${f.id}">Напомнить другу</button>` : '';
 };
-const hero = f => `<div class="stage"></div>
-  <div class="count${f.lost ? ' ice' : ''}">${f.lost ? `<b class="w">Огонёк погас ${ago(f.lost.days)}</b>Серия была ${days(f.lost.n)}. ${esc(blame(f))}` : `<b>${f.streak}</b>${days(f.streak, 1)} подряд`}<div class="dim small">${esc(status(f))}</div></div>
+/* Число стоит рядом с огоньком, как в TikTok; у льда числа нет */
+const hero = f => `${f.lost ? '<div class="stage"></div>' : `<div class="lit"><div class="stage"></div><b style="--n:${String(f.streak).length}">${f.streak}</b></div>`}
+  <div class="count${f.lost ? ' ice' : ''}">${f.lost ? `<b class="w">Огонёк погас ${ago(f.lost.days)}</b>Серия была ${days(f.lost.n)}. ${esc(blame(f))}` : `${days(f.streak, 1)} подряд`}<div class="dim small">${esc(status(f))}</div></div>
   <div class="duo">${['me', 'peer'].map(w => `<div>${ava(f, w, 'big')}<b>${w === 'me' ? 'Вы' : esc(f.name)}</b><span class="small${f[w] ? ' hot' : cold(f, w) > .05 ? ' cool' : ' dim'}">${mood(f, w)}</span></div>`).join('')}</div>
 ${mainBtn(f)}`;
 function light(f) {

@@ -197,3 +197,7 @@ nav button{min-width:min(74px,18.600vw)!important;font-size:10.5px}nav svg{width
 .seal{width:1.1em;height:1.1em;vertical-align:-.19em;margin-left:.3em;flex:none}
 /* Шапка профиля растворяется в чёрном, без границы */
 .head{background:linear-gradient(#a8481c,#7a3216 34%,#4a1f10 60%,#1f0d07 82%,#000);padding-bottom:58px;margin-bottom:-34px}.head::after{content:"";position:absolute;left:0;right:0;bottom:0;height:52%;background:linear-gradient(rgba(0,0,0,0),rgba(0,0,0,.45) 60%,#000);pointer-events:none}.head .av,.head .t{z-index:1}.head+h2{position:relative}
+
+/* Огонёк и число рядом. У холста огонька вокруг пламени пустые поля под свечение, поэтому отрицательные отступы */
+.lit{display:flex;justify-content:center;align-items:center;margin:0 0 2px}.lit .stage{flex:none;width:min(62vw,250px);margin:0 calc(min(62vw,250px)*-.235) 0 calc(min(62vw,250px)*-.27)}.lit .flame{width:100%}
+.lit>b{position:relative;z-index:1;pointer-events:none;font:800 calc(min(29vw,116px) - (var(--n) - 1)*min(3vw,12px))/1 ui-rounded,"SF Pro Rounded",system-ui,Roboto,sans-serif;letter-spacing:-.04em;font-variant-numeric:tabular-nums;padding-top:.12em}
