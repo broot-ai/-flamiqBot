@@ -42,8 +42,8 @@ async function token(env, fresh) {
 const link = async (env, me, a) => appUrl(await botInfo(env), (a && isTree(a) ? 'rt_' : 'r_') + await E.slugOf(env, me));
 /* Новый человек пришёл по чьей-то рекламной ссылке: start_param подписан Telegram, подделать его нельзя */
 export async function came(env, me, start) {
-  const m = /^(rt?)_([A-Za-z0-9]{10})$/.exec(start || ''); if (!m || Date.now() - me.created > 12e4) return;
-  const by = await E.bySlug(env, m[2]); if (by && by.id !== me.id) await env.DB.prepare('INSERT OR IGNORE INTO refs(uid,by,k,ts) VALUES(?,?,?,?)').bind(me.id, by.id, m[1] === 'rt' ? 'tree' : 'fire', Date.now()).run();
+  const m = /^(r[ty]?)_([A-Za-z0-9]{10})$/.exec(start || ''); if (!m || Date.now() - me.created > 12e4) return;
+  const by = await E.bySlug(env, m[2]); if (by && by.id !== me.id) await env.DB.prepare('INSERT OR IGNORE INTO refs(uid,by,k,ts) VALUES(?,?,?,?)').bind(me.id, by.id, m[1] === 'rt' ? 'tree' : m[1] === 'ry' ? 'year' : 'fire', Date.now()).run();
 }
 export async function panel(env, me, k) {
   if (!k || k !== await token(env)) return null;

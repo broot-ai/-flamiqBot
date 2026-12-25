@@ -1,6 +1,9 @@
 import { hmac, say, once } from './tg.js';
 import { act } from './points.js';
 import * as E from './engine.js';
+import * as Y from './year.js';
+import { yearDone } from './msgs.js';
+import { appUrl, botInfo } from './bot.js';
 import { claim, parse, run } from './commands.js';
 import { socketClass } from './sock.js';
 import bigInt from 'big-integer';
@@ -14,7 +17,7 @@ export const isOwner = (env, uid) => String(uid) === String(env.ADMIN_ID);
 export const isAdmin = (env, uid) => isOwner(env, uid) || String(env.ADMINS || '').split(',').some(x => x.trim() && x.trim() === String(uid));
 /* api_id и api_hash приложения: владелец вводит один раз, дальше они общие для всех */
 const boxKey = async env => crypto.subtle.importKey('raw', await hmac(env.BOT_TOKEN, 'flamiq-userbot-v1'), 'AES-GCM', false, ['encrypt', 'decrypt']);
-const b64 = u => btoa(String.fromCharCode(...u)), unb64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+const b64 = u => { let s = ''; for (let i = 0; i < u.length; i += 8192) s += String.fromCharCode(...u.subarray(i, i + 8192)); return btoa(s); }, unb64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
 export async function saveApi(env, api) {
   const iv = crypto.getRandomValues(new Uint8Array(12)), d = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await boxKey(env), new TextEncoder().encode(JSON.stringify(api))));
   await env.DB.prepare("INSERT INTO meta(k,v) VALUES('api',?1) ON CONFLICT(k) DO UPDATE SET v=?1").bind(b64(iv) + '.' + b64(d)).run();
@@ -45,10 +48,12 @@ export class Userbot {
   live() { return isOwner(this.env, this.d.uid); }
   /* Соединение закрывается, как только им никто не пользуется */
   async using(f) { this.busy = (this.busy || 0) + 1; try { return await f(); } finally { if (!--this.busy && !(this.live() && this.d.stage === 'on')) await this.drop(); } }
-  async save() {
+  async save() { await this.seal('box', this.d); }
+  async seal(k, v) {
     const iv = crypto.getRandomValues(new Uint8Array(12));
-    await this.st.put('box', { iv, data: new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await this.key(), new TextEncoder().encode(JSON.stringify(this.d)))) });
+    await this.st.put(k, { iv, data: new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await this.key(), new TextEncoder().encode(JSON.stringify(v)))) });
   }
+  async unseal(k) { const b = await this.st.get(k); if (!b) return null; try { return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b.iv }, await this.key(), b.data))); } catch { return null; } }
   async open() {
     if (this.d) return this.d;
     const b = await this.st.get('box'); this.d = { stage: 'none' };
@@ -63,11 +68,11 @@ export class Userbot {
     const run = async () => {
       await this.open(); this.d.uid = b.uid;
       try {
-        const r = b.op === 'status' ? null : b.op === 'wake' ? await this.opWake() : await this.using(() => this[{ start: 'opStart', code: 'opCode', password: 'opPassword', sync: 'opSync', add: 'opAdd', restyle: 'opRestyle', wake: 'opWake', name: 'opName', logout: 'opLogout' }[b.op]](b));
+        const r = b.op === 'status' ? null : b.op === 'year' ? await this.opYear(b) : b.op === 'yearpic' ? { pic: (await this.unseal('ypics'))?.[b.i] || null } : b.op === 'wake' ? await this.opWake() : await this.using(() => this[{ start: 'opStart', code: 'opCode', password: 'opPassword', sync: 'opSync', add: 'opAdd', restyle: 'opRestyle', wake: 'opWake', name: 'opName', logout: 'opLogout' }[b.op]](b));
         return Response.json({ ...this.view(), ...r });
       } catch (e) { console.warn('userbot', b.op, e?.errorMessage || e?.message); return Response.json({ ...this.view(), fail: human(e) }); }
     };
-    if (['name', 'status', 'wake'].includes(b.op)) return run();
+    if (['name', 'status', 'wake', 'year', 'yearpic'].includes(b.op)) return run();
     const p = (this.q || Promise.resolve()).then(run); this.q = p.catch(() => {}); return p;
   }
 
@@ -132,7 +137,7 @@ export class Userbot {
     await this.env.DB.prepare('UPDATE users SET ub_on=1 WHERE id=?').bind(this.d.uid).run();
     await this.drop(); this.lastSync = 0; await this.st.setAlarm(Date.now() + 500);
   }
-  async wipe(error) { await this.drop(); const uid = this.d.uid; this.d = { uid, stage: 'none', error }; await this.st.deleteAll(); await this.st.deleteAlarm(); await this.env.DB.prepare('UPDATE users SET ub_on=0 WHERE id=?').bind(uid).run(); }
+  async wipe(error) { await this.drop(); this.y = null; const uid = this.d.uid; this.d = { uid, stage: 'none', error }; await this.st.deleteAll(); await this.st.deleteAlarm(); await this.env.DB.prepare('UPDATE users SET ub_on=0 WHERE id=?').bind(uid).run(); }
   async opLogout() {
     if (this.d.stage === 'on') try { const c = await this.client(); await this.tagAll(c, true); const m = await E.getUser(this.env, this.d.uid); if (m?.show_name && !await E.bizOf(this.env, this.d.uid)) { await this.opName({ tag: '' }); await this.env.DB.prepare('UPDATE users SET show_name=0, name_tag=NULL WHERE id=?').bind(this.d.uid).run(); } await c.invoke(new this.lib.Api.auth.LogOut()); } catch (e) { console.warn('userbot logout', e?.message); }
     await this.wipe();
@@ -155,7 +160,7 @@ export class Userbot {
   async opWake() { if (this.d.stage === 'on') { const a = await this.st.getAlarm(); if (!a || a < Date.now() - 6e4) await this.st.setAlarm(Date.now() + 500); await this.shareApi(); await this.note('разбужен, будильник ' + (a ? Math.round((a - Date.now()) / 1000) + ' с' : 'не стоял')); } }
   async work() {
     try {
-      const c = await this.client(); await this.note('связь есть'); await this.loadPeers();
+      const c = await this.client(); await this.note('связь есть'); await this.loadPeers(); if (await this.yearRun(c)) return;
       if (!this.live() || Date.now() - this.lastSync > SYNC) { this.lastSync = Date.now(); await this.warm(c); await this.count(c); await this.totals(c); await this.note('сообщения проверены'); await this.tagAll(c); await this.env.DB.prepare('UPDATE users SET ub_seen=? WHERE id=?').bind(Date.now(), this.d.uid).run(); await this.report('имён ' + this.d.tagged + (this.miss ? ', счётчик: ' + this.miss : '')); this.miss = null; this.d.seen = Date.now(); delete this.d.error; this.d.session = c.session.save(); await this.save(); }
     } catch (e) {
       const m = String(e?.errorMessage || e?.message);
@@ -163,6 +168,46 @@ export class Userbot {
       if (DEAD.test(m)) { const uid = this.d.uid; await this.wipe('Telegram завершил сеанс. Войдите заново.'); await say(this.env, uid, 'Огонёк у имён друзей выключился: Telegram завершил сеанс. Включить снова можно в профиле.'); }
       else { this.d.error = human(e); await this.drop(); this.lastSync = Date.now() - SYNC + 2 * 6e4; }
     }
+  }
+  /* ---- итоги года: считаем порциями в фоне, место сохраняем, чтобы продолжить после перерыва ---- */
+  async opYear(b) {
+    this.y ??= await this.unseal('year') || {}; const y = Y.season(); this.asked = Date.now(); if (this.d.stage !== 'on') return { year: { state: 'none' } };
+    if (b.go && y && !this.y.job && !(this.y.data?.year === y && Date.now() - this.y.data.ts < 36e5)) { this.y = { data: this.y.data, job: { y, tz: b.tz, i: 0, cur: 0, st: Y.blank() } }; await this.seal('year', this.y); await this.st.setAlarm(Date.now() + 100); }
+    const j = this.y.job, pct = !j ? 100 : !j.q ? 2 : Math.min(99, Math.round((j.i + (j.part || 0)) / j.q.length * 96) + 3);
+    /* Работа встала из-за перезапуска: будим */
+    if (j) { const a = await this.st.getAlarm(); if (!this.yearing && (!a || a > Date.now() + 9e4)) await this.st.setAlarm(Date.now() + 100); }
+    const { top, ...d } = this.y.data || {}; return { year: { state: j ? 'run' : this.y.data?.year === y ? 'done' : 'none', pct, wait: j?.wait > Date.now(), error: this.y.error || null, ...(top && this.y.data.year === y && { data: { ...d, top: top.map(({ id, ...t }) => t) } }) } };
+  }
+  /* true — ещё не закончили, обычную проверку откладываем */
+  async yearRun(c) {
+    this.y ??= await this.unseal('year') || {}; const j = this.y.job; if (!j) return false; if (j.wait > Date.now()) { await this.st.setAlarm(j.wait + 500); return true; }
+    const { Api } = this.lib, from = Y.start(j.y), span = Math.max(1, Date.now() / 864e5 - from); this.yearing = true; let n = 0;
+    try {
+      if (!j.q) { j.q = await Y.people(c, Api, this.d.uid, this.peers.keys()); await this.seal('year', this.y); }
+      while (j.i < j.q.length && n < Y.STEP) {
+        const x = j.q[j.i]; let l; n++;
+        try { l = await c.getMessages(Y.peerOf(Api, x), { limit: 100, offsetId: j.cur }); } catch (e) { const m = String(e?.errorMessage || e?.message); if (DEAD.test(m) || /FLOOD|connect|timeout|соедин/i.test(m)) throw e; l = []; }
+        let more = l.length > 0; for (const m of l) if (m.date && !Y.add(j.st, x, m, j.y, j.tz)) { more = false; break; }
+        const last = l[l.length - 1]; if (more && (!last.id || last.id === j.cur)) more = false;
+        if (more && x.n >= Y.PER_CHAT) { more = false; const e = await Y.exact(c, Api, x, j.y); if (e) x.n = e; else x.plus = true; }
+        if (more) { j.cur = last.id; j.part = Math.min(.95, (Date.now() / 1000 - (last.date || 0)) / 86400 / span); } else { j.i++; j.cur = 0; j.part = 0; }
+        if (n % 8 === 0) await this.seal('year', this.y); await sleep(this.pause / 6);
+      }
+      if (j.i < j.q.length) { await this.seal('year', this.y); await this.st.setAlarm(Date.now() + 300); return true; }
+      const data = Y.finish(j.y, j.st, j.q); await this.yearPics(c, data.top.map(t => j.q.find(x => x.id === t.id)));
+      this.y = { data }; await this.seal('year', this.y);
+      /* Пишем, только если человек закрыл приложение и сам не увидит */
+      if (data.n && Date.now() - (this.asked || 0) > 9e3) await say(this.env, this.d.uid, yearDone(j.y, appUrl(await botInfo(this.env), 'ry_' + await E.slugOf(this.env, await E.getUser(this.env, this.d.uid))))).catch(() => {});
+      return false;
+    } catch (e) {
+      const m = String(e?.errorMessage || e?.message); if (DEAD.test(m)) throw e;
+      if ((j.fail = (j.fail || 0) + 1) > 8) { this.y = { data: this.y.data, error: 'Telegram не отдал историю. Попробуйте позже.' }; await this.seal('year', this.y); return false; }
+      j.wait = Date.now() + Math.min(600, Math.max(8, Number(e?.seconds) + 2 || 8)) * 1000; await this.seal('year', this.y); await this.drop(); await this.st.setAlarm(j.wait + 500); return true;
+    } finally { this.yearing = false; }
+  }
+  async yearPics(c, l) {
+    const out = []; for (const x of l) { let t; try { const b = await Promise.race([c.downloadProfilePhoto(await c.getEntity(Y.peerOf(this.lib.Api, x)), { isBig: true }), new Promise(r => { t = setTimeout(r, 12e3); })]); out.push(b?.length > 200 && b.length < 25e4 ? b64(b) : null); } catch { out.push(null); } finally { clearTimeout(t); } }
+    await this.seal('ypics', out);
   }
   async opSync() { if (this.d.stage !== 'on') return { fail: 'Сначала войдите.' }; const c = await this.client(); await this.loadPeers(); await this.warm(c); await this.count(c); await this.totals(c); await this.tagAll(c); this.lastSync = this.d.seen = Date.now(); await this.save(); }
   /* После входа библиотека ещё не знает чатов: без этого друзья не из контактов не находятся */

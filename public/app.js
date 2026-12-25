@@ -2,6 +2,7 @@ import { flame, cube, kid, kidMood, icon, lookIcon, TONES, NAMES, award } from '
 import { grabbable, letGo, warmUp } from './grab.js';
 import { showGifts, stopGifts, loopGift, still } from './anim.js';
 import { treePage } from './tree.js';
+import { yearPage } from './year.js';
 import { helps } from './help.js';
 import { TEMPLATES, render as paint } from './story.js';
 const tg = window.Telegram?.WebApp, $ = s => document.querySelector(s), root = $('#app'), nav = $('#nav');
@@ -124,11 +125,11 @@ function drawLook() {
 
 function home() {
   if (!S.flames.length) {
-    root.innerHTML = `<div class="empty"><div class="stage"></div><h1>Чтобы зажечь огонёк, нужны двое</h1><p class="dim">Позовите человека, с которым общаетесь каждый день. Когда он согласится, пламя разгорится в полную силу.</p><button class="btn" data-a="share">Позвать друга</button><button class="btn alt" data-a="copylink">Скопировать ссылку</button><button class="link wide" data-a="how">Как это работает</button></div>`;
+    root.innerHTML = `<div class="empty"><div class="stage"></div><h1>Чтобы зажечь огонёк, нужны двое</h1><p class="dim">Позовите человека, с которым общаетесь каждый день. Когда он согласится, пламя разгорится в полную силу.</p><button class="btn" data-a="share">Позвать друга</button><button class="btn alt" data-a="copylink">Скопировать ссылку</button><button class="link wide" data-a="how">Как это работает</button></div>${yearBan()}`;
     return light(null);
   }
   const [f, ...rest] = S.flames;
-  root.innerHTML = hero(f) + pairRow(f) +
+  root.innerHTML = hero(f) + pairRow(f) + yearBan() +
     (rest.length ? '<h2>Остальные огоньки</h2><div class="box fl2">' + rest.map(x => `<button class="row" data-a="open" data-id="${x.id}">${ava(x, 'peer')}<span class="t"><b>${esc(x.name)}</b><span class="dim small">${esc(status(x))}</span></span><span class="n">${x.lost ? (isKid(x) ? lookIcon(x, 'mini', 0, true) : '🧊') : lookIcon(x, 'mini', heat(x)) + x.streak}</span></button>`).join('') + '</div>' : '') +
     `<h2>Ещё один огонёк</h2><button class="btn alt" data-a="share">Позвать друга</button><button class="link wide" data-a="how">Как это работает</button>`;
   light(f);
@@ -291,12 +292,18 @@ async function showStory() {
   const c = st.cards[id] ||= { canvas: await paint(TEMPLATES.find(t => t.id === id), st.d) };
   if (story === st && tplId === id && box.isConnected) box.replaceChildren(c.canvas);
 }
+async function upload(blob) {
+  let r; try { r = await fetch('/api/card', { method: 'POST', headers: { 'x-init-data': tg?.initData || '', 'content-type': 'image/jpeg' }, body: blob }); } catch { throw new Error('Нет связи. Проверьте интернет и попробуйте ещё раз.'); }
+  const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || 'Не удалось подготовить картинку.'); return j;
+}
+const storyOut = (c, text, url, name = 'Узнать свои итоги') => { if (!can('7.8') || !tg.shareToStory) throw new Error('Обновите Telegram, чтобы выкладывать сторис. Пока нажмите «Скачать».'); const p = isPrem(); tg.shareToStory(c.url, { text: text + (p ? '' : ' ' + url), ...(p && { widget_link: { url, name } }) }); };
+const sendOut = async (c, x) => { if (!can('8.0') || !tg.shareMessage) throw new Error('Обновите Telegram, чтобы отправлять карточки. Пока нажмите «Скачать».'); const r = await call('sendcard', { card: c.id, ...x }); tg.shareMessage(r.id, ok => ok && toast('Отправлено')); };
+const saveOut = c => { const url = c.url + '?dl=1'; if (can('8.0') && tg.downloadFile) tg.downloadFile({ url, file_name: 'seriychik.jpg' }); else if (tg?.openLink) tg.openLink(url); else window.open(url); };
+const yearBan = () => S.year ? `<button class="yban" data-a="year"><img src="/year/fire.webp" alt=""><span><b>Итоги ${S.year}</b><span>Ваш год в Telegram в красивых карточках</span></span></button>` : '';
 /* Картинка загружается на сервер один раз: Telegram забирает её по ссылке */
 async function card(nolink) {
   const st = story, id = tplId, k = id + (nolink ? '-' : ''); st.cards[k] ||= { canvas: await paint(TEMPLATES.find(t => t.id === id), { ...st.d, nolink }) }; const c = st.cards[k]; if (c.up) return c.up;
-  const blob = await new Promise(r => c.canvas.toBlob(r, 'image/jpeg', .9));
-  let r; try { r = await fetch('/api/card', { method: 'POST', headers: { 'x-init-data': tg?.initData || '', 'content-type': 'image/jpeg' }, body: blob }); } catch { throw new Error('Нет связи. Проверьте интернет и попробуйте ещё раз.'); }
-  const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || 'Не удалось подготовить картинку.'); return c.up = j;
+  return c.up = await upload(await new Promise(r => c.canvas.toBlob(r, 'image/jpeg', .9)));
 }
 const can = v => tg?.isVersionAtLeast?.(v);
 
@@ -329,7 +336,7 @@ function profile() {
   const m = S.me, live = S.flames.filter(f => f.streak > 0), ex = S.flames[0];
   const ring = [[58, 0, 26], [58, 60, 26], [58, 120, 26], [58, 180, 26], [58, 240, 26], [58, 300, 26]].flatMap(([, a]) => [[98, a + 30, 26, .5], [142, a, 22, .38], [150, a + 32, 20, .3], [196, a + 12, 17, .2]]).map(([d, a, z, o]) => `<img src="/flame.webp" alt="" style="width:${z * 1.5}px;left:${(Math.cos(a / 57.3) * d * 1.15 - z * .75).toFixed(0)}px;top:${(Math.sin(a / 57.3) * d * .82 - z * .75).toFixed(0)}px;opacity:${o}">`).join('');
   root.innerHTML = `<button class="head" data-a="myprofile"><span class="patt" aria-hidden="true">${ring}</span><span class="av"${ex ? ` data-ph="${ex.id}" data-who="me"` : ''}><i>${esc(inits(m.name))}</i></span><span class="t"><h1><span>${esc(m.name)}</span>${live.length ? eimg('orange') : ''}</h1><span class="small">${live.length ? `Горит ${live.length} ${plural(live.length)}, самый долгий ${days(Math.max(...live.map(f => f.streak)))}` : 'Огоньков пока нет'}</span></span></button>
-  <h2>Огонёк в Telegram</h2><div class="box">
+  ${yearBan()}<h2>Огонёк в Telegram</h2><div class="box">
     ${tog('auto', 'Серия растёт сама', 'biz', S.biz.on || m.ub_on, 'chat')}
     ${tog('ub', 'У имён друзей', 'ub', m.ub_on, 'people')}
     ${tog('me', 'У моего имени', 'set', m.show_name, 'me', 'show_name')}
@@ -479,7 +486,7 @@ function render() {
   back(); nav.hidden = !!open; clearTimeout(demoT);
   letGo(); stopGifts(); Y?.end(); Y = null;
   nav.innerHTML = [['home', 'Огоньки', IC.me[1]], ['awards', 'Награды', '<path d="M7 3h10v2h3.500v2.500A4.500 4.500 0 0 1 16.500 12 5 5 0 0 1 13.200 14v3H16v3H8v-3h2.800v-3a5 5 0 0 1-3.300-2A4.500 4.500 0 0 1 3.500 7.500V5H7Zm0 4H5.500c0 1.300.6 2.200 1.600 2.600ZM17 7v2.600c1-.4 1.500-1.300 1.500-2.600Z"/>'], ['tree', 'Ёлка', '<path d="M12 1.800 7 8.500h2.200L5.300 14h2.500L3.500 19.500h7V22h3v-2.500h7L16.200 14h2.500l-3.900-5.500H17z"/>'], ['gifts', 'Подарки', GIFT], ['me', 'Профиль', '<circle cx="12" cy="7.500" r="4.200"/><path d="M3.800 20.500c0-4.200 3.500-7 8.200-7s8.200 2.800 8.200 7z"/>']].map(([k, t, p]) => `<button data-a="tab" data-k="${k}"${k === tab ? ' aria-current="page"' : ''}><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">${p}</svg>${t}</button>`).join('');
-  if (open === 'how') return howPage(); if (open === 'links') return linksPage(); if (open === 'cmds') return cmdsPage(); if (open === 'trees') return treesPage(); if (open === 'admin') return adminPage(); if (open === 'mail') return mailPage(); if (open === 'toys') return toysPage(); if (open === 'ads') return adsAdmin(); if (open === 'glass') return emojiPage(); if (open === 'emoji') return adminEmoji(); if (open?.startsWith('u:')) return personPage(open.slice(2)); if (open?.startsWith('t:')) return fir(open.slice(2)); if (open?.startsWith('pr:')) return adsPage(open.slice(3)); if (open?.startsWith('p:')) return profilePage(open.slice(2)); if (open?.startsWith('s:')) return storyPage(open.slice(2)); if (open) return flamePage(); ({ home, awards, tree: () => fir(), gifts, me: profile }[tab] || home)();
+  if (open === 'how') return howPage(); if (open === 'links') return linksPage(); if (open === 'cmds') return cmdsPage(); if (open === 'trees') return treesPage(); if (open === 'year') { Y = yearPage({ call, esc, hap, toast, run, pic, upload, storyOut, sendOut: c => sendOut(c, { year: true }), saveOut, isPrem, me: () => S.me.name, bot: () => S.bot }, root); return; } if (open === 'admin') return adminPage(); if (open === 'mail') return mailPage(); if (open === 'toys') return toysPage(); if (open === 'ads') return adsAdmin(); if (open === 'glass') return emojiPage(); if (open === 'emoji') return adminEmoji(); if (open?.startsWith('u:')) return personPage(open.slice(2)); if (open?.startsWith('t:')) return fir(open.slice(2)); if (open?.startsWith('pr:')) return adsPage(open.slice(3)); if (open?.startsWith('p:')) return profilePage(open.slice(2)); if (open?.startsWith('s:')) return storyPage(open.slice(2)); if (open) return flamePage(); ({ home, awards, tree: () => fir(), gifts, me: profile }[tab] || home)();
 }
 const refresh = async () => { S = await call('me'); if ($('#sheet').hidden && !Y) render(); };
 
@@ -595,7 +602,7 @@ const acts = {
   adstory: b => run(b, async () => { const a = AD.list.find(x => x.k === b.dataset.k), p = isPrem(); if (!can('7.8') || !tg.shareToStory) throw new Error('Обновите Telegram, чтобы выкладывать сторис. Пока нажмите «Скачать».'); tg.shareToStory(`${location.origin}/promo/${a.k}${a.video ? '.mp4' : (p ? '' : '-l') + '.jpg'}`, { text: p ? a.text : a.text + ' ' + a.link, ...(p && { widget_link: { url: a.link, name: a.btn.replace(/^\S+ /, '') } }) }); }),
   adsend: b => run(b, async () => { const a = AD.list.find(x => x.k === b.dataset.k); if (!can('8.0') || !tg.shareMessage) return tgLink('https://t.me/share/url?url=' + encodeURIComponent(a.link) + '&text=' + encodeURIComponent(a.text)); const r = await call('adsend', { key: AD.key, k: a.k }); tg.shareMessage(r.id, ok => ok && (hap('ok'), toast('Отправлено'))); }),
   adsave: b => run(b, async () => { const a = AD.list.find(x => x.k === b.dataset.k), n = a.k + (a.video ? '.mp4' : '-l.jpg'), url = `${location.origin}/s/promo/${n}`; if (can('8.0') && tg.downloadFile) tg.downloadFile({ url, file_name: 'seriychik-' + n }); else if (tg?.openLink) tg.openLink(url); else window.open(url); }),
-  totree: b => { hap(); go('t:' + b.dataset.k); }, treepub: b => run(b, async () => { const on = b.getAttribute('aria-checked') !== 'true'; S = await call('settings', { tree_pub: on }); hap('ok'); b.setAttribute('aria-checked', on); toast(on ? 'Ваша ёлка открыта для всех' : 'Ёлка скрыта из общего списка'); }),
+  year: () => { hap(); go('year'); }, totree: b => { hap(); go('t:' + b.dataset.k); }, treepub: b => run(b, async () => { const on = b.getAttribute('aria-checked') !== 'true'; S = await call('settings', { tree_pub: on }); hap('ok'); b.setAttribute('aria-checked', on); toast(on ? 'Ваша ёлка открыта для всех' : 'Ёлка скрыта из общего списка'); }),
   toys: () => { hap(); go('toys'); }, toy: b => { hap(); toySheet(TL.find(x => x.id === b.dataset.k)); }, toyoff: b => { hap(); b.setAttribute('aria-checked', b.getAttribute('aria-checked') !== 'true'); }, toybase: b => { hap(); $('#sheet [name=tprice]').value = b.dataset.k; },
   toysave: b => run(b, async () => { TL = (await call('admin/toys/set', { id: b.dataset.k, price: $('#sheet [name=tprice]').value.trim(), off: $('#sheet [data-a=toyoff]').getAttribute('aria-checked') !== 'true' })).list; closeSheet(); hap('ok'); toysPage(true); toast('Сохранено'); }),
   toydel: async b => { if (await ask('Убрать подарок из списка? Те, что уже висят на ёлках, останутся.')) run(b, async () => { TL = (await call('admin/toys/del', { id: b.dataset.k })).list; closeSheet(); toysPage(true); toast('Удалено'); }); },
@@ -673,7 +680,7 @@ async function boot() {
     S = await call('me');
     const tz = Intl.DateTimeFormat().resolvedOptions().timeZone; if (!S.me.tz_set && tz) S = await call('settings', { tz });
     const sp = tg.initDataUnsafe?.start_param || ''; if (/^rt_/.test(sp)) tab = 'tree'; render();
-    if (sp === 'how') go('how'); else if (/^pr_[A-Za-z0-9]{20}$/.test(sp)) go('pr:' + sp.slice(3)); else if (/^p_[A-Za-z0-9]{10}$/.test(sp)) go('p:' + sp.slice(2)); else if (/^t_[A-Za-z0-9]{10}$/.test(sp)) go('t:' + sp.slice(2));
+    if (sp === 'how') go('how'); else if (/^ry_/.test(sp) && S.year) go('year'); else if (/^pr_[A-Za-z0-9]{20}$/.test(sp)) go('pr:' + sp.slice(3)); else if (/^p_[A-Za-z0-9]{10}$/.test(sp)) go('p:' + sp.slice(2)); else if (/^t_[A-Za-z0-9]{10}$/.test(sp)) go('t:' + sp.slice(2));
     const inv = sp.match(/^i_(\w{16})$/);
     if (inv) { const o = await call('invite?t=' + inv[1]); sheet(`<h2>${esc(o.name)} зовёт вас держать огонёк</h2><p>Отмечайтесь оба каждый день, и серия будет расти.</p><button class="btn" data-a="accept" data-t="${inv[1]}">Зажечь огонёк</button><button class="btn alt" data-a="close">Отказаться</button>`); }
     else if (q.get('ub') || sp === 'ub') { if (S.me.ub_on) ubSheet(await call('ub', { op: 'status' })); else await offer(true); }

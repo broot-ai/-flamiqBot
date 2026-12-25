@@ -282,6 +282,21 @@ test('userbot: виды сообщений из истории считаютс�
   await u.tally(2, f, [cir(5), ...l]); assert.equal(pts(t, 1), 8);
 });
 
+test('итоги года: считает по датам, хранит шифром, отдаёт только владельцу, переживает паузу Telegram', async () => {
+  at('2026-12-25T10:00:00Z'); const t = mk(); await t.pair(); const { u, m } = ubMk(t); await t.api(1, 'ub', { op: 'start', phone: '+79990000000', api_id: 5, api_hash: 'a'.repeat(32) }); await t.api(1, 'ub', { op: 'code', code: '12345' });
+  assert.equal((await t.api(1, 'me')).year, 2026); assert.equal((await t.api(2, 'year')).on, false); assert.equal((await t.api(2, 'year', {})).s, 400);
+  /* 250 сообщений по часу назад у Бори, у Мамы 3, причём одно прошлогоднее; бот и чужой канал не считаются */
+  const day = d => Date.parse('2026-12-20T09:00:00Z') / 1000 - d * 86400, hist = { 2: Array.from({ length: 250 }, (_, i) => ({ id: 1000 - i, out: i % 2 === 0, date: day(Math.floor(i / 10)), message: 'секрет', ...(i === 3 && { media: { document: { attributes: [{ className: 'DocumentAttributeAudio', voice: true }] } } }) })), 8: [{ id: 5, out: true, date: day(1) }, { id: 4, date: day(1) }, { id: 3, date: Date.parse('2025-12-30T10:00:00Z') / 1000 }] };
+  const L = await u.load(), cls = n => class { constructor(a) { Object.assign(this, a); this.n = n; } }; L.Api.contacts.GetTopPeers = cls('GetTopPeers'); L.Api.messages = { GetHistory: cls('GetHistory') }; L.Api.InputPeerUser = class { constructor(a) { this.id = Number(a.userId); } };
+  const inv = L.TelegramClient.prototype.invoke; L.TelegramClient.prototype.invoke = async function (r) { return r.n === 'GetTopPeers' ? { categories: [{ peers: [{ peer: { userId: 9n } }, { peer: { userId: 8n } }, { peer: { userId: 2n } }] }], users: [{ id: 2n, accessHash: 1n, firstName: 'Боря', lastName: '🔥¹²' }, { id: 8n, accessHash: 2n, firstName: 'Мама' }, { id: 9n, accessHash: 3n, firstName: 'Бот', bot: true }] } : inv.call(this, r); };
+  let flood = true; L.TelegramClient.prototype.getMessages = async (p, o) => { if (flood && o.offsetId) { flood = false; throw { errorMessage: 'FLOOD_WAIT_30', seconds: 30 }; } const l = hist[p.id] || []; return l.filter(x => !o.offsetId || x.id < o.offsetId).slice(0, 100); }; L.TelegramClient.prototype.getEntity = async x => x; L.TelegramClient.prototype.downloadProfilePhoto = async () => Buffer.alloc(300, 1);
+  u.lib = L; await u.drop(); let r = await t.api(1, 'year', {}); assert.equal(r.state, 'run'); await u.alarm(); r = await t.api(1, 'year'); assert.equal(r.state, 'run'); assert.equal(r.wait, true);
+  u.y = null; at('2026-12-25T10:02:00Z'); await u.alarm(); r = await t.api(1, 'year'); assert.equal(r.state, 'done'); const d = r.data;
+  assert.deepEqual(d.top.map(x => [x.name, x.n, x.days, x.run]), [['Боря', 250, 25, 25], ['Мама', 2, 1, 1]]); assert.equal(d.n, 252); assert.equal(d.me, 126); assert.equal(d.voice, 1); assert.equal(d.days, 25); assert.deepEqual(d.run, { n: 25, name: 'Боря' }); assert.equal(d.h.reduce((a, b) => a + b), 126); assert.equal(d.h[12], 126); assert.equal(d.peak.n, 12);
+  assert.ok(!JSON.stringify(r).includes('"id"')); assert.ok(!Buffer.from(m.get('year').data).toString().includes('Боря')); assert.ok(!JSON.stringify(u.y).includes('секрет')); assert.equal((await u.unseal('ypics')).length, 2); assert.ok((await u.unseal('ypics'))[0]);
+  assert.ok(t.calls.some(c => c[0] === 'sendMessage' && /итоги 2026 готовы/.test(c[1].text))); assert.match(r.link, /ry_/);
+  await t.api(1, 'ub', { op: 'logout' }); assert.equal(m.get('year'), undefined); assert.equal((await t.api(1, 'year')).data, undefined);
+});
 test('стикеры: набор собирается частями, без дублей после сбоя, потом появляется в приложении', async () => {
   let set = null, bad = false; const add = (n) => { set = [...(set || []), ...Array(n).fill({ file_id: 'S' })]; return { ok: true, result: true }; };
   at('2026-12-25T10:00:00Z'); const t = mk({ tg: { getStickerSet: () => set ? { ok: true, result: { stickers: set } } : { ok: false, error_code: 400, description: 'Bad Request: STICKERSET_INVALID' }, createNewStickerSet: b => add(JSON.parse(b.stickers).length), addStickerToSet: () => bad ? { ok: false, error_code: 500, description: 'x' } : add(1) } });

@@ -12,6 +12,7 @@ import { emojiAdmin, setEmoji } from './emoji.js';
 import { board } from './points.js';
 import * as G from './gifts.js';
 import { stickers } from './stickers.js';
+import * as Year from './year.js';
 import { tree, trees, moveToy, treeUrl, takeOff, toyGiver, spot } from './tree.js';
 import { gate, channel, channelAdmin } from './channel.js';
 import { flamesMsg, appUrl, profileUrl, botInfo, inviteUrl, shareUrl, checkin } from './bot.js';
@@ -45,7 +46,7 @@ async function state(env, me) {
   const { pack } = await emojis(env);
   return {
     pack: pack.ids ? { name: pack.name, kids: pack.kids || null, list: Object.entries({ ...COLORS, ...KIDS }).filter(([k]) => pack.ids[k]).map(([k, [t]]) => ({ k, t, id: pack.ids[k] })) } : null,
-    stickers: await stickers(env), points: await board(env, me), channel: (await channel(env)).link, bot: b.username, app: appUrl(b), profile: await profileUrl(env, me), web: `${env.PUBLIC_URL}/u/${await E.slugOf(env, me)}`, flames, awards, link: inviteUrl(b.username, me), share: shareUrl(b.username, me),
+    year: Year.season(), stickers: await stickers(env), points: await board(env, me), channel: (await channel(env)).link, bot: b.username, app: appUrl(b), profile: await profileUrl(env, me), web: `${env.PUBLIC_URL}/u/${await E.slugOf(env, me)}`, flames, awards, link: inviteUrl(b.username, me), share: shareUrl(b.username, me),
     me: { name: me.first_name, tz: me.tz, tz_set: !!me.tz_set, remind: !!me.remind, remind_hour: me.remind_hour, notify: !!me.notify, show_name: !!me.show_name, name_tag: me.name_tag, tag_pos: me.tag_pos, tag_num: me.tag_num, ub_on: !!me.ub_on, ub_skip: !!me.ub_skip, ub_ready: !!await getApi(env), owner: isOwner(env, me.id), admin: isAdmin(env, me.id) },
     biz: { available: !!b.biz, on: !!c, can_name: !!rights.can_edit_name, can_reply: !!rights.can_reply, seen: c?.seen || null }
   };
@@ -93,6 +94,9 @@ export async function api(env, req, url, later = p => p) {
   if (!post) {
     if (path === 'me') return json(await state(env, me));
     if (path === 'tree') { const x = await tree(env, me, url.searchParams.get('p')); return x ? json(x) : bad('Ёлка не найдена. Возможно, хозяин сменил ссылку.', 404); }
+    /* Итоги года: отчёт и фото собеседников видит только сам человек */
+    if (path === 'year') { const y = Year.season(); if (!y) return bad('Итоги года откроются в декабре.', 404); const r = me.ub_on ? (await ubCall(env, me.id, 'year')).year : null, b = await botInfo(env); return json({ year: y, on: !!me.ub_on, state: 'none', ...r, own: await Year.own(env, me), link: appUrl(b, 'ry_' + await E.slugOf(env, me)) }); }
+    if (path === 'yearpic') { const p = me.ub_on ? (await ubCall(env, me.id, 'yearpic', { i: Math.max(0, Math.min(4, Number(url.searchParams.get('i')) || 0)) })).pic : null; return p ? new Response(Uint8Array.from(atob(p), c => c.charCodeAt(0)), { headers: { 'content-type': 'image/jpeg', 'x-content-type-options': 'nosniff', 'cache-control': 'private, no-store' } }) : new Response(null, { status: 204 }); }
     if (path === 'trees') return json(await trees(env, me));
     if (path === 'ads') { const x = await Ads.panel(env, me, url.searchParams.get('k')); return x ? json(x) : bad('Ссылка на панель больше не действует.', 404); }
     if (path === 'toys') return json({ list: await Shop.shop(env) });
@@ -159,6 +163,7 @@ export async function api(env, req, url, later = p => p) {
       return r.ok ? json({ id: o.id, ...(!body.chat && { link: r.result }) }) : bad('Telegram не создал счёт. Попробуйте ещё раз.');
     }
     case 'takeoff': return await takeOff(env, me.id, String(body.id || '')) ? json({ ok: true }) : bad('Игрушка не найдена.', 404);
+    case 'year': { if (!Year.season()) return bad('Итоги года откроются в декабре.', 404); if (!me.ub_on) return bad('Сначала войдите в аккаунт.'); const r = await ubCall(env, me.id, 'year', { go: true, tz: me.tz }); return r.fail ? bad(r.fail) : json(r.year); }
     case 'movetoy': return await moveToy(env, me.id, String(body.id || ''), body.a, body.y) ? json({ ok: true }) : bad('Эту игрушку перевесить нельзя.', 404);
     case 'nudge': {
       const f = await flame(); if (!f) return bad('Огонёк не найден или завершён.', 404);
@@ -173,8 +178,8 @@ export async function api(env, req, url, later = p => p) {
     case 'adsend': { const r = await Ads.prepare(env, me, body); return r.error ? bad(r.error) : json(r); }
     case 'sendcard': {
       const c = await env.DB.prepare('SELECT id FROM cards WHERE id=? AND uid=?').bind(String(body.card || ''), me.id).first(); if (!c) return bad('Карточка устарела. Создайте её заново.', 404);
-      const u = `${env.PUBLIC_URL}/s/${c.id}.jpg`, b = await botInfo(env);
-      const r = await tg(env, 'savePreparedInlineMessage', { user_id: me.id, allow_user_chats: true, allow_group_chats: true, allow_channel_chats: true, result: { type: 'photo', id: c.id, photo_url: u, thumbnail_url: u, photo_width: 1080, photo_height: 1920, ...(body.tree && { caption: 'Моя ёлка 🎄 Повесьте на неё подарок' }), reply_markup: { inline_keyboard: [[body.tree ? { text: '🎄 Повесить подарок', url: await treeUrl(env, me) } : { text: '🔥 Зажечь свой огонёк', url: inviteUrl(b.username, me) }]] } } });
+      const u = `${env.PUBLIC_URL}/s/${c.id}.jpg`, b = await botInfo(env), yr = body.year === true && Year.season();
+      const r = await tg(env, 'savePreparedInlineMessage', { user_id: me.id, allow_user_chats: true, allow_group_chats: true, allow_channel_chats: true, result: { type: 'photo', id: c.id, photo_url: u, thumbnail_url: u, photo_width: 1080, photo_height: 1920, ...(yr && { caption: `Мои итоги ${yr} 🔥` }), ...(body.tree && { caption: 'Моя ёлка 🎄 Повесьте на неё подарок' }), reply_markup: { inline_keyboard: [[yr ? { text: '🔥 Узнать свои итоги', url: appUrl(b, 'ry_' + await E.slugOf(env, me)) } : body.tree ? { text: '🎄 Повесить подарок', url: await treeUrl(env, me) } : { text: '🔥 Зажечь свой огонёк', url: inviteUrl(b.username, me) }]] } } });
       return r.ok ? json({ id: r.result.id }) : bad('Telegram не принял карточку. Попробуйте «Скачать».');
     }
     case 'ask': {
