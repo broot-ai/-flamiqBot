@@ -134,6 +134,13 @@ test('вход без кода: QR с переездом между сервер
   await t.api(2, 'ub', { op: 'logout' }); step = 0; await qr(); await x.u.alarm(); assert.ok(!x.u.c); step = 1; x.me.id = 9n; assert.match((await qr()).error, /другой аккаунт.*«Аня».*«U2»/); x.me.id = 2n;
   next = { className: 'auth.CodeTypeSms' }; r = await t.api(2, 'ub', { op: 'start', phone: '79001112233' }); assert.deepEqual([r.stage, r.via, r.next], ['code', 'app', 'sms']); assert.match((await t.api(2, 'ub', { op: 'resend' })).error, /Подождите/); at('2026-12-25T10:02:00Z'); r = await t.api(2, 'ub', { op: 'resend' }); assert.deepEqual([r.stage, r.via], ['code', 'sms']); assert.equal(x.log.at(-1)[0], 'ResendCode');
 });
+test('закрепление бота: только с согласия при входе, один раз; нет мест — честный ответ', async () => {
+  at('2026-12-25T10:00:00Z'); const t = mk(); await ensureSetup(t.env); await t.pair(); const x = ubMk(t), L = await x.u.load(), cls = n => class { constructor(a) { Object.assign(this, a); this.n = n; } }; L.Api.messages = { ToggleDialogPin: cls('ToggleDialogPin') }; L.Api.InputDialogPeer = cls('InputDialogPeer'); x.u.load = async () => L;
+  const pins = () => x.log.filter(l => l[0] === 'ToggleDialogPin'), enter = async pin => { await t.api(1, 'ub', { ...START, pin }); await t.api(1, 'ub', { op: 'code', code: '12345' }); await x.u.alarm(); };
+  await enter(undefined); assert.equal(pins().length, 0); await t.api(1, 'ub', { op: 'pin' }); assert.equal(pins().length, 1); await t.api(1, 'ub', { op: 'logout' });
+  await enter(true); await x.u.alarm(); assert.equal(pins().length, 2); assert.equal(pins()[1][1].peer.peer, 'testbot'); assert.equal((await t.api(1, 'ub', { op: 'status' })).pinned, 'ok');
+  const P = L.TelegramClient.prototype, inv = P.invoke; P.invoke = async function (r) { if (r.n === 'ToggleDialogPin') throw { errorMessage: 'PINNED_DIALOGS_TOO_MUCH' }; return inv.call(this, r); }; assert.match((await t.api(1, 'ub', { op: 'pin' })).error, /закончились места/); assert.equal((await t.api(1, 'ub', { op: 'status' })).stage, 'on');
+});
 test('погасший огонёк: видно, кто молчал; фото доступны только паре', async () => {
   at('2026-12-25T10:00:00Z'); const t = mk(); const id = await t.pair(); at('2026-12-27T10:00:00Z'); await E.cron(t.env); at('2026-12-28T10:00:00Z'); await t.api(1, 'checkin', { id }); at('2026-12-29T10:00:00Z');
   const f = (await t.api(1, 'me')).flames[0]; assert.equal(f.streak, 0); assert.deepEqual(f.lost.n, 1);

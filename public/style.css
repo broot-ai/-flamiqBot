@@ -260,3 +260,6 @@ main.mapp{max-width:none;margin:0;padding:0}.mtop{max-width:560px;margin:0 auto}
 .mbar{position:relative;height:20px;margin-top:10px;border-radius:10px;background:#e9e9ef;overflow:hidden}.mbar i{position:absolute;inset:0 auto 0 0;background:repeating-linear-gradient(115deg,#ff8a2f 0 9px,#ffa54f 9px 18px);border-radius:10px}.mbar em{position:relative;font:700 12.5px/20px system-ui;color:#33222a}
 @media(prefers-reduced-motion:reduce){.lv.next img,.here,.mtip.in{animation:none}}
 .callb{flex:none;min-height:36px;padding:0 16px;border-radius:18px;background:var(--blue);color:#fff;font-weight:600;font-size:15px}.callb.was{background:var(--ash2);color:#62a4ff}.clo:empty{display:none}.lvb>img[src*=year]{object-position:50% 100%}
+
+/* Переключатель на экране входа */
+.pinsw{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;margin:12px 0;padding:14px 16px;border-radius:30px;background:var(--ash2);text-align:left}.pinsw[aria-checked=false] .sw{background:#5a5a5f}
