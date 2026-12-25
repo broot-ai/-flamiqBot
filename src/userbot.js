@@ -77,7 +77,7 @@ export class Userbot {
     return this.opening = (async () => {
       const L = this.lib ||= await this.load();
       try { this.c?.destroy?.().catch(() => {}); } catch {}
-      const c = new L.TelegramClient(new L.StringSession(this.d.session || ''), this.d.apiId, this.d.apiHash, { networkSocket: L.Socket, useWSS: false, connectionRetries: 3, requestRetries: 3, timeout: 15, autoReconnect: true, floodSleepThreshold: 20, deviceModel: 'Flamiq', systemVersion: 'Cloudflare', appVersion: '1.0', langCode: 'ru', systemLangCode: 'ru', baseLogger: L.logger });
+      const c = new L.TelegramClient(new L.StringSession(this.d.session || ''), this.d.apiId, this.d.apiHash, { networkSocket: L.Socket, useWSS: false, connectionRetries: 3, requestRetries: 3, timeout: 15, autoReconnect: true, floodSleepThreshold: 20, deviceModel: 'Seriychik', systemVersion: 'Cloudflare', appVersion: '1.0', langCode: 'ru', systemLangCode: 'ru', baseLogger: L.logger });
       if (!await c.connect()) throw new Error('Нет соединения с Telegram');
       this.c = c;
       if (this.d.stage === 'on' && this.live()) { c.addEventHandler(e => this.onMessage(e.message).catch(x => console.warn('userbot msg', x?.message)), new L.NewMessage({})); await c.getMe(); }
@@ -252,7 +252,7 @@ ${r.label}: ${r.url}`, linkPreview: false });
   /* Огонёк рядом с собственным именем, если Business Mode не подключён */
   async opName(b) {
     if (this.d.stage !== 'on') return { fail: 'Сначала войдите.' };
-    const c = await this.client(), me = await c.getMe(), [nf, nl] = E.compose(me.firstName, me.lastName, b.tag || '', b.pos, 'Flamiq');
+    const c = await this.client(), me = await c.getMe(), [nf, nl] = E.compose(me.firstName, me.lastName, b.tag || '', b.pos, 'Seriychik');
     if (me.firstName !== nf || (me.lastName || '') !== nl) await c.invoke(new this.lib.Api.account.UpdateProfile({ firstName: nf, lastName: nl }));
     return { done: true };
   }

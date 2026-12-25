@@ -56,7 +56,7 @@ export async function sendPromo(env, uid, f) {
   try {
     const img = new Blob([await promoImage(env, peer, f.streak)], { type: 'image/png' }), { map } = await emojis(env);
     for (const m of Object.keys(map).length ? [map, {}] : [{}]) {
-    const d = new FormData(); d.set('chat_id', String(uid)); d.set('caption', paint(caption, m)); d.set('parse_mode', 'HTML'); d.set('reply_markup', JSON.stringify(buttons(rows, m))); d.set('photo', img, 'flamiq.png');
+    const d = new FormData(); d.set('chat_id', String(uid)); d.set('caption', paint(caption, m)); d.set('parse_mode', 'HTML'); d.set('reply_markup', JSON.stringify(buttons(rows, m))); d.set('photo', img, 'seriychik.png');
     const r = await (await fetch(`${env.TG_API || 'https://api.telegram.org'}/bot${env.BOT_TOKEN}/sendPhoto`, { method: 'POST', body: d })).json(); if (r.ok || r.error_code === 403) return; console.warn('promo', r.description);
     }
   } catch (e) { console.warn('promo', e.message); }

@@ -227,3 +227,6 @@ main .adh{font-size:26px;font-weight:800;margin:6px 0 8px}.adl{display:flex;gap:
 .lit.kd .stage{margin:0 calc(min(62vw,250px)*-.16) 0 calc(min(62vw,250px)*-.22)}
 .lks button{display:flex;flex-direction:column;align-items:center;gap:6px;background:var(--soot);border-radius:26px;padding:9px 8px;border:2px solid transparent}.lks [aria-selected=true]{border-color:var(--sky)}.lkic{width:54px;height:54px;object-fit:contain}
 .hues{display:grid;grid-template-columns:repeat(8,1fr);gap:4px;margin:0 0 18px}.hues button{position:relative;height:44px}.hues button::before{content:"";position:absolute;inset:0;margin:auto;width:30px;height:30px;border-radius:50%;background:var(--h)}.hues [aria-selected=true]::after{content:"";position:absolute;inset:0;margin:auto;width:38px;height:38px;border-radius:50%;border:2.500px solid var(--h)}
+
+/* Обязательная подписка: слова автора внизу экрана */
+#gate{display:flex;flex-direction:column;min-height:calc(100dvh - var(--tg-content-safe-area-inset-top,0px) - var(--tg-safe-area-inset-top,0px) - var(--safe) - 40px);margin-bottom:-76px}#gate .stage{flex:none}.gnote{margin:auto 0 0;padding:28px 12px 8px;font-size:16px;line-height:1.45;color:#b4b4ba;text-wrap:balance}

@@ -1,7 +1,7 @@
 import { tg, esc } from './tg.js';
 import { meta, botInfo } from './bot.js';
 import { isAdmin as admins } from './userbot.js';
-/* Канал Flamiq. Обязательную подписку включает только владелец; проверить подписку Telegram даёт, если бот — администратор канала */
+/* Канал Seriychik. Обязательную подписку включает только владелец; проверить подписку Telegram даёт, если бот — администратор канала */
 const LINK = 'https://t.me/+ZcAPeDtwB5FkYjMy';
 const read = async env => ({ link: LINK, id: null, title: null, must: false, ...JSON.parse(await meta(env, 'channel') || '{}') });
 const put = (env, c) => env.DB.prepare("INSERT INTO meta(k,v) VALUES('channel',?1) ON CONFLICT(k) DO UPDATE SET v=?1").bind(JSON.stringify(c)).run();
@@ -19,7 +19,7 @@ export async function gate(env, uid, fresh) {
   if (!r.ok ? !/user not found|PARTICIPANT|USER_ID_INVALID/i.test(r.description || '') : isIn(r.result)) { if (r.ok) { if (passed.size > 5000) passed.clear(); passed.set(k, Date.now() + 6e5); } return null; }
   passed.delete(k); return c;
 }
-export const gateMsg = (c, back = '') => ({ c: ['<h3>Подпишитесь на канал Flamiq</h3>', '<p>После этого всё откроется, а ваши огоньки останутся на месте.</p>', [[{ text: 'Открыть канал', url: c.link, style: 'primary' }], [{ text: 'Я подписался', callback_data: ('sub:' + back).slice(0, 64), style: 'success' }]]] });
+export const gateMsg = (c, back = '') => ({ c: ['<h3>Подпишитесь на канал Seriychik</h3>', '<p>После этого всё откроется, а ваши огоньки останутся на месте.</p>', [[{ text: 'Открыть канал', url: c.link, style: 'primary' }], [{ text: 'Я подписался', callback_data: ('sub:' + back).slice(0, 64), style: 'success' }]], '<footer>Я сделал бота для вас полностью бесплатным. Оплатить его можно простой подпиской на канал ❤️</footer>'] });
 
 /* Канал запоминаем, когда владелец делает бота администратором */
 export async function onChannel(env, u) {

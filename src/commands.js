@@ -3,7 +3,7 @@ import { days, once } from './tg.js';
 import { botInfo, inviteUrl, appUrl, profileUrl } from './bot.js';
 
 /* Команды через точку: работают в личных чатах у тех, кто подключил Business Mode или userbot */
-export const LIST = [['огонь', 'наша серия и кто сегодня писал'], ['стат', 'дни, сообщения, рекорд'], ['лёд', 'сколько осталось до заморозки'], ['зови', 'приглашение держать огонёк'], ['профиль', 'моя карточка Flamiq'], ['приложение', 'ссылка на приложение'], ['огоньки', 'сколько у меня огоньков'], ['награды', 'мои награды'], ['как', 'как это работает'], ['пинг', 'проверка связи'], ['команды', 'этот список']];
+export const LIST = [['огонь', 'наша серия и кто сегодня писал'], ['стат', 'дни, сообщения, рекорд'], ['лёд', 'сколько осталось до заморозки'], ['зови', 'приглашение держать огонёк'], ['профиль', 'моя карточка Seriychik'], ['приложение', 'ссылка на приложение'], ['огоньки', 'сколько у меня огоньков'], ['награды', 'мои награды'], ['как', 'как это работает'], ['пинг', 'проверка связи'], ['команды', 'этот список']];
 const ALIAS = { лед: 'лёд', серия: 'огонь', статистика: 'стат', помощь: 'команды', ссылка: 'приложение', приложения: 'приложение' };
 export function parse(text) {
   const m = /^\.([а-яё]+)$/i.exec(String(text || '').trim()); if (!m) return null;
@@ -16,7 +16,7 @@ const left = m => (m >= 60 ? Math.floor(m / 60) + ' ч ' : '') + m % 60 + ' ми
 
 export async function run(env, uid, peer, text, date) {
   const cmd = parse(text), me = await E.getUser(env, uid), b = await botInfo(env); if (!cmd || !me) return null;
-  const open = { label: 'Открыть Flamiq', url: appUrl(b) }, invite = { label: '🔥 Зажечь огонёк', url: inviteUrl(b.username, me) };
+  const open = { label: 'Открыть Seriychik', url: appUrl(b) }, invite = { label: '🔥 Зажечь огонёк', url: inviteUrl(b.username, me) };
   let f = await E.pairFlame(env, uid, peer);
   const none = { text: '🔥 Давай держать огонёк: пишем друг другу каждый день, и он растёт.', ...invite };
   if (['огонь', 'стат', 'лёд'].includes(cmd)) {
@@ -30,11 +30,11 @@ export async function run(env, uid, peer, text, date) {
     return { text: `📊 Мы и огонёк\n\n🔥 Серия: ${days(f.streak)}\n🏆 Рекорд: ${days(f.best)}${s.msgs ? '\n💬 ' + msgs(s.msgs) : ''}${s.days ? '\n📅 Общаемся ' + days(s.days) : ''}`, ...open };
   }
   if (cmd === 'зови') return f ? { text: `🔥 У нас уже есть огонёк: ${days(f.streak)}`, ...open } : none;
-  if (cmd === 'профиль') return { text: `👤 ${me.first_name} во Flamiq`, label: 'Открыть профиль', url: await profileUrl(env, me) };
-  if (cmd === 'приложение') return { text: '🔥 Flamiq — огонёк на двоих', ...open };
+  if (cmd === 'профиль') return { text: `👤 ${me.first_name} в Seriychik`, label: 'Открыть профиль', url: await profileUrl(env, me) };
+  if (cmd === 'приложение') return { text: '🔥 Seriychik — огонёк на двоих', ...open };
   if (cmd === 'огоньки') { const r = await env.DB.prepare("SELECT COUNT(*) c, MAX(streak) m FROM flames WHERE (a=?1 OR b=?1) AND status='active' AND streak>0").bind(uid).first(); return { text: r.c ? `🔥 Горит огоньков: ${r.c}\nСамый долгий: ${days(r.m)}` : '🔥 Пока ни одного огонька. Зажжём?', ...(r.c ? open : invite) }; }
   if (cmd === 'награды') { const l = (await env.DB.prepare('SELECT n FROM awards WHERE uid=? ORDER BY n').bind(uid).all()).results; return { text: l.length ? `🏆 Мои награды: ${l.map(x => x.n).join(', ')} дней` : '🏆 Первая награда ждёт на 3 дне', ...open }; }
   if (cmd === 'как') return { text: '🔥 Пишем друг другу каждый день, и огонёк горит. Замолчали — он сереет и гаснет, а наши профили замерзают 🧊', label: 'Посмотреть, как это работает', url: appUrl(b, 'how') };
-  if (cmd === 'пинг') return { text: '🔥 Flamiq на связи', ...open };
-  return { text: 'Команды Flamiq\n\n' + LIST.map(([k, d]) => `.${k} — ${d}`).join('\n'), ...open };
+  if (cmd === 'пинг') return { text: '🔥 Seriychik на связи', ...open };
+  return { text: 'Команды Seriychik\n\n' + LIST.map(([k, d]) => `.${k} — ${d}`).join('\n'), ...open };
 }

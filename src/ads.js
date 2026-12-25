@@ -5,7 +5,7 @@ import { appUrl, botInfo, meta } from './bot.js';
 /* go: куда попадёт новый человек. Картинки лежат в public/promo: k.jpg — под стикер Premium, k-l.jpg — с именем бота */
 const F = '🔥 Зажечь огонёк', T = '🎄 Поставить ёлку';
 export const ADS = [
-  { k: 'fire', g: 'fire', name: 'Сколько дней', text: 'Сколько дней подряд вы пишете друг другу? Flamiq считает сам 🔥', btn: F },
+  { k: 'fire', g: 'fire', name: 'Сколько дней', text: 'Сколько дней подряд вы пишете друг другу? Seriychik считает сам 🔥', btn: F },
   { k: 'telegram', g: 'fire', name: 'Огоньки в Telegram', text: 'Огоньки теперь и в Telegram 🔥 Держите серию с друзьями в обычных чатах', btn: F },
   { k: 'names', g: 'fire', name: 'Список чатов', text: 'Огонёк прямо у имени друга: сразу видно, с кем ты на связи каждый день 🔥', btn: F },
   { k: 'ice', g: 'fire', name: 'Во льду', text: 'Промолчали день, и огонёк замёрз 🧊 Не дайте ему погаснуть', btn: F },

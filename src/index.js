@@ -4,7 +4,7 @@ import { ensureSetup, onUpdate, botInfo, meta, profileUrl } from './bot.js';
 import { api } from './api.js';
 import { ensurePack } from './emoji.js';
 import { ensureStickers } from './stickers.js';
-import { ensureKids } from './kids.js';
+import { ensureKids, ensureNames } from './kids.js';
 import { step as sendMail } from './mail.js';
 import { loadNext } from './shop.js';
 export { Userbot } from './userbot.js';
@@ -26,11 +26,11 @@ export default {
       if (url.pathname.startsWith('/api/')) return await api(env, req, url, later);
       /* «Скачать» в рекламной панели: Telegram просит эти заголовки */
       const ad = /^\/s\/promo\/([a-z]{2,12}(?:-l)?\.(?:jpg|mp4))$/.exec(url.pathname);
-      if (ad) { const r = await env.ASSETS.fetch(new Request(`${env.PUBLIC_URL}/promo/${ad[1]}`)); if (!r.ok) return new Response('Нет такого файла', { status: 404 }); const h = new Headers(r.headers); h.set('content-disposition', `attachment; filename="flamiq-${ad[1]}"`); h.set('access-control-allow-origin', 'https://web.telegram.org'); return new Response(r.body, { headers: h }); }
+      if (ad) { const r = await env.ASSETS.fetch(new Request(`${env.PUBLIC_URL}/promo/${ad[1]}`)); if (!r.ok) return new Response('Нет такого файла', { status: 404 }); const h = new Headers(r.headers); h.set('content-disposition', `attachment; filename="seriychik-${ad[1]}"`); h.set('access-control-allow-origin', 'https://web.telegram.org'); return new Response(r.body, { headers: h }); }
       const card = /^\/s\/([A-Za-z0-9]{20})\.jpg$/.exec(url.pathname);
       if (card) {
         const r = await env.DB.prepare('SELECT data FROM cards WHERE id=?').bind(card[1]).first(); if (!r) return new Response('Карточка устарела', { status: 404 });
-        return new Response(new Uint8Array(r.data), { headers: { 'content-type': 'image/jpeg', 'cache-control': 'public, max-age=86400', 'x-content-type-options': 'nosniff', 'access-control-allow-origin': 'https://web.telegram.org', ...(url.searchParams.has('dl') && { 'content-disposition': 'attachment; filename="flamiq.jpg"' }) } });
+        return new Response(new Uint8Array(r.data), { headers: { 'content-type': 'image/jpeg', 'cache-control': 'public, max-age=86400', 'x-content-type-options': 'nosniff', 'access-control-allow-origin': 'https://web.telegram.org', ...(url.searchParams.has('dl') && { 'content-disposition': 'attachment; filename="seriychik.jpg"' }) } });
       }
       const gift = /^\/g\/(\d{5,25}|[A-Za-z]{3,40}-\d{1,7})$/.exec(url.pathname);
       if (gift) {
@@ -47,7 +47,7 @@ export default {
       const prof = /^\/u\/([A-Za-z0-9]{10})$/.exec(url.pathname);
       if (prof) {
         const u = await bySlug(env, prof[1]); if (!u) return new Response('Профиль не найден', { status: 404, headers: { 'content-type': 'text/plain; charset=utf-8' } });
-        const name = esc(u.first_name), to = esc(await profileUrl(env, u)), t = `${name} держит огонёк во Flamiq`, d = 'Пишите друг другу каждый день, и он не погаснет';
+        const name = esc(u.first_name), to = esc(await profileUrl(env, u)), t = `${name} держит огонёк в Seriychik`, d = 'Пишите друг другу каждый день, и он не погаснет';
         return new Response(`<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${t}</title><meta property="og:title" content="${t}"><meta property="og:description" content="${d}"><meta property="og:image" content="${env.PUBLIC_URL}/og.jpg"><meta name="twitter:card" content="summary_large_image"><link rel="stylesheet" href="/style.css"></head><body><main class="empty"><img src="/flame-big.webp" alt="" style="width:min(70vw,300px)"><h1>${t}</h1><p class="dim">${d}</p><a class="btn" style="text-decoration:none" href="${to}">Открыть в Telegram</a></main></body></html>`, { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'content-security-policy': "default-src 'self'; style-src 'self' 'unsafe-inline'" } });
       }
       if (url.pathname === '/health') {
@@ -69,6 +69,7 @@ export default {
     await ensurePack(env).catch(e => console.warn('pack', e.message));
     await ensureStickers(env).catch(e => console.warn('stickers', e.message));
     await ensureKids(env).catch(e => console.warn('kids', e.message));
+    await ensureNames(env).catch(e => console.warn('names', e.message));
     await sendMail(env).catch(e => console.warn('mail', e.message));
     await loadNext(env).catch(e => console.warn('shop', e.message));
     if (min % 5 === 0) await cron(env);

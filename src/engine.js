@@ -172,7 +172,7 @@ export async function syncName(env, uid, force) {
   const cur = await tg(env, 'getBusinessConnection', { business_connection_id: c.id });
   if (!cur.ok) return 'fail';
   if (!cur.result.rights?.can_edit_name) return me.ub_on ? viaUserbot() : 'noright';
-  const u = cur.result.user, first = u.first_name || '', last = u.last_name || '', [nf, nl] = compose(first, last, tag, me.tag_pos, 'Flamiq');
+  const u = cur.result.user, first = u.first_name || '', last = u.last_name || '', [nf, nl] = compose(first, last, tag, me.tag_pos, 'Seriychik');
   if (first !== nf || last !== nl) {
     const r = await tg(env, 'setBusinessAccountName', { business_connection_id: c.id, first_name: nf, last_name: nl });
     if (!r.ok) return 'fail';

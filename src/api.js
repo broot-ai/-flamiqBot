@@ -60,7 +60,7 @@ export async function api(env, req, url, later = p => p) {
   const path = url.pathname.slice(5), post = req.method === 'POST'; if (u.start) await Ads.came(env, me, u.start);
   if (path === 'admin/channel' && isAdmin(env, me.id)) { const r = await channelAdmin(env, post ? (await req.json().catch(() => ({}))).must : undefined); return r.error ? bad(r.error) : json(r); }
   /* Удалить свои данные можно и без подписки */
-  if (path !== 'delete') { const g = await gate(env, me.id, url.searchParams.has('fresh')); if (g) return json({ error: 'Подпишитесь на канал Flamiq.', gate: g.link }, 403); }
+  if (path !== 'delete') { const g = await gate(env, me.id, url.searchParams.has('fresh')); if (g) return json({ error: 'Подпишитесь на канал Seriychik.', gate: g.link }, 403); }
   if (path === 'admin/emoji' && isAdmin(env, me.id)) {
     if (post) {
       const { k, v } = await req.json().catch(() => ({})), { pack } = await emojis(env); if (!SLOTS[k]) return bad('Нет такого эмодзи.');

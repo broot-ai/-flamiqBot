@@ -5,7 +5,7 @@ import { give } from './points.js';
 import { meta } from './bot.js';
 import { shop } from './shop.js';
 /* Два вида покупки. Подарок другу: человек платит звёздами боту, бот тут же отправляет настоящий подарок Telegram.
-   Игрушка на ёлку (tree=1): висит только на ёлке во Flamiq, звёзды остаются на балансе бота, в профиль ничего не уходит.
+   Игрушка на ёлку (tree=1): висит только на ёлке в Seriychik, звёзды остаются на балансе бота, в профиль ничего не уходит.
    Заказ идёт по шагам: new → paid → sending → sent. Не вышло — refund → refunded.
    Если Telegram не ответил, подарок мог уйти: статус check, решает владелец, второй раз сами не шлём и звёзды не возвращаем. */
 const LIVE = 30 * 6e4, FRESH = 864e5;
@@ -38,7 +38,7 @@ export async function giftFile(env, id) {
 export async function order(env, me, f, gift, text = '', t = null) {
   const g = (await (t ? shop(env) : catalog(env))).find(x => x.id === gift); if (!g) return { error: 'Этот подарок закончился. Выберите другой.' };
   if (t?.stars && t.stars !== g.stars) return { error: 'Цена изменилась. Откройте ёлку заново.' };
-  const p = t ? t.peer : await E.getUser(env, E.other(f, me.id)); if (!p) return { error: 'Друг удалил аккаунт во Flamiq.' };
+  const p = t ? t.peer : await E.getUser(env, E.other(f, me.id)); if (!p) return { error: 'Друг удалил аккаунт в Seriychik.' };
   const n = await env.DB.prepare('SELECT COUNT(*) n FROM gifts WHERE uid=? AND created>?').bind(me.id, Date.now() - 36e5).first(); if (n.n >= 40) return { error: 'Слишком много попыток. Попробуйте через час.' };
   const id = rid(16), now = Date.now(); text = [...String(text || '').replace(/\s+/g, ' ').trim()].slice(0, 80).join('');
   await env.DB.prepare('INSERT INTO gifts(id,uid,peer,flame,gift,stars,text,created,updated,tree,anon,a,y,e,kind) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)').bind(id, me.id, p.id, f?.id || '', g.id, g.stars, text, now, now, t ? 1 : 0, t?.anon ? 1 : 0, t?.a ?? null, t?.y ?? null, g.e, g.kind).run();

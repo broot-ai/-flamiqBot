@@ -31,6 +31,14 @@ async function grow(env, key, { main, alt, dir, list, type, title }) {
   const all = (await tg(env, 'getStickerSet', { name: st.name })).result?.stickers.slice(st.base) || []; if (all.length < list.length) return null; /* набор ещё не обновился */
   return { st, all, save, own: st.name !== main };
 }
+/* Бота переименовали: заголовки наборов и имя должны совпадать с новым. Адреса наборов Telegram менять не даёт */
+export async function ensureNames(env) {
+  const bot = (await botInfo(env)).username, stk = await meta(env, 'stk'), pack = JSON.parse(await meta(env, 'pack') || 'null'); if (!bot || !stk || !pack || await meta(env, 'named') === JSON.stringify(bot)) return;
+  const at = Number(await meta(env, 'namedat')) || 0; if (Date.now() - at < 36e5) return; await put(env, 'namedat', Date.now());
+  const r = [await tg(env, 'setStickerSetTitle', { name: stk, title: `Серийчик @${bot}` }), await tg(env, 'setStickerSetTitle', { name: pack.name, title: `Серийчик @${bot}` })];
+  const n = await tg(env, 'getMyName'); if (n.ok && /flamiq/i.test(n.result.name || '')) r.push(await tg(env, 'setMyName', { name: n.result.name.replace(/flamiq/gi, 'Seriychik') }));
+  if (r.every(x => x.ok)) await put(env, 'named', bot); else await put(env, 'namederr', r.map(x => x.description || 'ok').join(' | '));
+}
 export async function ensureKids(env) {
   if (!env.ASSETS) return; const bot = (await botInfo(env)).username, main = await meta(env, 'stk'), pack = JSON.parse(await meta(env, 'pack') || 'null'); if (!bot || !main || !pack) return;
   const e = await grow(env, 'kidemo', { main: pack.name, alt: `seriychik_emoji_by_${bot}`, dir: 'emoji', list: Object.entries(KIDS).map(([k, v]) => [k, v[1]]), type: 'custom_emoji', title: `Серийчик @${bot}` });
