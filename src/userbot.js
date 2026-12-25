@@ -170,7 +170,7 @@ export class Userbot {
   }
   async signedIn() {
     const c = this.c, { Api } = this.lib, me = await c.getMe();
-    if (Number(me.id) !== this.d.uid) { await c.invoke(new Api.auth.LogOut()).catch(() => {}); await this.wipe(); return { fail: 'Это другой аккаунт. Входите в тот, из которого открыли бота.' }; }
+    if (Number(me.id) !== this.d.uid) { await c.invoke(new Api.auth.LogOut()).catch(() => {}); await this.wipe(); await this.tick('чужой'); const own = (await E.getUser(this.env, this.d.uid))?.first_name; return { fail: `Это другой аккаунт. Вход подтвердил «${String(me.firstName || 'без имени').slice(0, 40)}», а нужен «${own || 'тот, из которого открыли бота'}». Ничего не подключено, лишний вход закрыт.` }; }
     await this.tick('ok:' + (this.d.byQr ? 'qr' : this.d.via || 'код')); this.d = { uid: this.d.uid, stage: 'on', apiId: this.d.apiId, apiHash: this.d.apiHash, phone: this.d.phone, session: c.session.save(), seen: Date.now() }; await this.save();
     await this.env.DB.prepare('UPDATE users SET ub_on=1 WHERE id=?').bind(this.d.uid).run();
     await this.drop(); this.lastSync = 0; await this.st.setAlarm(Date.now() + 500);

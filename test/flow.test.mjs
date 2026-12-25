@@ -123,7 +123,7 @@ test('вход без кода: QR с переездом между сервер
   const qr = () => t.api(2, 'ub', { op: 'qr' }); let r = await qr(); assert.equal(r.stage, 'qr'); assert.equal(r.url, 'tg://login?token=-_8B'); assert.ok(x.u.c); assert.equal((await qr()).url, r.url);
   step = 1; x.log.handler({ className: 'UpdateLoginToken' }); r = await qr(); assert.equal(r.stage, 'on'); assert.equal(sw, 4); assert.ok(!x.u.c); assert.equal(t.env.DB.raw.prepare("SELECT v FROM meta WHERE k='ub:ok:qr'").get().v, '1');
   await t.api(2, 'ub', { op: 'logout' }); step = 0; await qr(); step = 2; x.log.handler({ className: 'UpdateLoginToken' }); assert.equal((await qr()).stage, 'password'); assert.equal((await t.api(2, 'ub', { op: 'password', password: 'ok' })).stage, 'on');
-  await t.api(2, 'ub', { op: 'logout' }); step = 0; await qr(); await x.u.alarm(); assert.ok(!x.u.c); step = 1; x.me.id = 9n; assert.match((await qr()).error, /другой аккаунт/); x.me.id = 2n;
+  await t.api(2, 'ub', { op: 'logout' }); step = 0; await qr(); await x.u.alarm(); assert.ok(!x.u.c); step = 1; x.me.id = 9n; assert.match((await qr()).error, /другой аккаунт.*«Аня».*«U2»/); x.me.id = 2n;
   next = { className: 'auth.CodeTypeSms' }; r = await t.api(2, 'ub', { op: 'start', phone: '79001112233' }); assert.deepEqual([r.stage, r.via, r.next], ['code', 'app', 'sms']); assert.match((await t.api(2, 'ub', { op: 'resend' })).error, /Подождите/); at('2026-12-25T10:02:00Z'); r = await t.api(2, 'ub', { op: 'resend' }); assert.deepEqual([r.stage, r.via], ['code', 'sms']); assert.equal(x.log.at(-1)[0], 'ResendCode');
 });
 test('погасший огонёк: видно, кто молчал; фото доступны только паре', async () => {
