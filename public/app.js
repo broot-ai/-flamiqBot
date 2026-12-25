@@ -204,7 +204,7 @@ function awards() {
   ${GR.special()}
   <h2>Огоньки во льду</h2><p class="dim small">Возьмите любой пальцем и покрутите.</p>
   <div class="aw">${AW.map(n => `<div class="cell" role="button" tabindex="0" data-n="${n}" data-free="${have.has(n) ? 1 : 0}">${award(n, have.has(n))}<b>${NAMES[n]}</b><span class="dim small">${have.has(n) ? 'Ваш' : pts(P.cost[n])}</span></div>`).join('')}</div>`;
-  root.querySelectorAll('.cell').forEach(c => grabbable(c, hap, awardSheet)); setTimeout(() => { if (tab === 'awards' && !open) warmUp(have.size); }, 500);
+  root.querySelectorAll('.aw .cell').forEach(c => grabbable(c, hap, awardSheet)); GR.wire(root); setTimeout(() => { if (tab === 'awards' && !open) warmUp(have.size); }, 500);
 }
 function awardSheet(c) {
   const n = +c.dataset.n, a = S.awards.find(x => x.n === n), left = S.points.cost[n] - S.points.total; hap();

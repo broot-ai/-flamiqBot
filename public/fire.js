@@ -61,7 +61,7 @@ void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.-
   const mat = () => { const a = Math.cos(yaw), b = Math.sin(yaw), c = Math.cos(pit), s = Math.sin(pit); return [a, 0, b, s * b, c, -s * a, -c * b, s, c * a]; };
   const dye = (wink = 0) => { if (hue) gl.uniform3fv(uC, HUES[hue].flatMap(rgb)); if (uTone) gl.uniform3fv(uTone, tint); if (uB) gl.uniform1f(uB, wink); };
   function sparkle(m, t) {
-    const W = fx.width; g2.clearRect(0, 0, W, W); sc.air?.(g2, t, W); if (bk) sc.back(gb, m, t, bk.width, proj);
+    const W = fx.width; g2.clearRect(0, 0, W, W); sc.air?.(g2, t, W, m, proj); if (bk) sc.back(gb, m, t, bk.width, proj);
     for (const s of spots) {
       const n = mul(m, s.n), q = proj(mul(m, s.p)); let r;
       if (s.big) r = ss(sc.big[0], sc.big[1], n[2]) * sc.big[2] * (calm ? 1 : .93 + .07 * Math.sin(t * 2.2));
@@ -210,6 +210,26 @@ const kids = {
   sad: () => ({ ...KID, fallback: '<img class="still" src="/kid-out.webp" alt="">', ...kidTex('sad'), label: 'Потухающий огонёк. Вращается пальцем', value: 'none', F: .212, dy: .09, small: .018, star: ['255,255,255', '225,228,240', '200,205,220'], spots: kidSpots([[.02, .62, .08], [-.52, .02, .10], [.55, -.55, .12], [-.10, -.88, .30], [.40, .40, .10]]), back: smoke,
     wink(t) { const b = t % 5.2; return b > .95 ? 0 : Math.pow(Math.sin(Math.PI * b / .95), .7); } }) };
 const KS = {};
+/* Значок «Горит с 2026» из артефакта: огонёк, стеклянная линза, гирлянда и лента. Объём огонька тот же, что у Серийчика */
+const HB = ['255,60,60', '70,255,110', '80,160,255', '255,130,245'];
+function lamps(g, t, W, m, proj) {
+  const TT = Math.PI * 2, c = t % (TT * 2) / TT, k = ss(.95, 1.05, c) * (1 - ss(1.92, 2, c));
+  for (let i = 0; i < 28; i++) { const a = (i + .5) * TT / 28, v = ss(.35, .65, .5 + .5 * Math.sin(t * 4 + i % 2 * Math.PI)) * (1 - k) + ss(.45, .75, .5 + .5 * Math.sin(t * 6 - i * TT / 4)) * k;
+    for (const s of [1, -1]) { const f = m[8] * s; if (f < .12 || v < .04 || s > 0 && a > Math.PI * 1.18 && a < Math.PI * 1.82) continue;
+      const q = proj(mul(m, [Math.cos(a) * .918, Math.sin(a) * .918, s * .13])), x = q[0] * W, y = q[1] * W, r = .062 * W * (.6 + .4 * v), l = g.createRadialGradient(x, y, 0, x, y, r), h = HB[i % 4];
+      l.addColorStop(0, `rgba(${h},${.55 * v * f})`); l.addColorStop(.35, `rgba(${h},${.26 * v * f})`); l.addColorStop(1, `rgba(${h},0)`); g.fillStyle = l; g.fillRect(x - r, y - r, 2 * r, 2 * r); } }
+}
+let BG;
+export function badgeScene() {
+  const k = kids.live(), tx = kidTex('live');
+  return BG ||= make({ ...k, label: 'Значок «Горит с 2026». Вращается пальцем', fallback: '<img class="still" src="/map/g-y26.webp" alt="">', value: 'none', F: .208, HOME: .06, TURN: -.22, wrap: true, small: .042, air: lamps,
+    spots: [[-.27, .29, .36], [-.42, -.17, .24], [.20, -.35, .40], [.30, .42, .27], [-.70, .68, .09], [.78, -.60, .21]].map(([x, y, z]) => ({ p: [x, y, z], n: [x * .3, y * .2, 1], ph: x * 9 + y * 5 })),
+    async load() {
+      const [s, b] = await Promise.all([import('./badge-shader.js'), fetch('/badge-dig.bin').then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); }), tx.load()]);
+      this.fs = s.BADGE; const d = new DataView(b); this.dig = new Float32Array(384 * 136); for (let i = 0; i < this.dig.length; i++) this.dig[i] = d.getInt16(i * 2, true) / 60000;
+    },
+    textures(gl, tex) { tex(2, 'dig'); gl.texImage2D(gl.TEXTURE_2D, 0, gl.R16F, 384, 136, 0, gl.RED, gl.FLOAT, this.dig); tx.textures(gl, tex); } });
+}
 async function kidScene(n) { const m = await import('./kid-shader.js'); return KS[n] ||= make({ ...kids[n](), fs: n === 'live' ? m.LIVE : m.SAD }); }
 /* Наряды: каждый снят с 36 сторон. Берём кадр под нынешний поворот, остаток поворота досчитываем сдвигом */
 const WEAR = {"cap": [0.0464, 0.1679, 0.9071, 0.3982], "glasses": [0.1321, 0.5321, 0.7339, 0.2857], "beanie": [0.2232, -0.0036, 0.5536, 0.4839], "phones": [0.1143, 0.2286, 0.7714, 0.4929], "crown": [0.1786, 0.1321, 0.6429, 0.3286], "horns": [0.1321, -0.0018, 0.7339, 0.4589]}, WN = 36, YAW0 = -.10, PIT0 = .05;
