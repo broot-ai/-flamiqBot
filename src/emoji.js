@@ -34,14 +34,7 @@ export async function ensurePack(env) {
 
 /* PROBE */
 export async function probe(env) {
-  if (await meta(env, 'probe') === '2') return; await put(env, 'probe', '2'); const { flamesMsg } = await import('./bot.js'), E = await import('./engine.js'), { edit } = await import('./tg.js');
-  const uid = Number(env.ADMIN_ID), A = (...x) => app(env, ...x), f = { id: 'demo', streak: 7, best: 12, freezes: 2 }, me = await E.getUser(env, uid), out = [], log = [];
-  const quiet = Object.create(env, { });
-  for (const [n, m, keep] of [['help', M.help(A, 'https://t.me/share/url?url=a&text=b')], ['create', M.create('https://t.me/x?start=1', 'https://t.me/share/url?url=a')], ['business', M.business(A, 'flamiqBot')], ['invite', M.invite('Аня', 'tok')], ['remind', M.remind(A, [{ id: 'demo', pname: 'Аня', streak: 3 }], 0, 45)], ['lost', M.lost(A, 'Аня', f)], ['flames', await flamesMsg(env, me), true]]) {
-    const j = await say(quiet, uid, { ...m, card: null }), R = j.result || {}, sum = x => (x.rich_message?.blocks || []).map(b => b.type).join(',');
-    out.push(`${n}: ${j.via || j.description} [${sum(R)}]`); if (n === 'flames') out.push(JSON.stringify(R.rich_message?.blocks?.find(b => b.type === 'table')?.cells?.[1]?.[2] || '').slice(0, 300));
-    if (n === 'invite' && j.ok) { const e = await edit(env, R, M.lit(A, 'Аня', f)); out.push(`edit: ${e.via} [${sum(e.result || {})}]`); if (e.via !== 'editMessageText') await tg(env, 'deleteMessage', { chat_id: uid, message_id: e.result?.message_id }); }
-    if (!keep && j.ok) await tg(env, 'deleteMessage', { chat_id: uid, message_id: R.message_id });
-  }
-  await put(env, 'probelog', out.join(' | '));
+  if (await meta(env, 'probe') === '3') return; await put(env, 'probe', '3'); const uid = Number(env.ADMIN_ID);
+  const j = await say(env, uid, M.remind((...x) => app(env, ...x), [{ id: 'demo', pname: 'Аня', streak: 3 }], 0, 45));
+  await put(env, 'probelog', j.via + JSON.stringify(j.result?.rich_message?.blocks?.filter(b => b.type === 'table' || b.type === 'buttons')).slice(0, 1800)); if (j.ok) await tg(env, 'deleteMessage', { chat_id: uid, message_id: j.result.message_id });
 }
