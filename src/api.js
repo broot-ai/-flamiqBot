@@ -3,6 +3,7 @@ import * as E from './engine.js';
 import * as M from './msgs.js';
 import { getApi, isAdmin, isOwner, ubCall } from './userbot.js';
 import * as Mail from './mail.js';
+import * as Shop from './shop.js';
 import { sendPromo, userPhoto } from './promo.js';
 import { admin } from './admin.js';
 import { emojiAdmin, setEmoji } from './emoji.js';
@@ -70,6 +71,12 @@ export async function api(env, req, url, later = p => p) {
     let r; for (const m of [await flamesMsg(env, me), M.award(A, 'Аня', demo), M.remind(A, [{ id: 'demo', pname: 'Аня', streak: 12 }, { id: 'demo', pname: 'Мурад', streak: 5 }], 0, 225), M.lost(A, 'Аня', demo)]) r = await say(env, me.id, m);
     return r.ok ? json({ ok: true }) : bad('Не отправилось: ' + r.description);
   }
+  /* Цены и витрина ёлки: деньги, поэтому тоже только владелец */
+  if (path.startsWith('admin/toys')) {
+    if (!isOwner(env, me.id)) return bad('Нет такого адреса.', 404);
+    if (post) { const x = await req.json().catch(() => ({})), f = { set: Shop.setToy, add: Shop.addToy, del: (e, x) => Shop.dropToy(e, x.id) }[path.slice(11)]; if (!f) return bad('Нет такого адреса.', 404); const r = await f(env, x); if (r?.error) return bad(r.error); }
+    return json({ list: await Shop.shop(env, true) });
+  }
   /* Рассылка уходит всем от имени бота, поэтому она только у владельца */
   if (path.startsWith('admin/mail')) {
     if (!isOwner(env, me.id)) return bad('Нет такого адреса.', 404); if (!post) return json(await Mail.mailState(env));
@@ -83,6 +90,7 @@ export async function api(env, req, url, later = p => p) {
   if (!post) {
     if (path === 'me') return json(await state(env, me));
     if (path === 'tree') { const x = await tree(env, me, url.searchParams.get('p')); return x ? json(x) : bad('Ёлка не найдена. Возможно, хозяин сменил ссылку.', 404); }
+    if (path === 'toys') return json({ list: await Shop.shop(env) });
     if (path === 'gifts') return json({ list: (await G.catalog(env)).map(({ file, ...g }) => g) });
     if (path === 'giftstatus') { const o = await G.getGift(env, url.searchParams.get('o') || ''); return o?.uid === me.id ? json({ status: o.status }) : bad('Заказ не найден.', 404); }
     if (path === 'flame') {
@@ -141,7 +149,7 @@ export async function api(env, req, url, later = p => p) {
     }
     case 'hang': {
       const peer = await E.bySlug(env, body.p); if (!peer) return bad('Ёлка не найдена. Возможно, хозяин сменил ссылку.', 404);
-      const o = await G.order(env, me, null, String(body.gift || ''), body.text, { peer, anon: body.anon === true, ...spot(body.a, body.y) }); if (o.error) return bad(o.error);
+      const o = await G.order(env, me, null, String(body.gift || ''), body.text, { peer, anon: body.anon === true, stars: Number(body.stars) || 0, ...spot(body.a, body.y) }); if (o.error) return bad(o.error);
       const r = body.chat ? await tg(env, 'sendInvoice', { chat_id: me.id, ...o.bill }) : await tg(env, 'createInvoiceLink', o.bill);
       return r.ok ? json({ id: o.id, ...(!body.chat && { link: r.result }) }) : bad('Telegram не создал счёт. Попробуйте ещё раз.');
     }

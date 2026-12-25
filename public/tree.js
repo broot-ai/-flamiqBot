@@ -14,6 +14,7 @@ function free(list, sc, front) {
     const d = Math.min(.5, ...P.map(q => Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]))); if (d > top) { top = d; best = t; } }
   return best || { a: Math.PI / 2, y: -.2 };
 }
+const ONLY = `<p class="only"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.800 7 8.500h2.200L5.300 14h2.500L3.500 19.500h7V22h3v-2.500h7L16.200 14h2.500l-3.900-5.500H17z" fill="currentColor"/></svg>Подарки висят только на ёлке. В профиле Telegram они не отображаются.</p>`;
 export function treePage(c, root, slug) {
   const { call, esc, inits, sheet, closeSheet, hap, toast, run, pts, STAR, gan, invoice, share, ask, tgLink } = c;
   let T = null, sc = null, G = null, ghost = null, live = true, list = [];
@@ -85,7 +86,7 @@ export function treePage(c, root, slug) {
     try { G ||= await c.catalog(); } catch (e) { toast(e.message); return body(); } if (!live) return;
     if (!G.length) { toast('Telegram сейчас не отдаёт подарки. Попробуйте позже.'); return body(); }
     ghost?.el.remove(); ghost = null;
-    box.innerHTML = `<div class="pan half"><div class="phead"><button class="x" data-y="cancel" aria-label="Закрыть">×</button><b>Выберите игрушку</b></div><p class="dim small mid">Украсит ${T.self ? 'вашу ёлку' : 'ёлку: ' + esc(T.name)}. В профиль Telegram не приходит.</p><div class="ggrid">${G.map(g => `<button data-y="pick" data-k="${g.id}" aria-label="Игрушка ${esc(g.e)}, ${g.stars} звёзд">${gan(g)}<span class="price">${STAR}${g.stars}</span></button>`).join('')}</div></div>`; showGifts(box);
+    box.innerHTML = `<div class="pan half"><div class="phead"><button class="x" data-y="cancel" aria-label="Закрыть">×</button><b>Выберите игрушку</b></div>${ONLY}${[['Коллекционные', G.filter(g => g.nft)], ['Обычные', G.filter(g => !g.nft)]].map(([h, l], i, a) => l.length ? `${a.every(x => x[1].length) ? `<h3 class="gh3">${h}</h3>` : ''}<div class="ggrid">${l.map(g => `<button data-y="pick" data-k="${g.id}" aria-label="Игрушка ${esc(g.name || g.e)}, ${g.stars} звёзд"${g.nft ? ' class="nft"' : ''}>${gan(g)}${g.name ? `<span class="gname">${esc(g.name)}</span>` : ''}<span class="price">${STAR}${g.stars}</span></button>`).join('')}</div>` : '').join('')}</div>`; showGifts(box);
   }
   function place(g) {
     hap('medium'); stopGifts(); const p = free(list, sc, true); ghost = { ...p, gift: g.id, kind: g.kind, e: g.e }; ghost.el = toyEl(ghost); ghost.el.classList.add('ghost'); sc.el.querySelector('.toys').append(ghost.el);
@@ -96,10 +97,10 @@ export function treePage(c, root, slug) {
     $('.ybody').innerHTML = `<div class="pan"><div class="phead"><button class="x" data-y="deco" aria-label="Назад">‹</button><b>Повесьте на ветку</b></div><p class="dim small mid">Тяните игрушку пальцем. Ёлку можно крутить.</p>
       <label class="fld"><span>Пожелание. Его увидят все, кто откроет ёлку</span><input name="wish" maxlength="80" placeholder="С Новым годом!" enterkeyhint="done"></label>
       ${T.self ? '' : '<button class="row anon" role="switch" aria-checked="false" data-y="anon"><span class="t">Скрыть моё имя</span><span class="sw"></span></button>'}
-      <button class="btn" data-y="buy" data-k="${g.id}">Повесить за ${g.stars} ${STAR}</button>${T.self ? '' : `<p class="dim small mid" style="margin:10px 0 0">Вам +${pts(g.stars)} к наградам.</p>`}</div>`;
+      <button class="btn" data-y="buy" data-k="${g.id}">Повесить за ${g.stars} ${STAR}</button><p class="dim small mid" style="margin:10px 0 0">Висит только на ёлке, в профиле не отображается.${T.self ? '' : ` Вам +${pts(g.stars)} к наградам.`}</p></div>`;
   }
   async function buy(b) {
-    const g = G.find(x => x.id === b.dataset.k), x = ghost, st = await invoice(b, chat => call('hang', { p: T.slug, gift: g.id, a: x.a, y: x.y, text: $('[name=wish]')?.value || '', anon: $('[data-y=anon]')?.getAttribute('aria-checked') === 'true', ...(chat && { chat: true }) }));
+    const g = G.find(x => x.id === b.dataset.k), x = ghost, st = await invoice(b, chat => call('hang', { p: T.slug, gift: g.id, stars: g.stars, a: x.a, y: x.y, text: $('[name=wish]')?.value || '', anon: $('[data-y=anon]')?.getAttribute('aria-checked') === 'true', ...(chat && { chat: true }) }));
     if (st === 'cancelled') return; if (st === 'chat') { toast('Счёт отправлен в чат с ботом'); return body(); }
     await load(); if (st === 'sent') { hap('ok'); const n = list.find(t => t.mine && Math.abs(t.a - x.a) < .01) || list[0]; if (n) { sc.face(n.a); n.el.classList.add('pop'); } toast('Готово! Игрушка на ёлке'); } else if (st === 'refunded') { hap('err'); toast('Игрушка не повисла, звёзды вернулись'); } else toast('Вешаем игрушку. Скоро появится на ёлке');
   }

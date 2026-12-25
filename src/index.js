@@ -5,6 +5,7 @@ import { api } from './api.js';
 import { ensurePack } from './emoji.js';
 import { ensureStickers } from './stickers.js';
 import { step as sendMail } from './mail.js';
+import { loadNext } from './shop.js';
 export { Userbot } from './userbot.js';
 
 /* Лишние пробелы и переносы при вставке токена не должны ломать бота */
@@ -27,7 +28,7 @@ export default {
         const r = await env.DB.prepare('SELECT data FROM cards WHERE id=?').bind(card[1]).first(); if (!r) return new Response('Карточка устарела', { status: 404 });
         return new Response(new Uint8Array(r.data), { headers: { 'content-type': 'image/jpeg', 'cache-control': 'public, max-age=86400', 'x-content-type-options': 'nosniff', 'access-control-allow-origin': 'https://web.telegram.org', ...(url.searchParams.has('dl') && { 'content-disposition': 'attachment; filename="flamiq.jpg"' }) } });
       }
-      const gift = /^\/g\/(\d{5,25})$/.exec(url.pathname);
+      const gift = /^\/g\/(\d{5,25}|[A-Za-z]{3,40}-\d{1,7})$/.exec(url.pathname);
       if (gift) {
         const { giftFile } = await import('./gifts.js'), x = await giftFile(env, gift[1]); if (!x) return new Response('Нет такого подарка', { status: 404 });
         return new Response(x.data, { headers: { 'content-type': x.type, 'cache-control': 'public, max-age=2592000, immutable', 'x-content-type-options': 'nosniff' } });
@@ -64,6 +65,7 @@ export default {
     await ensurePack(env).catch(e => console.warn('pack', e.message));
     await ensureStickers(env).catch(e => console.warn('stickers', e.message));
     await sendMail(env).catch(e => console.warn('mail', e.message));
+    await loadNext(env).catch(e => console.warn('shop', e.message));
     if (min % 5 === 0) await cron(env);
   }
 };

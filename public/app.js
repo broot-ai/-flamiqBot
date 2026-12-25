@@ -1,6 +1,6 @@
 import { flame, cube, icon, NAMES, award } from './fire.js';
 import { grabbable, letGo, warmUp } from './grab.js';
-import { showGifts, stopGifts, loopGift } from './anim.js';
+import { showGifts, stopGifts, loopGift, still } from './anim.js';
 import { treePage } from './tree.js';
 import { helps } from './help.js';
 import { TEMPLATES, render as paint } from './story.js';
@@ -174,7 +174,7 @@ function giftSheet(g) {
 /* ---- ёлка ---- */
 const pics = new Map(), pic = p => { if (!pics.has(p)) pics.set(p, fetch('/api/' + p, { headers: { 'x-init-data': tg?.initData || '' } }).then(async r => r.status === 200 ? URL.createObjectURL(await r.blob()) : null).catch(() => null)); return pics.get(p); };
 const tgLink = u => tg?.openTelegramLink ? tg.openTelegramLink(u) : window.open(u);
-const fir = slug => { Y = treePage({ call, esc, inits, sheet, closeSheet, hap, toast, run, pts, STAR, gan, invoice, ask, tgLink, pic, share: T => tgLink(T.share), catalog: async () => GL?.length ? GL : GL = (await call('gifts')).list, story: async (cv, T) => {
+const fir = slug => { Y = treePage({ call, esc, inits, sheet, closeSheet, hap, toast, run, pts, STAR, gan, invoice, ask, tgLink, pic, share: T => tgLink(T.share), catalog: async () => (await call('toys')).list, story: async (cv, T) => {
   if (!can('7.8') || !tg.shareToStory) throw new Error('Обновите Telegram, чтобы выкладывать сторис.');
   const blob = await new Promise(r => cv.toBlob(r, 'image/jpeg', .9)); let r; try { r = await fetch('/api/card', { method: 'POST', headers: { 'x-init-data': tg?.initData || '', 'content-type': 'image/jpeg' }, body: blob }); } catch { throw new Error('Нет связи. Проверьте интернет и попробуйте ещё раз.'); }
   const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || 'Не удалось подготовить картинку.'); const prem = !!tg.initDataUnsafe?.user?.is_premium;
@@ -277,6 +277,7 @@ const IC = {
   mega: ['#2aabee', '<path d="M4 9.500v5h3l7.500 4.500V5L7 9.500Z"/><path d="M17.500 9a4.500 4.500 0 0 1 0 6" fill="none" stroke="#fff" stroke-width="2.200" stroke-linecap="round"/>'],
   info: ['#5ac8fa', '<circle cx="12" cy="6.500" r="1.700"/><path d="M12 11v7.500" stroke="#fff" stroke-width="3" stroke-linecap="round"/>'],
   brush: ['#ff375f', '<path d="M14.500 4.200 19.800 9.500 11 18.300 5.700 13ZM5 14.500l4.500 4.500c-1.200 1.500-3.500 2-6 1.500-.5-2.500 0-4.800 1.500-6Z"/>'],
+  gift: ['#ff375f', GIFT],
   mail: ['#0a84ff', '<path d="M21.500 3.300 2.800 10.600c-.9.4-.9 1.600.1 1.900l4.700 1.500 1.800 5.700c.3.9 1.400 1.100 2 .4l2.600-2.700 4.600 3.400c.7.5 1.700.1 1.900-.7l3-15.400c.2-1-.9-1.800-2-1.400ZM9 13.300l8.600-5.500-6.900 6.900-.3 2.600Z"/>'],
   shield: ['#5e5ce6', '<path d="M12 2.500 20 5.500v6c0 5-3.300 8.500-8 10-4.700-1.500-8-5-8-10v-6Z"/>'],
   globe: ['#8e8e93', '<circle cx="12" cy="12" r="8" fill="none" stroke="#fff" stroke-width="2"/><path d="M12 7.500V12l3 2" fill="none" stroke="#fff" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round"/>'] };
@@ -332,12 +333,25 @@ const watch = () => document.querySelectorAll('[data-u]:not([data-w])').forEach(
 const drawMust = () => { const e = $('#am'); if (e && A.ch) e.innerHTML = tog('must', 'Обязательная подписка', 'must', A.ch.must, 'mega'); };
 const channelSheet = () => sheet(`<h2>Сначала подключите канал</h2><p>Telegram покажет боту, кто подписан, только если бот — администратор канала.</p><ol><li>Нажмите кнопку ниже и выберите канал Flamiq.</li><li>Подтвердите. Права можно оставить самые простые.</li><li>Вернитесь и нажмите «Проверить».</li></ol><button class="btn" data-a="channel" data-k="${esc(A.ch?.add || 'https://t.me/' + S.bot)}">Добавить бота в канал</button><button class="btn alt" data-a="mustcheck">Проверить</button><p class="dim small mid" style="margin-top:12px">Бот уже администратор? Перешлите ему любой пост из канала.</p>`);
 async function adminPage() {
-  root.innerHTML = `<h1 class="mid">Админка</h1><div class="tiles" id="as"></div>${S.me.owner ? `<div class="box"><button class="row" data-a="mail">${tile('mail')}<span class="t">Рассылка</span>${ARR}</button></div>` : ''}<div class="box" id="am"></div><input id="aq" class="search" type="search" placeholder="@username, имя или ID" value="${esc(A.q)}" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="search" aria-label="Поиск">
+  root.innerHTML = `<h1 class="mid">Админка</h1><div class="tiles" id="as"></div>${S.me.owner ? `<div class="box"><button class="row" data-a="mail">${tile('mail')}<span class="t">Рассылка</span>${ARR}</button><button class="row" data-a="toys">${tile('gift')}<span class="t">Подарки и цены на ёлке</span>${ARR}</button></div>` : ''}<div class="box" id="am"></div><input id="aq" class="search" type="search" placeholder="@username, имя или ID" value="${esc(A.q)}" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="search" aria-label="Поиск">
     <div class="seg" id="at"></div><div class="tpls" id="ao"></div><div id="al"></div>`;
   $('#aq').oninput = e => { clearTimeout(aT); aT = setTimeout(() => { A.q = e.target.value; A.page = 0; adminList(true); }, 300); };
   drawMust(); call('admin/channel').then(x => { A.ch = x; drawMust(); }).catch(() => {});
   call('admin/stats').then(x => { const e = $('#as'); if (e) e.innerHTML = [[x.users, 'всего людей'], ['+' + x.fresh, 'новых за сутки'], [x.day, 'заходили сегодня'], [x.week, 'за неделю'], [x.burning, 'огоньков горит'], [x.frozen, 'во льду'], [x.longest, 'самая долгая серия'], [x.biz, 'серия растёт сама'], [x.ub, 'огонёк у имён'], [x.blocked, 'остановили бота'], [x.gifts, 'подарков подарено'], [x.toys, 'игрушек на ёлках'], ...(x.stars == null ? [] : [[x.stars, 'звёзд у бота']])].map(([n, t]) => `<div><b>${n}</b><span class="dim small">${t}</span></div>`).join(''); }).catch(e => toast(e.message));
   await adminList(true);
+}
+/* ---- подарки на ёлке: цены, показ и коллекционные по ссылке ---- */
+let TL = null;
+async function toysPage(fresh) {
+  if (!fresh) { root.innerHTML = '<div class="sk"></div>'; try { TL = (await call('admin/toys')).list; } catch (e) { open = trail.pop() || null; toast(e.message); return render(); } if (open !== 'toys') return; }
+  const row = g => `<button class="row toyr${g.off ? ' isoff' : ''}" data-a="toy" data-k="${g.id}"><span class="ti" data-tg="${g.id}" data-kind="${g.kind}">${esc(g.e)}</span><span class="t"><b>${esc(g.name || 'Подарок ' + g.e)}</b>${g.off ? '<span class="dim small">Скрыт</span>' : !g.ready ? '<span class="dim small">Загружается</span>' : g.base && g.base !== g.stars ? `<span class="dim small">В Telegram ${g.base}</span>` : ''}</span><span class="price">${STAR}${g.stars}</span></button>`, n = TL.filter(g => g.nft), o = TL.filter(g => !g.nft);
+  root.innerHTML = `<h1 class="mid">Подарки на ёлке</h1><p class="dim small mid">Нажмите на подарок, чтобы поменять цену. На раздел «Подарки» для друзей эти цены не влияют.</p><h2>Коллекционные</h2>${n.length ? `<div class="box">${n.map(row).join('')}</div>` : ''}<button class="btn alt" data-a="toyadd">Добавить по ссылке</button><h2>Обычные</h2><div class="box">${o.map(row).join('')}</div>`;
+  root.querySelectorAll('[data-tg]').forEach(async e => { const g = TL.find(x => x.id === e.dataset.tg); if (!g?.ready) return; const u = await still(g.id, g.kind); if (u && e.isConnected) e.innerHTML = `<img src="${u}" alt="">`; });
+}
+function toySheet(g) {
+  sheet(`<div class="bigaw">${g.ready ? gan(g, 'big') : ''}</div><h2 class="mid big">${esc(g.name || 'Подарок ' + g.e)}</h2>${inp('tprice', 'Цена в звёздах, от 1 до 10 000', `inputmode="numeric" maxlength="5" value="${g.stars}" enterkeyhint="done"`)}
+    <button class="row anon" role="switch" aria-checked="${!g.off}" data-a="toyoff"><span class="t">Показывать на ёлке</span><span class="sw"></span></button><button class="btn" data-a="toysave" data-k="${g.id}">Сохранить</button>${g.nft ? `<button class="link red" data-a="toydel" data-k="${g.id}">Удалить из списка</button>` : g.base !== g.stars ? `<button class="btn alt" data-a="toybase" data-k="${g.base}">Вернуть цену Telegram: ${g.base}</button>` : ''}`);
+  if (g.ready) loopGift($('#sheet .gan'));
 }
 /* ---- рассылка: черновик живёт в памяти, поэтому не пропадает, пока владелец смотрит письмо в чате ---- */
 const L = { text: '', pic: null, btns: [], id: null, d: null }; let lT;
@@ -413,7 +427,7 @@ function render() {
   back(); nav.hidden = !!open; clearTimeout(demoT);
   letGo(); stopGifts(); Y?.end(); Y = null;
   nav.innerHTML = [['home', 'Огоньки', IC.me[1]], ['awards', 'Награды', '<path d="M7 3h10v2h3.500v2.500A4.500 4.500 0 0 1 16.500 12 5 5 0 0 1 13.200 14v3H16v3H8v-3h2.800v-3a5 5 0 0 1-3.300-2A4.500 4.500 0 0 1 3.500 7.500V5H7Zm0 4H5.500c0 1.300.6 2.200 1.600 2.600ZM17 7v2.600c1-.4 1.500-1.300 1.500-2.600Z"/>'], ['tree', 'Ёлка', '<path d="M12 1.800 7 8.500h2.200L5.300 14h2.500L3.500 19.500h7V22h3v-2.500h7L16.200 14h2.500l-3.900-5.500H17z"/>'], ['gifts', 'Подарки', GIFT], ['me', 'Профиль', '<circle cx="12" cy="7.500" r="4.200"/><path d="M3.800 20.500c0-4.200 3.500-7 8.200-7s8.200 2.800 8.200 7z"/>']].map(([k, t, p]) => `<button data-a="tab" data-k="${k}"${k === tab ? ' aria-current="page"' : ''}><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">${p}</svg>${t}</button>`).join('');
-  if (open === 'how') return howPage(); if (open === 'links') return linksPage(); if (open === 'cmds') return cmdsPage(); if (open === 'admin') return adminPage(); if (open === 'mail') return mailPage(); if (open === 'glass') return emojiPage(); if (open === 'emoji') return adminEmoji(); if (open?.startsWith('u:')) return personPage(open.slice(2)); if (open?.startsWith('t:')) return fir(open.slice(2)); if (open?.startsWith('p:')) return profilePage(open.slice(2)); if (open?.startsWith('s:')) return storyPage(open.slice(2)); if (open) return flamePage(); ({ home, awards, tree: () => fir(), gifts, me: profile }[tab] || home)();
+  if (open === 'how') return howPage(); if (open === 'links') return linksPage(); if (open === 'cmds') return cmdsPage(); if (open === 'admin') return adminPage(); if (open === 'mail') return mailPage(); if (open === 'toys') return toysPage(); if (open === 'glass') return emojiPage(); if (open === 'emoji') return adminEmoji(); if (open?.startsWith('u:')) return personPage(open.slice(2)); if (open?.startsWith('t:')) return fir(open.slice(2)); if (open?.startsWith('p:')) return profilePage(open.slice(2)); if (open?.startsWith('s:')) return storyPage(open.slice(2)); if (open) return flamePage(); ({ home, awards, tree: () => fir(), gifts, me: profile }[tab] || home)();
 }
 const refresh = async () => { S = await call('me'); if ($('#sheet').hidden && !Y) render(); };
 
@@ -512,6 +526,11 @@ const acts = {
   gift: b => { hap(); giftSheet(GL.find(x => x.id === b.dataset.k)); }, pay: b => run(b, () => pay(b).finally(() => { if (b.isConnected && b.textContent === 'Отправляем…') closeSheet(); })),
   tab: b => { hap(); $('#sheet').hidden = true; tab = b.dataset.k; open = null; trail = []; scrollTo(0, 0); render(); },
   open: b => { hap(); go(b.dataset.id); },
+  toys: () => { hap(); go('toys'); }, toy: b => { hap(); toySheet(TL.find(x => x.id === b.dataset.k)); }, toyoff: b => { hap(); b.setAttribute('aria-checked', b.getAttribute('aria-checked') !== 'true'); }, toybase: b => { hap(); $('#sheet [name=tprice]').value = b.dataset.k; },
+  toysave: b => run(b, async () => { TL = (await call('admin/toys/set', { id: b.dataset.k, price: $('#sheet [name=tprice]').value.trim(), off: $('#sheet [data-a=toyoff]').getAttribute('aria-checked') !== 'true' })).list; closeSheet(); hap('ok'); toysPage(true); toast('Сохранено'); }),
+  toydel: async b => { if (await ask('Убрать подарок из списка? Те, что уже висят на ёлках, останутся.')) run(b, async () => { TL = (await call('admin/toys/del', { id: b.dataset.k })).list; closeSheet(); toysPage(true); toast('Удалено'); }); },
+  toyadd: () => { hap(); sheet(`<h2 class="mid big">Коллекционный подарок</h2><p class="mid dim">В Telegram откройте подарок, нажмите «Поделиться» и скопируйте ссылку.</p>${inp('tlink', 'Ссылка', 'placeholder="t.me/nft/SnowGlobe-7" inputmode="url"')}${inp('tprice', 'Цена в звёздах', 'inputmode="numeric" maxlength="5" value="100"')}<button class="btn" data-a="toynew">Добавить</button><button class="btn alt" data-a="close">Отмена</button>`); },
+  toynew: b => run(b, async () => { TL = (await call('admin/toys/add', { link: $('#sheet [name=tlink]').value, price: $('#sheet [name=tprice]').value.trim() })).list; closeSheet(); hap('ok'); toysPage(true); toast('Добавлено'); }),
   mail: () => { hap(); go('mail'); }, lnopic: () => { L.pic = null; touched(); mailPage(); }, ladd: () => { hap(); L.btns.push({ t: '', to: 'app' }); touched(); mailPage(); [...root.querySelectorAll('[data-l=t]')].at(-1)?.focus(); }, ldel: b => { L.btns.splice(+b.dataset.k, 1); touched(); mailPage(); },
   lfmt: b => { const e = $('#lt'), a = e.selectionStart, z = e.selectionEnd, s = e.value.slice(a, z).trim() || 'текст', k = b.dataset.k, r = k === '[' ? `[${s}](https://)` : k + s + k; e.setRangeText(r, a, z, 'end'); e.focus(); if (k === '[') e.setSelectionRange(a + r.length - 1, a + r.length - 1); L.text = e.value; touched(); },
   ltest: b => run(b, async () => { const r = await call('admin/mail/test', { text: L.text, pic: L.pic, btns: L.btns }); L.id = r.id; mailView(); hap('ok'); toast('Отправлено вам. Посмотрите чат с ботом'); }),

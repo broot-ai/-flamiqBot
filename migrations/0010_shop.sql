@@ -1,0 +1,2 @@
+CREATE TABLE shop (id TEXT PRIMARY KEY, price INTEGER, off INTEGER NOT NULL DEFAULT 0, nft INTEGER NOT NULL DEFAULT 0, name TEXT, ready INTEGER NOT NULL DEFAULT 0, tries INTEGER NOT NULL DEFAULT 0, next INTEGER NOT NULL DEFAULT 0, created INTEGER NOT NULL);
+INSERT INTO shop(id,price,nft,name,created) VALUES ('SantaHat-7',100,1,'Шапка Санты',1),('SnowGlobe-7',100,1,'Снежный шар',2),('GingerCookie-7',100,1,'Печенье',3),('AstralShard-7',100,1,'Кристалл',4),('EternalRose-7',100,1,'Вечная роза',5),('DiamondRing-7',100,1,'Кольцо',6),('PreciousPeach-7',100,1,'Персик',7);
