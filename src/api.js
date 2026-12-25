@@ -13,6 +13,7 @@ import { board } from './points.js';
 import * as G from './gifts.js';
 import { stickers } from './stickers.js';
 import * as Year from './year.js';
+import { noteOn, setNote, storied } from './storied.js';
 import { tree, trees, moveToy, treeUrl, takeOff, toyGiver, spot } from './tree.js';
 import { gate, channel, channelAdmin } from './channel.js';
 import { flamesMsg, appUrl, profileUrl, botInfo, inviteUrl, shareUrl, checkin } from './bot.js';
@@ -59,6 +60,7 @@ export async function api(env, req, url, later = p => p) {
   if (!u) return bad('Откройте приложение заново из бота.', 401);
   let me = await E.touchUser(env, u, u.allows_write_to_pm);
   const path = url.pathname.slice(5), post = req.method === 'POST'; if (u.start) await Ads.came(env, me, u.start);
+  if (path === 'admin/stories' && isOwner(env, me.id)) { if (post) await setNote(env, (await req.json().catch(() => ({}))).on === true); return json({ on: await noteOn(env) }); }
   if (path === 'admin/channel' && isAdmin(env, me.id)) { const r = await channelAdmin(env, post ? (await req.json().catch(() => ({}))).must : undefined); return r.error ? bad(r.error) : json(r); }
   /* Удалить свои данные можно и без подписки */
   if (path !== 'delete') { const g = await gate(env, me.id, url.searchParams.has('fresh')); if (g) return json({ error: 'Подпишитесь на канал Seriychik.', gate: g.link }, 403); }
@@ -170,6 +172,7 @@ export async function api(env, req, url, later = p => p) {
       const b = await botInfo(env), pic = env.PUBLIC_URL + '/invite.jpg', r = await tg(env, 'savePreparedInlineMessage', { user_id: me.id, allow_user_chats: true, result: { type: 'photo', id: 'inv', photo_url: pic, thumbnail_url: pic, photo_width: 1280, photo_height: 960, caption: 'Давай держать огонёк 🔥 Пишем друг другу каждый день, и он растёт', reply_markup: { inline_keyboard: [[{ text: '🔥 Зажечь огонёк', url: inviteUrl(b.username, me) }]] } } });
       return r.ok ? json({ id: r.result.id }) : bad('Telegram не принял приглашение. Отправьте ссылку.');
     }
+    case 'storied': later(storied(env, me, String(body.k || '')).catch(e => console.warn('storied', e.message))); return json({ ok: true });
     case 'movetoy': return await moveToy(env, me.id, String(body.id || ''), body.a, body.y) ? json({ ok: true }) : bad('Эту игрушку перевесить нельзя.', 404);
     case 'nudge': {
       const f = await flame(); if (!f) return bad('Огонёк не найден или завершён.', 404);

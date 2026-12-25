@@ -402,6 +402,11 @@ test('вид огонька: общий, чужой не меняет, втор�
   for (let i = 0; i < 14; i++) assert.equal((await t.api(1, 'look', { id, title: 'n' + i })).s, 200); assert.equal((await t.api(1, 'look', { id, title: 'ещё' })).s, 400);
 });
 
+test('сторис: владелец узнаёт кто и какой раздел, без повторов; выключается; другим недоступно', async () => {
+  at('2026-12-25T10:00:00Z'); const t = mk(); await t.pair(); await t.api(7, 'me', null, 'Лена <b>'); t.env.DB.raw.prepare("UPDATE users SET username='lena' WHERE id=7").run(); const got = () => t.calls.filter(([m, b]) => m === 'sendMessage' && /Новая сторис/.test(b.text));
+  const go = (id, k, n) => t.api(id, 'storied', { k }, n); await go(7, 'year', 'Лена <b>'); await go(7, 'year', 'Лена <b>'); await go(7, 'x', 'Лена <b>'); await new Promise(r => setTimeout(r, 20)); assert.equal(got().length, 1); const m = got()[0][1]; assert.equal(m.chat_id, 1); assert.match(m.text, /Итоги года/); assert.match(m.text, /tg:\/\/user\?id=7/); assert.ok(!m.text.includes('Лена <b>')); assert.match(JSON.stringify(m.reply_markup), /admin=u7/);
+  assert.equal((await t.api(2, 'admin/stories')).s, 404); assert.equal((await t.api(1, 'admin/stories', { on: false })).on, false); await go(7, 'tree', 'Лена'); await new Promise(r => setTimeout(r, 20)); assert.equal(got().length, 1);
+});
 test('карта: наряд и фон открывает лучшая серия, закрытый уровень не надеть, пропуск не отнимает', async () => {
   at('2026-12-25T10:00:00Z'); const t = mk(), id = await t.pair(), set = (u, x) => t.api(u, 'look', { id, ...x }); assert.match((await set(1, { wear: 'cap' })).error, /не открыт/); assert.match((await set(1, { bg: 'cap' })).error, /не открыт/); assert.match((await set(1, { wear: 'constructor' })).error, /не открыт/);
   t.env.DB.raw.prepare('UPDATE flames SET best=5, streak=1 WHERE id=?').run(id); let r = await set(1, { wear: 'cap' }); assert.deepEqual([r.wear, r.skin, r.bg], ['cap', 'kid', null]); r = await set(2, { bg: 'snow' }); assert.deepEqual([r.wear, r.bg], ['cap', 'snow']); assert.match((await set(1, { wear: 'crown' })).error, /не открыт/);
