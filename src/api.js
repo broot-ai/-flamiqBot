@@ -163,7 +163,7 @@ export async function api(env, req, url, later = p => p) {
       return r.ok ? json({ id: o.id, ...(!body.chat && { link: r.result }) }) : bad('Telegram не создал счёт. Попробуйте ещё раз.');
     }
     case 'takeoff': return await takeOff(env, me.id, String(body.id || '')) ? json({ ok: true }) : bad('Игрушка не найдена.', 404);
-    case 'year': { if (!Year.season()) return bad('Итоги года откроются в декабре.', 404); if (!me.ub_on) return bad('Сначала войдите в аккаунт.'); const r = await ubCall(env, me.id, 'year', { go: true, tz: me.tz }); return r.fail ? bad(r.fail) : json(r.year); }
+    case 'year': { if (!Year.season()) return bad('Итоги года откроются в декабре.', 404); if (!me.ub_on) return bad('Сначала войдите в аккаунт.'); const r = await ubCall(env, me.id, 'year', { go: true, tz: me.tz }); /* сразу после обновления userbot ещё минуту может работать на старом коде */ if (!r.year) return /is not a function|intermediate/.test(r.fail || '') || !r.fail ? json({ state: 'old' }) : bad(r.fail); return r.fail ? bad(r.fail) : json(r.year); }
     case 'movetoy': return await moveToy(env, me.id, String(body.id || ''), body.a, body.y) ? json({ ok: true }) : bad('Эту игрушку перевесить нельзя.', 404);
     case 'nudge': {
       const f = await flame(); if (!f) return bad('Огонёк не найден или завершён.', 404);

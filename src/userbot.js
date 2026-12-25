@@ -160,7 +160,7 @@ export class Userbot {
   async opWake() { if (this.d.stage === 'on') { const a = await this.st.getAlarm(); if (!a || a < Date.now() - 6e4) await this.st.setAlarm(Date.now() + 500); await this.shareApi(); await this.note('разбужен, будильник ' + (a ? Math.round((a - Date.now()) / 1000) + ' с' : 'не стоял')); } }
   async work() {
     try {
-      const c = await this.client(); await this.note('связь есть'); await this.loadPeers(); if (await this.yearRun(c)) return;
+      const c = await this.client(); await this.note('связь есть, v2'); await this.loadPeers(); if (await this.yearRun(c)) return;
       if (!this.live() || Date.now() - this.lastSync > SYNC) { this.lastSync = Date.now(); await this.warm(c); await this.count(c); await this.totals(c); await this.note('сообщения проверены'); await this.tagAll(c); await this.env.DB.prepare('UPDATE users SET ub_seen=? WHERE id=?').bind(Date.now(), this.d.uid).run(); await this.report('имён ' + this.d.tagged + (this.miss ? ', счётчик: ' + this.miss : '')); this.miss = null; this.d.seen = Date.now(); delete this.d.error; this.d.session = c.session.save(); await this.save(); }
     } catch (e) {
       const m = String(e?.errorMessage || e?.message);
@@ -183,7 +183,7 @@ export class Userbot {
     this.y ??= await this.unseal('year') || {}; const j = this.y.job; if (!j) return false; if (j.wait > Date.now()) { await this.st.setAlarm(j.wait + 500); return true; }
     const { Api } = this.lib, from = Y.start(j.y), span = Math.max(1, Date.now() / 864e5 - from); this.yearing = true; let n = 0;
     try {
-      if (!j.q) { j.q = await Y.people(c, Api, this.d.uid, this.peers.keys()); await this.seal('year', this.y); }
+      if (!j.q) { j.q = await Y.people(c, Api, this.d.uid, this.peers.keys()); await this.note('итоги: чатов ' + j.q.length); await this.seal('year', this.y); }
       while (j.i < j.q.length && n < Y.STEP) {
         const x = j.q[j.i]; let l; n++;
         try { l = await c.getMessages(Y.peerOf(Api, x), { limit: 100, offsetId: j.cur }); } catch (e) { const m = String(e?.errorMessage || e?.message); if (DEAD.test(m) || /FLOOD|connect|timeout|соедин/i.test(m)) throw e; l = []; }
@@ -193,14 +193,15 @@ export class Userbot {
         if (more) { j.cur = last.id; j.part = Math.min(.95, (Date.now() / 1000 - (last.date || 0)) / 86400 / span); } else { j.i++; j.cur = 0; j.part = 0; }
         if (n % 8 === 0) await this.seal('year', this.y); await sleep(this.pause / 6);
       }
-      if (j.i < j.q.length) { await this.seal('year', this.y); await this.st.setAlarm(Date.now() + 300); return true; }
+      if (j.i < j.q.length) { await this.seal('year', this.y); await this.note(`итоги: чат ${j.i + 1} из ${j.q.length}`); await this.st.setAlarm(Date.now() + 300); return true; }
       const data = Y.finish(j.y, j.st, j.q); await this.yearPics(c, data.top.map(t => j.q.find(x => x.id === t.id)));
-      this.y = { data }; await this.seal('year', this.y);
+      this.y = { data }; await this.seal('year', this.y); await this.note('итоги готовы, чатов ' + data.chats);
       /* Пишем, только если человек закрыл приложение и сам не увидит */
       if (data.n && Date.now() - (this.asked || 0) > 9e3) await say(this.env, this.d.uid, yearDone(j.y, appUrl(await botInfo(this.env), 'ry_' + await E.slugOf(this.env, await E.getUser(this.env, this.d.uid))))).catch(() => {});
       return false;
     } catch (e) {
       const m = String(e?.errorMessage || e?.message); if (DEAD.test(m)) throw e;
+      await this.note('итоги, сбой: ' + m);
       if ((j.fail = (j.fail || 0) + 1) > 8) { this.y = { data: this.y.data, error: 'Telegram не отдал историю. Попробуйте позже.' }; await this.seal('year', this.y); return false; }
       j.wait = Date.now() + Math.min(600, Math.max(8, Number(e?.seconds) + 2 || 8)) * 1000; await this.seal('year', this.y); await this.drop(); await this.st.setAlarm(j.wait + 500); return true;
     } finally { this.yearing = false; }

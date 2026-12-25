@@ -30,7 +30,7 @@ export function yearPage(c, root) {
   }
   const send = async () => { const k = list[at].id; if (!up.has(k)) up.set(k, await upload((await card(at)).b)); return up.get(k); };
   const acts = {
-    go: b => run(b, async () => { R = { ...R, ...await call('year', {}), data: undefined }; hap('ok'); if (R.state !== 'run') R = await call('year'); draw(); }),
+    go: b => run(b, async () => { let r = await call('year', {}); for (let i = 0; i < 30 && r.state === 'old' && live; i++) { if (!i) toast('Сервер обновляется, начнём через минуту'); await new Promise(f => setTimeout(f, 5000)); r = await call('year', {}); } if (!live) return; if (r.state === 'old') throw new Error('Сервер ещё обновляется. Попробуйте через пару минут.'); R = { ...R, ...r, data: undefined }; hap('ok'); if (R.state !== 'run') R = await call('year'); draw(); }),
     story: b => run(b, async () => storyOut(await send(), `Мои итоги ${R.year} 🔥`, R.link)), send: b => run(b, async () => sendOut(await send())), save: b => run(b, async () => saveOut(await send()))
   };
   const click = e => { const b = e.target.closest('[data-z]'); if (b && !b.disabled) acts[b.dataset.z](b); }; root.addEventListener('click', click);
