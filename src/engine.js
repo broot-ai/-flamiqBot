@@ -109,6 +109,12 @@ async function onDay(env, f, day) {
 /* Сообщения считают разные наблюдатели (Business одного, Business другого), поэтому за день берём максимум, а не сумму.
    Если вошёл userbot, Telegram сам отдаёт точное число сообщений и дату первого */
 export const seenMsg = (env, f, day, obs) => env.DB.prepare('INSERT INTO counts(flame,day,obs,n) VALUES(?,?,?,1) ON CONFLICT(flame,day,obs) DO UPDATE SET n=n+1').bind(f.id, day, obs).run();
+/* «Проверьте на своём чате»: всё, что записано за последний день самого свежего огонька. Текста здесь нет, потому что его нет в базе */
+export async function proof(env, me) {
+  const l = await env.DB.prepare("SELECT v.flame, v.day FROM activity v JOIN flames f ON f.id=v.flame WHERE (f.a=?1 OR f.b=?1) AND f.status='active' ORDER BY v.day DESC, v.ts DESC LIMIT 1").bind(me.id).first(); if (!l) return { rows: [] };
+  const f = await getFlame(env, l.flame), peer = await getUser(env, other(f, me.id)), A = (await env.DB.prepare('SELECT uid, ts FROM activity WHERE flame=? AND day=?').bind(f.id, l.day).all()).results, K = (await env.DB.prepare('SELECT uid, kind, MAX(n) n FROM acts WHERE flame=? AND day=? GROUP BY uid, kind').bind(f.id, l.day).all()).results;
+  return { day: l.day, today: l.day === local(Date.now(), f.tz).day, rows: [me.id, peer?.id].filter(Boolean).map(id => ({ name: id === me.id ? null : peer.first_name || 'Друг', ts: A.find(x => x.uid === id)?.ts || null, n: Object.fromEntries(K.filter(x => x.uid === id && x.kind !== 'early').map(x => [x.kind, x.n])) })) };
+}
 export async function stats(env, f) {
   const c = await env.DB.prepare('SELECT SUM(m) n FROM (SELECT MAX(n) m FROM counts WHERE flame=? GROUP BY day)').bind(f.id).first();
   return { msgs: f.tg_total || c?.n || 0, days: Math.max(1, Math.floor((Date.now() - (f.tg_since || f.created)) / 864e5) + 1), exact: !!f.tg_total };

@@ -38,8 +38,8 @@ export const peerOf = (Api, x) => new Api.InputPeerUser({ userId: bigInt(x.id), 
 export async function exact(c, Api, x, y) { try { const r = await c.invoke(new Api.messages.GetHistory({ peer: peerOf(Api, x), offsetId: 0, offsetDate: Date.UTC(y, 0, 1) / 1000, addOffset: 0, limit: 1, maxId: 0, minId: 0, hash: bigInt.zero })); return r.offsetIdOffset > x.n && r.offsetIdOffset <= r.count ? r.offsetIdOffset : null; } catch { return null; } }
 /* С кем человек и так общается каждый день: сколько из последних 14 дней писали оба. Берём только даты */
 export const SPAN = 14;
-export async function close(c, Api, uid, tz, pause) {
-  const l = await people(c, Api, uid, []), today = E.local(Date.now(), tz).day, out = [];
+export async function close(c, Api, uid, tz, pause, open = () => {}) {
+  const l = await people(c, Api, uid, []), today = E.local(Date.now(), tz).day, out = []; open(l.slice(0, 10).map(x => x.id));
   for (const x of l.slice(0, 10)) {
     const d = {}; let cur = 0, more = true, dense = false;
     for (let k = 0; k < 3 && more; k++) { const m = await c.getMessages(peerOf(Api, x), { limit: 100, offsetId: cur }); for (const y of m) { if (!y.date || y.action) continue; const i = today - E.local(y.date * 1000, tz).day; if (i >= SPAN) { more = false; break; } d[i] = (d[i] || 0) | (y.out ? 1 : 2); } if (m.length < 100) more = false; cur = m.at(-1)?.id || 0; if (!cur) more = false; await new Promise(r => setTimeout(r, pause)); }

@@ -1,3 +1,4 @@
+import { eraseBot } from './guard.js';
 import { answerBio } from './live.js';
 import { quit } from './mail.js';
 import { isNew, openedOne } from './grow.js';
@@ -226,6 +227,7 @@ async function onBizMessage(env, m) {
     c = { id: r.result.id, uid: r.result.user.id, enabled: r.result.is_enabled, rights: JSON.stringify(r.result.rights || {}) };
   }
   if (!c.enabled || (m.from.id !== c.uid && m.from.id !== m.chat.id)) return;
+  eraseBot(m, m.from.id === c.uid); /* дальше текста уже нет, только своя команда вроде .огонь */
   if (m.from.id === c.uid && parse(m.text) && JSON.parse(c.rights || '{}').can_reply) await dotCommand(env, c, m);
   const f = await E.pairFlame(env, c.uid, m.chat.id);
   if (!f) return;

@@ -1,6 +1,6 @@
 /* ЗАМОК СЕРИЙЧИКА
    Через этот файл проходит каждый запрос Серийчика к Telegram от имени вошедшего человека.
-   Смотреть (Get…) можно, чтобы посчитать дни. Менять можно только то, что перечислено ниже.
+   Делать и смотреть можно только то, что перечислено ниже. Текст сообщений стирается на входе.
    Всё остальное не отправляется вовсе: подписаться на канал, вступить в группу, написать кому-то сейчас,
    переслать, удалить чат, отметить прочитанным, сменить пароль, потратить звёзды, закрыть чужие сеансы. */
 export const ALLOWED = {
@@ -20,17 +20,53 @@ export const ALLOWED = {
   /* команда вроде .огонь превращается в ответ: правится сообщение, которое человек написал сам */
   'messages.EditMessage': 1
 };
-/* Запросы, которые ничего не меняют. GetBotCallbackAnswer — это нажатие кнопки у бота, поэтому нельзя */
-const LOOK = /^(\w+\.)?(Get|Resolve)\w*$/, NOT = /BotCallbackAnswer|TmpPassword|PasswordSettings/;
-export function may(r) {
-  const n = String(r?.className || ''), a = Object.hasOwn(ALLOWED, n) && ALLOWED[n];
-  return typeof a === 'function' ? !!a(r) : !!a || LOOK.test(n) && !NOT.test(n);
+/* Что можно смотреть. Эти запросы ничего не меняют */
+export const READ = {
+  /* сообщения: только чаты с огоньком. Другие чаты открываются на время, когда человек сам смотрит «Итоги года» или кого позвать */
+  'messages.GetHistory': (r, chat) => chat(Number(r.peer?.userId)),
+  'messages.GetDialogs': 1, /* список чатов, без текста */
+  /* имена контактов и кто есть кто */
+  'contacts.GetContacts': 1, 'contacts.GetTopPeers': 1, 'contacts.ResolveUsername': 1, 'users.GetUsers': 1, 'users.GetFullUser': 1,
+  /* только аватарки: фото, видео и голосовые из чатов скачать нельзя */
+  'upload.GetFile': r => r.location?.className === 'InputPeerPhotoFileLocation',
+  /* папки, свой сеанс, проверка пароля при входе и служебное */
+  'messages.GetDialogFilters': 1, 'account.GetAuthorizations': 1, 'account.GetPassword': 1, 'help.GetConfig': 1, 'updates.GetState': 1
+};
+export function may(r, chat = () => false) {
+  const n = String(r?.className || ''), a = Object.hasOwn(ALLOWED, n) ? ALLOWED[n] : Object.hasOwn(READ, n) && READ[n];
+  return typeof a === 'function' ? !!a(r, chat) : !!a;
 }
-/* Ставится сразу после создания подключения, до первого запроса */
-export function guard(c, blocked = () => {}) {
+/* ЛАСТИК. Срабатывает раньше, чем ответ Telegram увидит остальная программа.
+   Остаётся только ваша собственная команда: одно слово с точкой, например .огонь */
+const DOT = /^\s*\.[а-яё]{2,20}\s*$/i, KIND = /^DocumentAttribute(Audio|Video)$/;
+export function erase(m) {
+  if (!m || typeof m !== 'object') return m;
+  if (typeof m.message === 'string' && !(m.out && DOT.test(m.message))) m.message = '';
+  for (const k of ['entities', 'replyMarkup', 'replyTo', 'factcheck']) if (m[k]) m[k] = undefined;
+  if (m.media) { /* от вложения остаётся только вид: фото, голосовое, кружок */
+    const l = m.media.document?.attributes;
+    m.media = { className: m.media.className, ...(l && { document: { attributes: l.filter(x => KIND.test(x.className)).map(x => ({ className: x.className, voice: !!x.voice, roundMessage: !!x.roundMessage })) } }) };
+  }
+  return m;
+}
+export function wipe(r) {
+  if (Array.isArray(r?.messages)) r.messages.forEach(erase);
+  if (Array.isArray(r?.updates)) r.updates.forEach(u => erase(u?.message));
+  if (r?.message && typeof r.message === 'object') erase(r.message);
+  return r;
+}
+/* Ставится сразу после создания подключения, до первого запроса. chat отвечает, открыт ли этот чат */
+export function guard(c, blocked = () => {}, chat) {
   for (const k of ['invoke', 'invokeWithSender']) {
     const go = c[k]; if (typeof go !== 'function') continue;
-    c[k] = function (r, ...a) { if (may(r)) return go.call(c, r, ...a); const n = String(r?.className); blocked(n); return Promise.reject(new Error('Серийчику это запрещено: ' + n)); };
+    c[k] = async function (r, ...a) { if (may(r, chat)) return wipe(await go.call(c, r, ...a)); const n = String(r?.className); blocked(n); throw new Error('Серийчику это запрещено: ' + n); };
   }
+  const on = c.addEventHandler; if (typeof on === 'function') c.addEventHandler = (f, ...a) => on.call(c, e => f(wipe(e)), ...a);
   return c;
+}
+/* То же для «Серия растёт сама»: там сообщения приходят боту */
+export function eraseBot(m, own) {
+  if (!(own && DOT.test(m.text || ''))) delete m.text;
+  for (const k of ['caption', 'entities', 'caption_entities', 'reply_to_message', 'external_reply', 'quote', 'reply_markup', 'link_preview_options', 'rich_message']) delete m[k];
+  return m;
 }

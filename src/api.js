@@ -232,6 +232,7 @@ export async function api(env, req, url, later = p => p) {
       if (name && name !== 'ok') st.warn = { noconn: 'Сначала включите «Серия растёт сама» или «У имён друзей».', noright: 'Разрешите боту менять имя: Настройки Telegram, «Автоматизация чатов».', fail: 'Telegram не дал сменить имя. Попробуйте позже.' }[name];
       return json(st);
     }
+    case 'proof': return json(await E.proof(env, me));
     case 'devices': { if (!await once(env, me.id, 'devices:' + Math.floor(Date.now() / 6e4))) return json({}); let r = await say(env, me.id, M.devices()); if (!r.ok && r.error_code !== 403) r = await say(env, me.id, M.devices(true)); return r.ok ? json({}) : bad('Не получилось написать вам. Откройте Настройки Telegram, раздел «Устройства».'); }
     case 'live': { const e = await L.setStatus(env, me, body.on === true); return e ? bad(e) : json(await state(env, await E.getUser(env, me.id))); }
     case 'folder': {

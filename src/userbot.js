@@ -88,7 +88,7 @@ export class Userbot {
       const L = this.lib ||= await this.load();
       try { this.c?.destroy?.().catch(() => {}); } catch {}
       const c = new L.TelegramClient(new L.StringSession(this.d.session || ''), this.d.apiId, this.d.apiHash, { networkSocket: L.Socket, useWSS: false, connectionRetries: 3, requestRetries: 3, timeout: 15, autoReconnect: true, floodSleepThreshold: 20, deviceModel: 'Seriychik', systemVersion: 'Cloudflare', appVersion: '1.0', langCode: 'ru', systemLangCode: 'ru', baseLogger: L.logger });
-      guard(c, n => { console.warn('userbot guard', n); this.tick('guard:' + n); });
+      guard(c, n => { console.warn('userbot guard', n); this.tick('guard:' + n); }, id => this.peers.has(id) || !!this.yearIds?.has(id) || !!this.closeIds?.has(id));
       if (!await c.connect()) throw new Error('Нет соединения с Telegram');
       this.c = c;
       if (this.d.stage === 'on' && this.live()) { c.addEventHandler(e => this.onMessage(e.message).catch(x => console.warn('userbot msg', x?.message)), new L.NewMessage({})); await c.getMe(); }
@@ -226,6 +226,7 @@ export class Userbot {
     const { Api } = this.lib, from = Y.start(j.y), span = Math.max(1, Date.now() / 864e5 - from); this.yearing = true; let n = 0;
     try {
       if (!j.q) { j.q = await Y.people(c, Api, this.d.uid, this.peers.keys()); await this.note('итоги: чатов ' + j.q.length); await this.seal('year', this.y); }
+      this.yearIds = new Set(j.q.map(x => x.id)); /* замок открывает эти чаты, пока идёт подсчёт */
       while (j.i < j.q.length && n < Y.STEP) {
         const x = j.q[j.i]; let l; n++;
         try { l = await c.getMessages(Y.peerOf(Api, x), { limit: 100, offsetId: j.cur }); } catch (e) { const m = String(e?.errorMessage || e?.message); if (DEAD.test(m) || /FLOOD|connect|timeout|соедин/i.test(m)) throw e; l = []; }
@@ -246,7 +247,7 @@ export class Userbot {
       await this.note('итоги, сбой: ' + m);
       if ((j.fail = (j.fail || 0) + 1) > 8) { this.y = { data: this.y.data, error: 'Telegram не отдал историю. Попробуйте позже.' }; await this.seal('year', this.y); return false; }
       j.wait = Date.now() + Math.min(600, Math.max(8, Number(e?.seconds) + 2 || 8)) * 1000; await this.seal('year', this.y); await this.drop(); await this.st.setAlarm(j.wait + 500); return true;
-    } finally { this.yearing = false; }
+    } finally { this.yearing = false; this.yearIds = null; }
   }
   async yearPics(c, l, key = 'ypics') {
     const out = []; for (const x of l) { let t; try { const b = await Promise.race([c.downloadProfilePhoto(key === 'cpics' ? x : await c.getEntity(Y.peerOf(this.lib.Api, x)), { isBig: key !== 'cpics' }), new Promise(r => { t = setTimeout(r, 12e3); })]); out.push(b?.length > 200 && b.length < 25e4 ? b64(b) : null); } catch { out.push(null); } finally { clearTimeout(t); } }
@@ -255,7 +256,7 @@ export class Userbot {
   /* Список близких считаем раз в полдня. Лежит зашифрованным, видит его только сам человек */
   async opClose(b) {
     if (this.d.stage !== 'on') return { close: null }; let r = await this.unseal('close');
-    if (!r || Date.now() - r.ts > 432e5) { const c = await this.client(), l = await Y.close(c, this.lib.Api, this.d.uid, b.tz, this.pause / 20); r = { ts: Date.now(), l }; await this.yearPics(c, await Promise.all(l.map(x => c.getEntity(x.id).catch(() => null))), 'cpics'); await this.seal('close', r); }
+    if (!r || Date.now() - r.ts > 432e5) { const c = await this.client(), l = await Y.close(c, this.lib.Api, this.d.uid, b.tz, this.pause / 20, ids => { this.closeIds = new Set(ids); }).finally(() => { this.closeIds = null; }); r = { ts: Date.now(), l }; await this.yearPics(c, await Promise.all(l.map(x => c.getEntity(x.id).catch(() => null))), 'cpics'); await this.seal('close', r); }
     await this.loadPeers(); return { close: { ts: r.ts, l: r.l.map(({ id, ...x }, i) => ({ i, ...x, has: this.peers.has(id) })).filter(x => !x.has).slice(0, 5) } };
   }
   /* В «Устройствах» у нашего сеанса выключаем приём звонков и секретных чатов: Серийчику они не нужны.

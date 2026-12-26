@@ -413,10 +413,16 @@ function profile() {
   <button class="link red" data-a="del">Удалить аккаунт</button>`;
   fillPhotos();
 }
+/* Настоящая запись о чате человека: всё, что лежит в базе за последний день */
+async function proof() {
+  const box = $('#proof'); let d; try { d = await call('proof', {}); } catch { return; } if (!d.rows.length || !box.isConnected) return;
+  const W = { voice: 'голосовых', circle: 'кружков', photo: 'фото', song: 'песен' }, t = x => new Date(x).toLocaleTimeString('ru', { hour: '2-digit', minute: '2-digit' });
+  box.innerHTML = `<h3 style="margin-top:26px">Проверьте на своём чате</h3><p>Это настоящая запись из базы ${d.today ? 'за сегодня' : 'за ' + new Date(d.day * 864e5).toLocaleDateString('ru', { day: 'numeric', month: 'long', timeZone: 'UTC' })}. Текста в ней нет: для него нет даже поля.</p><div class="scene rec">${d.rows.map(r => `<div><b>${r.name ? esc(r.name) : 'Вы'}</b><span>${r.ts ? 'отмечено в ' + t(r.ts) : 'не писали'}</span>${[r.n.msg && `сообщений: ${r.n.msg}`, ...Object.keys(W).filter(k => r.n[k]).map(k => `${W[k]}: ${r.n[k]}`)].filter(Boolean).map(x => `<span>${x}</span>`).join('')}</div>`).join('')}<div class="no"><b>Текст сообщений</b><span>не записан</span></div></div>`; box.hidden = false;
+}
 function helpSheet(k) {
   const [top, text, go] = helps({ award, S, esc, inits, mark, days, eimg, tile })[k]();
   sheet(`${top}<div class="htxt">${text}</div>${go ? `<button class="btn" data-a="${go[0]}"${go[2] ? ` data-k="${go[2]}"` : ''}>${go[1]}</button>` : ''}<button class="btn alt" data-a="close">Понятно</button>`); fillPhotos();
-  const g = $('#sheet .shd'); if (g) GR.shield(g);
+  const g = $('#sheet .shd'); if (g) { GR.shield(g); proof(); }
 }
 /* ---- админка ---- */
 const A = { tab: 'users', sort: 'new', q: '', page: 0, n: 0 }; let aT;
@@ -610,7 +616,7 @@ async function qrSheet(b) {
 }
 const VIA = { app: 'Telegram прислал его не в SMS, а в чат «Telegram» с синей галочкой.', email: 'Telegram прислал его на вашу почту для входа.', call: 'Telegram позвонит и продиктует его.', missed: 'Telegram позвонит и сбросит. Код — последние цифры номера.', fragment: 'Он пришёл на Fragment, где куплен номер.' };
 /* Приметная кнопка рядом со входом: что программа видит и чего не может */
-const TRUST = '<button class="trust" data-a="help" data-k="trust"><span class="tile"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 2.500 4.500 5.500v6c0 4.700 3.100 8.300 7.500 10 4.400-1.700 7.500-5.300 7.500-10v-6Z" fill="#fff"/><path d="m8.300 12 2.700 2.700 4.900-5.200" stroke="#1f9d4d" stroke-width="2.300" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="t"><b>Это безопасно?</b><span class="small">Что видит Серийчик и чего не может</span></span><i aria-hidden="true">›</i></button>';
+const TRUST = '<button class="trust" data-a="help" data-k="trust"><span class="tile"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 2.500 4.500 5.500v6c0 4.700 3.100 8.300 7.500 10 4.400-1.700 7.500-5.300 7.500-10v-6Z" fill="#fff"/><path d="m8.300 12 2.700 2.700 4.900-5.200" stroke="#1f9d4d" stroke-width="2.300" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="t"><b>Это безопасно?</b><span class="small">Я не читаю ваши сообщения. Вот доказательства</span></span><i aria-hidden="true">›</i></button>';
 function ubSheet0(u) {
   const err = u.error ? `<p class="red">${esc(u.error)}</p>` : '';
   if (u.stage === 'on') return sheet(`${u.fresh ? stepper(3) : ''}<h2 class="mid big">${!u.tagged && u.skipped.length ? 'Остался один шаг' : u.fresh ? 'Готово! Огонёк зажигается' : 'Огонёк у имён друзей включён'}</h2>${err}${sample(true)}<ul class="chk"${!u.tagged && u.skipped.length ? ' hidden' : ''}><li>${u.tagged ? `Стоит у друзей: ${u.tagged}` : u.fresh ? 'Появится в списке чатов через минуту' : 'Появится у друзей в течение 15 минут'}</li><li>Число обновляется само</li><li>Видите его только вы</li>${u.pinned === 'ok' ? '<li>Серийчик закреплён в чатах</li>' : ''}</ul>${u.pinned === 'full' ? '<p class="note">Серийчика не закрепили: в Telegram закончились места для закреплённых чатов.</p>' : ''}${u.skipped.length ? `<p class="note">Нет в ваших контактах: ${u.skipped.map(esc).join(', ')}. Огонёк можно показать только у контактов.</p><button class="btn" data-a="ubgo" data-op="add" style="margin-bottom:10px">Добавить и показать огонёк</button>` : '<p>От вас ничего не нужно.</p>'}<button class="btn${u.skipped.length ? ' alt' : ''}" data-a="style"${u.fresh ? ' data-k="first"' : ''}>Выбрать, как показывать</button><button class="btn alt" data-a="ubgo" data-op="sync">Обновить сейчас</button>${u.pinned === 'ok' || u.fresh ? '' : '<button class="btn alt" data-a="ubgo" data-op="pin">Закрепить Серийчика в чатах</button>'}${TRUST}<button class="btn alt" data-a="ublogout" data-op="logout">Выключить и выйти</button><p class="dim small" style="margin-top:14px">Аккаунт ${esc(u.phone)}.${u.seen ? ' Проверено ' + new Date(u.seen).toLocaleString('ru', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }) + '.' : ''}</p>`);
@@ -691,7 +697,7 @@ const acts = {
   savestory: b => run(b, async () => { const c = await card(), url = c.url + '?dl=1'; if (can('8.0') && tg.downloadFile) tg.downloadFile({ url, file_name: 'seriychik.jpg' }); else if (tg?.openLink) tg.openLink(url); else window.open(url); }),
   devices: b => run(b, async () => { await call('devices', {}); acts.ebot(); }),
   /* Код замка в шторке. Закрыли — возвращаемся туда же, где читали */
-  guard: b => run(b, async () => { const [m, src] = await Promise.all([import('./codeview.js'), fetch('/guard.txt').then(r => { if (!r.ok) throw new Error('Не удалось загрузить код. Попробуйте ещё раз.'); return r.text(); })]), y = $('#sheet>div')?.scrollTop || 0; if (!b.isConnected) return; hap(); sheet(m.codeSheet(src)); m.wire($('#sheet>div'), src, hap, copy); shut = () => { helpSheet('trust'); $('#sheet>div').scrollTop = y; }; }),
+  guard: b => run(b, async () => { const [m, src] = await Promise.all([import('./codeview.js'), fetch('/guard.txt').then(r => { if (!r.ok) throw new Error('Не удалось загрузить код. Попробуйте ещё раз.'); return r.text(); })]), y = $('#sheet>div')?.scrollTop || 0; if (!b.isConnected) return; hap(); sheet(m.codeSheet(src, b.dataset.k)); m.wire($('#sheet>div'), src, hap, copy); shut = () => { helpSheet('trust'); $('#sheet>div').scrollTop = y; }; }),
   ghguard: () => { hap(); const u = 'https://github.com/broot-ai/-flamiqBot/blob/main/src/guard.js'; tg?.openLink ? tg.openLink(u) : window.open(u); },
   mytg: () => tg?.openLink ? tg.openLink('https://my.telegram.org/apps') : window.open('https://my.telegram.org/apps'),
   gfriend: b => { hap(); GF = b.dataset.k; document.querySelectorAll('.fr button').forEach(x => x.setAttribute('aria-checked', x === b)); giftFace(); },
