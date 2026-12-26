@@ -64,16 +64,16 @@ const share = () => { hap(); tg?.openTelegramLink ? tg.openTelegramLink(S.share)
 let shut = null;
 /* Прокручивается карточка внутри синей шторки или вся тёмная шторка */
 const sheetBox = () => $('#sheet .pcard') || $('#sheet > div');
-/* Оформление «Telegram»: любая шторка собрана как вход — синяя рамка с дорожкой, карточка, кнопки под ней */
+/* Оформление «Telegram»: шторка — голубой градиент, на нём сразу содержимое, кнопки внизу на виду. Дорожка знаков бывает только на входе */
 function dress(same) {
   const s = $('#sheet'), d = $('#sheet > div'), all = [...d.children], foot = [], z = all.at(-1);
   if (z?.matches('p') && all.at(-2)?.matches('.btn,.link.wide')) { let b = all.length - 2; while (b > 0 && all[b - 1].matches('.btn,.link.wide')) b--; all[b].before(z); all.splice(b, 0, all.pop()); } /* пояснение остаётся в карточке, кнопки уходят под неё */
   while (all.length > 1 && foot.length < 3 && all.at(-1).matches('.btn,.link,.two,.pinb,.foot') && !all.at(-1).matches('.link:not(.wide)')) foot.unshift(all.pop());
   /* Крестик уже есть, поэтому лишнее «Понятно» рядом с главной кнопкой не нужно */
   if (foot.length > 1) { const i = foot.findIndex(e => e.dataset.a === 'close' && /^(Понятно|Закрыть)$/.test(e.textContent.trim())); if (i > -1) foot.splice(i, 1)[0].remove(); }
-  const w = document.createElement('div'), c = document.createElement('div'), u = document.createElement('div'); w.className = 'lgw'; c.className = 'pcard'; u.className = 'lgu pfoot';
-  foot.forEach(e => e.remove()); c.append(...d.childNodes); u.append(...foot); w.append(document.createElement('canvas'), c); d.innerHTML = LG.X; d.append(w); if (foot.length) d.append(u);
-  s.classList.add('lg', 'pop'); s.classList.toggle('same', same); LG.track(w);
+  const c = document.createElement('div'), u = document.createElement('div'); c.className = 'pcard'; u.className = 'lgu pfoot';
+  foot.forEach(e => e.remove()); c.append(...d.childNodes); u.append(...foot); d.innerHTML = LG.X; d.append(c); if (foot.length) d.append(u);
+  s.classList.add('lg', 'pop'); s.classList.toggle('same', same);
 }
 function sheet(html, plain) { shut = null; const s = $('#sheet'), same = !s.hidden && s.classList.contains('lg'); s.classList.remove('lg', 'pop', 'same'); s.innerHTML = '<div role="dialog" aria-modal="true">' + html + '</div>'; s.hidden = false; back(); if (!plain && LOOK.get() === 'tg') dress(same); }
 /* Синяя шторка входа. Между её шагами она не выезжает заново */
@@ -859,7 +859,7 @@ async function offer(force) {
   const u = await call('ub', { op: 'status' }).catch(() => null); if (!u || !$('#sheet').hidden) return; ubAuto = !force || !S.me.ub_skip; ubSheet(u);
 }
 /* Ёлка, карта и синяя шапка тёмные: значки Telegram над ними белые. Прокрутили шапку — значки снова тёмные */
-function topBar() { LOOK.scene(/yolka|mapp/.test(root.className) || (['home', 'me'].includes(root.dataset.v) && scrollY < 230)); }
+function topBar() { LOOK.scene(/yolka|mapp/.test(root.className) || ((root.dataset.v === 'me' || $('.hbg')) && scrollY < 230)); }
 addEventListener('scroll', topBar, { passive: true });
 new MutationObserver(topBar).observe(root, { attributes: true, attributeFilter: ['class'] });
 async function boot() {

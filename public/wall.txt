@@ -1,0 +1,5 @@
+wall.webp — стандартный узор обоев чата Telegram.
+Источник: https://github.com/TelegramMessenger/Telegram-iOS
+файл submodules/TelegramUI/Resources/fqv01SQemVIBAAAApND8LDRUhRU.tgv
+Лицензия: GNU GPL v2 или новее, https://www.gnu.org/licenses/old-licenses/gpl-2.0.html
+Изменение: SVG переведён в WebP 1080x2220. Исходник узора лежит по ссылке выше.

@@ -1,5 +1,5 @@
 /* Рисунки для оформления «Telegram»: список чатов, переписка, уведомление и профиль — как на экране iPhone.
-   Всё нарисовано своими фигурами, фото и имена берутся ваши */
+   Фигуры свои, фото и имена берутся ваши. Узор обоев (wall.webp) — из открытого кода Telegram для iPhone, GPL v2 */
 export function art({ esc, face, bot, mark }) {
   const TT = '<svg class="rtk" viewBox="0 0 19 12" aria-hidden="true"><path d="m1.200 6.400 3.600 3.900L12.400 1.600M8.600 9.300l1 1L17.300 1.600" fill="none" stroke="currentColor" stroke-width="1.500" stroke-linecap="round" stroke-linejoin="round"/></svg>';
   const dot = (l, k) => `<span class="av rav c${k}"><i>${l}</i></span>`;
