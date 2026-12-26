@@ -343,3 +343,4 @@ a.btn{text-decoration:none;box-sizing:border-box}
 .sha .two+.btn{margin-top:10px}
 .tgm video{display:block;width:100%;border-radius:18px 18px 0 0}.rafp{justify-content:flex-start;margin-bottom:12px;max-height:46vh;overflow-y:auto}
 .rafp>*{flex:none}.rafp .tgm{width:min(100%,250px)}.rafp .tgb{width:min(100%,250px)}
+.plk{gap:10px}.plc{flex:1;min-width:0;text-align:left;color:inherit;padding:4px 0}.plc b,.plc span{display:block}.plc span{overflow-wrap:anywhere}
