@@ -6,7 +6,7 @@ import { isAdmin, isOwner } from './userbot.js';
    Перед выбором победителей подписка и голоса каждого проверяются заново. Организаторы не участвуют */
 export const RID = 'premium-2026', PRIZES = 3, MONTHS = 3, VOTE = 2;
 export const CHAN = 'https://t.me/TvoySeriychik', BOOST = 'https://t.me/boost/TvoySeriychik';
-const KEY = 'raffle:' + RID, END = Date.UTC(2026, 11, 31, 17), PART = 15;
+const KEY = 'raffle:' + RID, END = Date.UTC(2027, 0, 9, 17), PART = 15;
 const load = async env => { const raw = await meta(env, KEY); return { raw, c: { end: END, done: 0, ...JSON.parse(raw || '{}') } }; };
 /* Пишем, только если настройки за это время никто не поменял: два расписания не выберут победителей дважды */
 async function save(env, raw, c) {
