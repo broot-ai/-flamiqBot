@@ -527,3 +527,9 @@ test('ластик: текст, ссылки и вложения стёрты д
   for (const m of got) assert.ok(!JSON.stringify({ a: m.message, b: m.media, d: m.entities, e: m.replyTo, t: m.text }).includes(S)); await assert.rejects(c.getMessages(new Api.InputPeerUser({ userId: big(777000), accessHash: big(1) }), { limit: 5 }));
   const b = eraseBot({ text: S, caption: S, photo: [{}], reply_to_message: { text: S }, date: 5 }, true); assert.deepEqual(b, { photo: [{}], date: 5 }); assert.equal(eraseBot({ text: '.стат' }, true).text, '.стат'); assert.equal(eraseBot({ text: '.стат' }, false).text, undefined);
 });
+
+test('именная ссылка: ?startapp=zhama считает новых за своим хозяином, старых и чужие слова не считает', async () => {
+  const { came } = await import('../src/ads.js'); at('2026-12-26T10:00:00Z'); const t = mk(); for (const i of [1, 2, 3, 4, 5]) await t.api(i, 'me'); const raw = t.env.DB.raw, U = i => E.getUser(t.env, i); raw.prepare("INSERT INTO meta(k,v) VALUES('ref:zhama','1')").run();
+  await came(t.env, await U(2), 'zhama'); await came(t.env, await U(3), 'rt_Zhama'); await came(t.env, await U(4), 'trust'); await came(t.env, await U(1), 'zhama'); at('2026-12-26T10:30:00Z'); await came(t.env, await U(5), 'zhama');
+  assert.deepEqual(raw.prepare('SELECT uid, by, k FROM refs ORDER BY uid').all().map(x => [Number(x.uid), Number(x.by), x.k]), [[2, 1, 'fire'], [3, 1, 'tree']]);
+});

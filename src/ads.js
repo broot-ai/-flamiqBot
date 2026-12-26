@@ -40,11 +40,13 @@ async function token(env, fresh) {
   let t = fresh ? null : await meta(env, 'ads'); if (t) return t;
   await env.DB.prepare(`INSERT INTO meta(k,v) VALUES('ads',?1) ON CONFLICT(k) DO ${fresh ? 'UPDATE SET v=?1' : 'NOTHING'}`).bind(rid(20)).run(); return meta(env, 'ads');
 }
-const link = async (env, me, a) => appUrl(await botInfo(env), (a && isTree(a) ? 'rt_' : 'r_') + await E.slugOf(env, me));
+/* Именная ссылка: строка meta «ref:zhama» → id человека. Заводит владелец */
+const nick = async (env, id) => (await env.DB.prepare("SELECT k FROM meta WHERE k LIKE 'ref:%' AND v=? LIMIT 1").bind(String(id)).first())?.k.slice(4);
+const link = async (env, me, a) => { const n = await nick(env, me.id), t = a && isTree(a); return appUrl(await botInfo(env), n ? (t ? 'rt_' : '') + n : (t ? 'rt_' : 'r_') + await E.slugOf(env, me)); };
 /* Новый человек пришёл по чьей-то рекламной ссылке: start_param подписан Telegram, подделать его нельзя */
 export async function came(env, me, start) {
-  const m = /^(r[ty]?)_([A-Za-z0-9]{10})$/.exec(start || ''); if (!m || Date.now() - me.created > 12e4) return;
-  const by = await E.bySlug(env, m[2]); if (by && by.id !== me.id) await env.DB.prepare('INSERT OR IGNORE INTO refs(uid,by,k,ts) VALUES(?,?,?,?)').bind(me.id, by.id, m[1] === 'rt' ? 'tree' : m[1] === 'ry' ? 'year' : 'fire', Date.now()).run();
+  const m = /^(?:(r[ty]?)_)?([A-Za-z0-9]{3,20})$/.exec(start || ''); if (!m || Date.now() - me.created > 12e4) return;
+  const id = await meta(env, 'ref:' + m[2].toLowerCase()), by = id ? await E.getUser(env, Number(id)) : m[1] && await E.bySlug(env, m[2]); if (by && by.id !== me.id) await env.DB.prepare('INSERT OR IGNORE INTO refs(uid,by,k,ts) VALUES(?,?,?,?)').bind(me.id, by.id, m[1] === 'rt' ? 'tree' : m[1] === 'ry' ? 'year' : 'fire', Date.now()).run();
 }
 export async function panel(env, me, k) {
   if (!k || k !== await token(env)) return null;
