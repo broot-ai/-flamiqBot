@@ -228,6 +228,15 @@ export function hornScene() {
     async load() { const [s] = await Promise.all([import('./horns-shader.js'), tx.load()]); this.fs = s.HORNS; },
     textures(gl, tex, src, prog) { tx.textures(gl, tex); gl.uniform1f(gl.getUniformLocation(prog, 'FOV'), this.F); gl.uniform1f(gl.getUniformLocation(prog, 'solo'), 0); } });
 }
+/* Серийчик в очках на зелёном стеклянном щите: страница «Это безопасно?» */
+let SD;
+export function shieldScene() {
+  const k = kids.live(), tx = kidTex('live');
+  return SD ||= make({ ...k, label: 'Серийчик в очках на стеклянном щите. Вращается пальцем', fallback: '<img class="still" src="/map/g-shield.webp" alt="">', value: 'none', F: .222, HOME: .04, TURN: -.12, wrap: true, small: .042,
+    spots: [[-.80, .74, -.17], [.82, .20, -.17], [.02, -1.14, -.17], [-.42, -.42, .30], [.42, -.52, .30]].map(([x, y, z], i) => ({ p: [x, y, z], n: [x * .3, y * .15, 1], ph: i * 2.3 })), wink: () => 0,
+    async load() { const [s] = await Promise.all([import('./shield-shader.js'), tx.load()]); this.fs = s.SHIELD; },
+    textures(gl, tex, src, prog) { tx.textures(gl, tex); gl.uniform1f(gl.getUniformLocation(prog, 'FOV'), this.F); } });
+}
 let BG;
 export function badgeScene() {
   const k = kids.live(), tx = kidTex('live');

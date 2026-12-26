@@ -416,6 +416,7 @@ function profile() {
 function helpSheet(k) {
   const [top, text, go] = helps({ award, S, esc, inits, mark, days, eimg, tile })[k]();
   sheet(`${top}<div class="htxt">${text}</div>${go ? `<button class="btn" data-a="${go[0]}"${go[2] ? ` data-k="${go[2]}"` : ''}>${go[1]}</button>` : ''}<button class="btn alt" data-a="close">Понятно</button>`); fillPhotos();
+  const g = $('#sheet .shd'); if (g) GR.shield(g);
 }
 /* ---- админка ---- */
 const A = { tab: 'users', sort: 'new', q: '', page: 0, n: 0 }; let aT;
@@ -689,7 +690,9 @@ const acts = {
   sendstory: b => run(b, async () => { if (!can('8.0') || !tg.shareMessage) throw new Error('Обновите Telegram, чтобы отправлять карточки. Пока нажмите «Скачать».'); const c = await card(), r = await call('sendcard', { card: c.id }); tg.shareMessage(r.id, ok => ok && toast('Отправлено')); }),
   savestory: b => run(b, async () => { const c = await card(), url = c.url + '?dl=1'; if (can('8.0') && tg.downloadFile) tg.downloadFile({ url, file_name: 'seriychik.jpg' }); else if (tg?.openLink) tg.openLink(url); else window.open(url); }),
   devices: b => run(b, async () => { await call('devices', {}); acts.ebot(); }),
-  guard: () => { hap(); const u = 'https://github.com/broot-ai/-flamiqBot/blob/main/src/guard.js'; tg?.openLink ? tg.openLink(u) : window.open(u); },
+  /* Код замка в шторке. Закрыли — возвращаемся туда же, где читали */
+  guard: b => run(b, async () => { const [m, src] = await Promise.all([import('./codeview.js'), fetch('/guard.txt').then(r => { if (!r.ok) throw new Error('Не удалось загрузить код. Попробуйте ещё раз.'); return r.text(); })]), y = $('#sheet>div')?.scrollTop || 0; if (!b.isConnected) return; hap(); sheet(m.codeSheet(src)); m.wire($('#sheet>div'), src, hap, copy); shut = () => { helpSheet('trust'); $('#sheet>div').scrollTop = y; }; }),
+  ghguard: () => { hap(); const u = 'https://github.com/broot-ai/-flamiqBot/blob/main/src/guard.js'; tg?.openLink ? tg.openLink(u) : window.open(u); },
   mytg: () => tg?.openLink ? tg.openLink('https://my.telegram.org/apps') : window.open('https://my.telegram.org/apps'),
   gfriend: b => { hap(); GF = b.dataset.k; document.querySelectorAll('.fr button').forEach(x => x.setAttribute('aria-checked', x === b)); giftFace(); },
   gift: b => { hap(); giftSheet(GL.find(x => x.id === b.dataset.k)); }, pay: b => run(b, () => pay(b).finally(() => { if (b.isConnected && b.textContent === 'Отправляем…') closeSheet(); })),

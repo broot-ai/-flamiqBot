@@ -497,3 +497,10 @@ test('кнопки рассылки: каждый раздел из списка
   assert.equal(new Set(KEYS).size, KEYS.length); for (const k of KEYS) { assert.match(g, new RegExp('(^|[\\s,{])' + k + ': '), k); assert.match(placeStart(k), /^[A-Za-z0-9_-]{0,64}$/); }
   const { ZOV } = await import('../public/zov.js'); for (const z of ZOV) for (const b of z.b) assert.ok(KEYS.includes(b.to), z.n); assert.equal(placeQuery('trust'), '?go=trust');
 });
+
+test('шторка с кодом: показан настоящий замок, подсветка его не портит, у каждого пункта разбора есть строка', async () => {
+  const { readFileSync } = await import('node:fs'), rd = f => readFileSync(new URL('../' + f, import.meta.url), 'utf8'), src = rd('public/guard.txt'), { paint, spans, PARTS, codeSheet } = await import('../public/codeview.js');
+  assert.equal(src, rd('src/guard.js'), 'скопируйте src/guard.js в public/guard.txt'); const plain = x => x.replace(/<[^>]+>/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+  assert.equal(paint(src).map(plain).join('\n'), src); const sp = spans(src.trim().split('\n')); sp.forEach(([a, b], i) => assert.ok(a >= 0 && b > a && (!i || a >= sp[i - 1][1]), PARTS[i][1])); assert.match(codeSheet(src), /Сам замок/);
+  const { ALLOWED } = await import('../src/guard.js'); for (const k of Object.keys(ALLOWED)) { const n = src.trim().split('\n').findIndex(l => l.includes("'" + k + "'")); assert.ok(sp.some(([a, b]) => n >= a && n < b), 'без объяснения: ' + k); }
+});

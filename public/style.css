@@ -315,3 +315,13 @@ main.walk{position:fixed;inset:0;height:100dvh;max-width:none;overflow:hidden;ba
 @media(prefers-reduced-motion:reduce){.ftog .sw{background:#34c759}.ftog .sw::after{transform:translateX(20px)}}
 a.btn{text-decoration:none;box-sizing:border-box}
 .lb .lcp{display:block;width:100%;min-height:50px;padding:0;margin:0;text-align:left;background:none;border:0;border-bottom:.5px solid var(--line);color:var(--sky);font:inherit;animation:none;position:static}
+/* Щит наверху «Это безопасно?» и шторка с кодом */
+.gbadge.shd{width:min(78vw,310px);margin:-10px auto 4px}
+.cdg{display:flex;gap:4px;padding:4px;border-radius:26px;background:#101114;margin:16px 0}.cdg button{flex:1;min-height:44px;border-radius:22px;text-align:center;font-weight:600;color:var(--smoke)}.cdg [aria-selected=true]{background:#2f3138;color:#fff}
+.cdp section{margin-bottom:26px}#sheet .cdp h3{font-size:18px;color:var(--bone);margin:0 0 4px}.cdp p{color:#c7c7cc;margin:0 0 10px}
+.cdb{display:block;width:100%;background:#101114;border-radius:20px;color:#dfe2e8;text-align:left;font:13px/1.55 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;margin-bottom:16px}.cdb.cdm{padding:12px 14px 12px 0;margin:0}.cdb[hidden]{display:none}
+.cdt{display:flex;align-items:center;justify-content:space-between;min-height:48px;padding:0 8px 0 18px;background:#1f2127;border-radius:20px 20px 0 0;color:#a9adb8}.cdt button{display:flex;align-items:center;gap:8px;min-height:44px;padding:0 10px;color:#fff;font:600 15px/1 Inter,system-ui,sans-serif}.cdb svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.cdn{position:sticky;top:-24px;z-index:1;margin:0;padding:13px 18px;background:#17191e;color:#a9adb8;font:15px/1.4 Inter,system-ui,sans-serif;box-shadow:0 1px 0 rgba(255,255,255,.07)}.cdn.cdo{background:#1d4a31;color:#e3f8ea}.cdn b{color:#fff}
+.cdc{padding:12px 0 14px}.cdb .cdl{display:grid;grid-template-columns:38px 1fr;column-gap:12px}.cdb .cdl s{text-align:right;color:#5b606c;text-decoration:none;user-select:none;-webkit-user-select:none}.cdb .cdl code{font:inherit;background:none;padding:0 14px 0 0;color:inherit;white-space:pre-wrap;overflow-wrap:anywhere;min-width:0}
+.cdc .cdh{cursor:pointer}.cdb .cdl.cdo{background:rgba(52,199,104,.17)}.cdb .cdl.cdo s{color:#7fe0a0}
+.cdb i{font-style:normal}.cdb .zc{color:#858b98}.cdb .zk{color:#ffb35c}.cdb .zs{color:#93dda0}.cdb .zx{color:#ff8f7a}.cdb .zw{color:#ff84bd}.cdb .zn{color:#c9a4ff}.cdb .zf{color:#74b9ff}
