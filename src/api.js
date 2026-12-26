@@ -71,7 +71,7 @@ export async function api(env, req, url, later = p => p) {
   if (path === 'admin/channel' && isAdmin(env, me.id)) { const r = await channelAdmin(env, post ? (await read()).must : undefined); return r.error ? bad(r.error) : json(r); }
   /* У розыгрыша своя проверка подписки */
   if (path === 'raffle') {
-    if (post) { const b = await read(), own = isOwner(env, me.id); if (b.op !== 'join' && !own) return bad('Это может только владелец.', 403); const e = b.op === 'join' ? await Raffle.join(env, me) : await Raffle.setEnd(env, b.end, b.op === 'now'); if (e) return bad(e); }
+    if (post) { const b = await read(); if (b.op === 'card') { const r = await Raffle.card(env, me); return r ? json(r) : bad('Telegram не принял карточку. Попробуйте ещё раз.'); } const own = isOwner(env, me.id); if (b.op !== 'join' && !own) return bad('Это может только владелец.', 403); const e = b.op === 'join' ? await Raffle.join(env, me) : await Raffle.setEnd(env, b.end, b.op === 'now'); if (e) return bad(e); }
     return json(await Raffle.state(env, me));
   }
   /* Удалить свои данные можно и без подписки */

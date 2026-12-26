@@ -2,8 +2,8 @@ import { tg, say, esc, app } from './tg.js';
 import { meta, botInfo, appUrl } from './bot.js';
 import { channel } from './channel.js';
 import { isAdmin, isOwner } from './userbot.js';
-/* Розыгрыш Telegram Premium. Условие одно — подписка на канал. Каждый голос за канал добавляет шансы.
-   Перед выбором победителей подписка и голоса каждого проверяются заново. Организаторы не участвуют */
+/* Розыгрыш Telegram Premium. Условия два: подписка на канал и хотя бы один горящий огонёк с другом. Каждый голос за канал добавляет шансы.
+   Перед выбором победителей подписка, огонёк и голоса каждого проверяются заново. Организаторы не участвуют */
 export const RID = 'premium-2026', PRIZES = 3, MONTHS = 3, VOTE = 2;
 export const CHAN = 'https://t.me/TvoySeriychik', BOOST = 'https://t.me/boost/TvoySeriychik';
 const KEY = 'raffle:' + RID, END = Date.UTC(2027, 0, 9, 17), PART = 15;
@@ -25,6 +25,8 @@ async function votes(env, id, uid) {
   const r = await tg(env, 'getUserChatBoosts', { chat_id: id, user_id: uid }); if (!r.ok) { console.warn('boosts', r.error_code, r.description); return null; }
   const now = Date.now() / 1000; return (r.result.boosts || []).filter(b => !b.expiration_date || b.expiration_date > now).length;
 }
+/* 2 — есть горящий огонёк, 1 — огонёк есть, но ещё не горит или погас, 0 — нет ни одного */
+async function flame(env, uid) { const r = await env.DB.prepare("SELECT COUNT(*) n, COALESCE(MAX(streak),0) s FROM flames WHERE (a=?1 OR b=?1) AND status='active'").bind(uid).first(); return r.s > 0 ? 2 : r.n ? 1 : 0; }
 const mine = (env, uid) => env.DB.prepare('SELECT * FROM raffle WHERE rid=? AND uid=?').bind(RID, uid).first();
 const count = env => env.DB.prepare('SELECT COUNT(*) n, COALESCE(SUM(1+?*boosts),0) w FROM raffle WHERE rid=? AND ok=1').bind(VOTE, RID).first();
 
@@ -34,7 +36,7 @@ export async function state(env, me) {
   if (row && b != null && b !== row.boosts && !over) await env.DB.prepare('UPDATE raffle SET boosts=? WHERE rid=? AND uid=?').bind(b, RID, me.id).run();
   const boosts = b ?? row?.boosts ?? 0, all = await count(env), url = appUrl(await botInfo(env), 'premium');
   const won = c.done ? (await env.DB.prepare('SELECT r.uid, r.place, u.first_name name FROM raffle r LEFT JOIN users u ON u.id=r.uid WHERE r.rid=? AND r.place IS NOT NULL ORDER BY r.place').bind(RID).all()).results : [];
-  return { end: c.end, over, done: !!c.done, prizes: PRIZES, months: MONTHS, vote: VOTE, title: ch.title || 'Канал Seriychik', chan: CHAN, boost: BOOST, sub, boosts, joined: !!row, org, chances: chances(boosts), people: all.n, tickets: all.w,
+  return { end: c.end, over, done: !!c.done, prizes: PRIZES, months: MONTHS, vote: VOTE, title: ch.title || 'Канал Seriychik', chan: CHAN, boost: BOOST, sub, flame: await flame(env, me.id), boosts, joined: !!row, org, chances: chances(boosts), people: all.n, tickets: all.w,
     share: 'https://t.me/share/url?url=' + encodeURIComponent(url) + '&text=' + encodeURIComponent(`Разыгрывают ${PRIZES} Telegram Premium на ${MONTHS} месяца 🎁 Участвуй тоже`), winners: won.map(w => ({ place: w.place, name: w.name || 'Участник', me: w.uid === me.id })),
     ...(org && { admin: { owner: isOwner(env, me.id), votes: ch.id ? b != null : false, list: (await env.DB.prepare('SELECT r.uid id, r.boosts, r.place, u.first_name name, u.username FROM raffle r LEFT JOIN users u ON u.id=r.uid WHERE r.rid=? ORDER BY r.place IS NULL, r.place, r.ts DESC LIMIT 200').bind(RID).all()).results } }) };
 }
@@ -42,7 +44,15 @@ export async function join(env, me) {
   const { c } = await load(env); if (c.done || Date.now() >= c.end) return 'Розыгрыш уже закончился.'; if (isAdmin(env, me.id)) return 'Организаторы в розыгрыше не участвуют.';
   const ch = await channel(env); if (!ch.id) return 'Розыгрыш ещё готовится. Загляните позже.';
   const s = await subscribed(env, ch.id, me.id); if (s === null) return 'Telegram не ответил. Попробуйте ещё раз.'; if (!s) return 'Сначала подпишитесь на канал.';
+  const f = await flame(env, me.id); if (f < 2) return f ? 'Ваш огонёк пока не горит. Напишите сегодня друг другу, и он загорится.' : 'Нужен хотя бы один огонёк. Зажгите его с другом.';
   await env.DB.prepare('INSERT OR IGNORE INTO raffle(rid,uid,ts,boosts) VALUES(?,?,?,?)').bind(RID, me.id, Date.now(), await votes(env, ch.id, me.id) || 0).run(); return null;
+}
+/* Карточка «Позвать»: картинка, текст и кнопка в розыгрыш. Человек сам выбирает, кому её отправить */
+export async function card(env, me) {
+  const { c } = await load(env), over = c.done || Date.now() >= c.end, pic = env.PUBLIC_URL + '/prem/share.jpg?1', day = new Date(c.end).toLocaleDateString('ru', { day: 'numeric', month: 'long', timeZone: 'Asia/Yekaterinburg' });
+  const caption = over ? `<b>Розыгрыш ${PRIZES} Telegram Premium</b> 🎁\n\nПосмотрите, кто выиграл.` : `<b>Розыгрыш Telegram Premium на ${MONTHS} месяца</b> 🎁\n\nСлучайно выберем ${PRIZES} победителей.\n\nЧтобы участвовать:\n1. Подписаться на канал\n2. Зажечь огонёк с другом 🔥\n3. Нажать «Участвовать»\n\nГолос за канал добавит ещё ${VOTE} шанса. Итоги ${day}.`;
+  const r = await tg(env, 'savePreparedInlineMessage', { user_id: me.id, allow_user_chats: true, allow_group_chats: true, allow_channel_chats: true, result: { type: 'photo', id: 'raffle', photo_url: pic, thumbnail_url: pic, photo_width: 1280, photo_height: 960, caption, parse_mode: 'HTML', reply_markup: { inline_keyboard: [[{ text: over ? 'Смотреть итоги' : '🎁 Участвовать', url: appUrl(await botInfo(env), 'premium') }]] } } });
+  return r.ok ? { id: r.result.id } : null;
 }
 /* Владелец меняет время итогов. now — подвести их сейчас */
 export async function setEnd(env, end, now) {
@@ -69,7 +79,7 @@ export async function draw(env) {
       const s = ch.id ? await subscribed(env, ch.id, x.uid) : null, b = s ? await votes(env, ch.id, x.uid) : null;
       /* Telegram молчит: пробуем ещё, после пятого раза верим последней удачной проверке */
       if ((s === null || s && b === null) && x.tries < 4) { await env.DB.prepare('UPDATE raffle SET tries=tries+1 WHERE rid=? AND uid=?').bind(RID, x.uid).run(); continue; }
-      await env.DB.prepare('UPDATE raffle SET chk=1, ok=?, boosts=? WHERE rid=? AND uid=?').bind(s === false || isAdmin(env, x.uid) ? 0 : 1, b ?? x.boosts, RID, x.uid).run();
+      await env.DB.prepare('UPDATE raffle SET chk=1, ok=?, boosts=? WHERE rid=? AND uid=?').bind(s === false || isAdmin(env, x.uid) || await flame(env, x.uid) < 2 ? 0 : 1, b ?? x.boosts, RID, x.uid).run();
     }
     return;
   }
@@ -81,5 +91,5 @@ export async function draw(env) {
     const u = await env.DB.prepare('SELECT * FROM users WHERE id=?').bind(w.uid).first(), r = await say(env, w.uid, `<b>Вы выиграли Telegram Premium на ${MONTHS} месяца!</b> 🎉\n\nОрганизатор подарит его вам в Telegram. Ничего платить и никуда вводить данные не нужно.`, [[A]]);
     rows.push(`${i + 1}. <a href="tg://user?id=${w.uid}">${esc(u?.first_name || 'Участник')}</a>${u?.username ? ` @${esc(u.username)}` : ''}, шансов: ${w.w}${r.ok ? '' : ' (сообщение не дошло)'}`);
   }
-  await say(env, Number(env.ADMIN_ID), win.length ? `<b>Розыгрыш закончился, победители выбраны</b> 🎁\n\n${rows.join('\n')}\n\nОткройте профиль каждого и подарите Telegram Premium на ${MONTHS} месяца.` : '<b>Розыгрыш закончился</b>\n\nНи одного участника с подпиской на канал.', [[A]]);
+  await say(env, Number(env.ADMIN_ID), win.length ? `<b>Розыгрыш закончился, победители выбраны</b> 🎁\n\n${rows.join('\n')}\n\nОткройте профиль каждого и подарите Telegram Premium на ${MONTHS} месяца.` : '<b>Розыгрыш закончился</b>\n\nНи одного участника с подпиской на канал и горящим огоньком.', [[A]]);
 }
