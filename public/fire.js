@@ -25,7 +25,7 @@ function make(sc) {
   let val = sc.start, want = sc.start, src = null;
   if (!gl) { fallback(); return { el: stage, mat: null, onTick() {}, face() {}, down() {}, drag() {}, drop() {}, ready: () => false, rest: () => true, dye() {}, tone() {}, set() {}, kick() {}, picture() {}, async snap() { return null; } }; }
   const full = Math.min(devicePixelRatio || 1, 2);
-  let prog, uRes, uRot, uT, uV, uC, uB, uTone, tint = [0, 0, 0], hue = sc.hue ? 3 : 0, low = full * (sc.low || 1), scale = sc.still ? full : low, dirty = true, slow = 0, ready = false;
+  let prog, uRes, uRot, uT, uV, uC, uB, uTone, tint = [0, 0, 0, 0], hue = sc.hue ? 3 : 0, low = full * (sc.low || 1), scale = sc.still ? full : low, dirty = true, slow = 0, ready = false;
   const spots = sc.spots, proj = v => { const k = 1 / ((CAM - v[2]) * sc.F); return [.5 + v[0] * k * .5, .5 - (v[1] * k - (sc.dy || 0)) * .5]; };
   function star(x,y,r,a){const c=sc.star;
     const gr=g2.createRadialGradient(x,y,0,x,y,r*1.7);
@@ -59,7 +59,7 @@ void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.-
   }
   let go = null, tick = null; let yaw = calm || sc.remote ? sc.TURN : sc.TURN - 3.4, pit = sc.HOME, vy = 0, vp = 0, held = false, idle = 9;
   const mat = () => { const a = Math.cos(yaw), b = Math.sin(yaw), c = Math.cos(pit), s = Math.sin(pit); return [a, 0, b, s * b, c, -s * a, -c * b, s, c * a]; };
-  const dye = (wink = 0) => { if (hue) gl.uniform3fv(uC, HUES[hue].flatMap(rgb)); if (uTone) gl.uniform3fv(uTone, tint); if (uB) gl.uniform1f(uB, wink); };
+  const dye = (wink = 0) => { if (hue) gl.uniform3fv(uC, HUES[hue].flatMap(rgb)); if (uTone) gl.uniform4fv(uTone, tint); if (uB) gl.uniform1f(uB, wink); };
   function sparkle(m, t) {
     const W = fx.width; g2.clearRect(0, 0, W, W); sc.air?.(g2, t, W, m, proj); if (bk) sc.back(gb, m, t, bk.width, proj);
     for (const s of spots) {
@@ -112,7 +112,7 @@ void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.-
   new ResizeObserver(size).observe(stage);
   sc.load().then(() => { build(); size(); requestAnimationFrame(t => { last = t; frame(t); }); }).catch(e => { console.error(e); fallback(); });
   const matAt = y => { const s = [yaw, pit]; yaw = y; pit = sc.HOME; const m = mat(); [yaw, pit] = s; return m; };
-  return { matAt, el: stage, down, drag, drop, mat, proj, onTick(f) { tick = f; }, face(a) { const t = a - Math.PI / 2; go = yaw + Math.atan2(Math.sin(t - yaw), Math.cos(t - yaw)); }, F: sc.F, CAM, ready: () => ready, rest: () => !held && !vy && !vp && yaw === sc.TURN && pit === sc.HOME, tone(k) { const t = TONES[k] || TONES.fire; tint = t.slice(1, 4); dirty = true; }, dye(n) { hue = n; yaw = sc.TURN; pit = sc.HOME; vy = vp = 0; dirty = true; }, set(v) { want = v; }, kick() { if (!calm) { vy = 9; idle = 0; } }, picture(c) { src = c; if (ready) { sc.upload(gl, c); dirty = true; } },
+  return { matAt, el: stage, down, drag, drop, mat, proj, onTick(f) { tick = f; }, face(a) { const t = a - Math.PI / 2; go = yaw + Math.atan2(Math.sin(t - yaw), Math.cos(t - yaw)); }, F: sc.F, CAM, ready: () => ready, rest: () => !held && !vy && !vp && yaw === sc.TURN && pit === sc.HOME, tone(k) { const t = TONES[k] || TONES.fire; tint = [...t.slice(1, 4), t[6] || 0]; dirty = true; }, dye(n) { hue = n; yaw = sc.TURN; pit = sc.HOME; vy = vp = 0; dirty = true; }, set(v) { want = v; }, kick() { if (!calm) { vy = 9; idle = 0; } }, picture(c) { src = c; if (ready) { sc.upload(gl, c); dirty = true; } },
     /* Кадр для сторис: рисуем в нужном размере и сразу возвращаем экранный */
     async snap(px, v, asIs) {
       for (let i = 0; i < 60 && !ready; i++) await new Promise(r => setTimeout(r, 100)); if (!ready) return null;
@@ -236,6 +236,13 @@ export function shieldScene() {
     spots: [[-.80, .74, -.17], [.82, .20, -.17], [.02, -1.14, -.17], [-.42, -.42, .30], [.42, -.52, .30]].map(([x, y, z], i) => ({ p: [x, y, z], n: [x * .3, y * .15, 1], ph: i * 2.3 })), wink: () => 0,
     async load() { const [s] = await Promise.all([import('./shield-shader.js'), tx.load()]); this.fs = s.SHIELD; },
     textures(gl, tex, src, prog) { tx.textures(gl, tex); gl.uniform1f(gl.getUniformLocation(prog, 'FOV'), this.F); } });
+}
+/* Стеклянный знак «вход закрыт» */
+let BN;
+export function banScene() {
+  return BN ||= make({ label: 'Стеклянный знак «вход закрыт». Вращается пальцем', fallback: '<img class="still" src="/map/g-ban.webp" alt="">', value: 'none', start: 1, F: .186, HOME: .05, TURN: -.16, wrap: true, star: ['255,235,230', '255,150,130', '255,70,60'], big: [1, 2, 0], small: .05, shine: () => 1,
+    spots: [[-.56, .60, .20], [.80, .10, .20], [.10, -.80, .20], [-.80, -.18, .20], [.24, -.20, .20]].map(([x, y, z], i) => ({ p: [x, y, z], n: [x * .3, y * .15, 1], ph: i * 2.3 })),
+    async load() { this.fs = (await import('./ban-shader.js')).BAN; }, textures(gl, tex, src, prog) { gl.uniform1f(gl.getUniformLocation(prog, 'FOV'), this.F); } });
 }
 let BG;
 export function badgeScene() {

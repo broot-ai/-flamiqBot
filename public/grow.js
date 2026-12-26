@@ -1,5 +1,5 @@
 /* Подарки за друзей и знак года в приложении, раздел «Рост» в админке */
-import { badgeScene, hornScene, shieldScene } from './fire.js';
+import { badgeScene, hornScene, shieldScene, banScene } from './fire.js';
 import { grabbable, letGo } from './grab.js';
 export const Y = 2026;
 /* Сколько дней осталось вместе с сегодняшним, по часам телефона */
@@ -42,5 +42,5 @@ export function grow(c) {
     <h2>Знак «Горит с ${Y}»</h2><div class="tiles gti"><div><b>${d.y26}</b><span class="dim small">огоньков со знаком</span></div><div><b>${d.y26on}</b><span class="dim small">из них горят</span></div><div><b>${n > 0 ? n : 'всё'}</b><span class="dim small">${n > 0 ? 'дней осталось' : 'выдача закрыта'}</span></div></div>${d.marks.length ? `<div class="box">${d.marks.map(row).join('')}</div>` : ''}
     <h2>Без огонька: ${d.alone}</h2><p class="dim small">Пришли в бот, но ни с кем не зажгли. Кто остановил бота, не считаются.</p>${S().me.owner ? '<button class="btn" style="margin-bottom:10px" data-a="zgo" data-k="never">Написать им</button>' : ''}${d.alones.length ? `<div class="box">${d.alones.map(x => person(x, `<span class="dim small">${date(x.created)}</span>`)).join('')}</div>` : ''}`; c.watch();
   }
-  return { card, chip, special, wire, acts, page, hornsSheet, shield: box => { letGo(); live(box, shieldScene()); } };
+  return { card, chip, special, wire, acts, page, hornsSheet, shield: box => { letGo(); live(box, shieldScene()); }, ban: box => { letGo(); live(box, banScene()); } };
 }

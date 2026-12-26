@@ -33,7 +33,7 @@ export async function newLink(env, uid) {
   await env.DB.prepare('UPDATE users SET link=?, link_exp=? WHERE id=?').bind(rid(16), Date.now() + LINK_LIFE, uid).run();
   return getUser(env, uid);
 }
-export const byLink = (env, t) => /^[A-Za-z0-9]{16}$/.test(t || '') ? env.DB.prepare('SELECT * FROM users WHERE link=? AND link_exp>?').bind(t, Date.now()).first() : null;
+export const byLink = (env, t) => /^[A-Za-z0-9]{16}$/.test(t || '') ? env.DB.prepare('SELECT * FROM users WHERE link=? AND link_exp>? AND id NOT IN (SELECT uid FROM bans)').bind(t, Date.now()).first() : null;
 
 export const getFlame = (env, id) => env.DB.prepare('SELECT * FROM flames WHERE id=?').bind(id).first();
 export async function myFlame(env, id, uid) {
@@ -123,7 +123,7 @@ export async function slugOf(env, u) {
   if (u.slug) return u.slug; const s = rid(10);
   await env.DB.prepare('UPDATE users SET slug=? WHERE id=? AND slug IS NULL').bind(s, u.id).run(); return (await getUser(env, u.id)).slug;
 }
-export const bySlug = (env, s) => /^[A-Za-z0-9]{10}$/.test(s || '') ? env.DB.prepare('SELECT * FROM users WHERE slug=?').bind(s).first() : null;
+export const bySlug = (env, s) => /^[A-Za-z0-9]{10}$/.test(s || '') ? env.DB.prepare('SELECT * FROM users WHERE slug=? AND id NOT IN (SELECT uid FROM bans)').bind(s).first() : null;
 
 export async function accept(env, me, owner) {
   if (owner.id === me.id) return { error: 'Это ваша собственная ссылка. Отправьте её другу.' };

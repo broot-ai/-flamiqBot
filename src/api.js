@@ -9,6 +9,7 @@ import * as Shop from './shop.js';
 import * as Ads from './ads.js';
 import { sendPromo, userPhoto } from './promo.js';
 import { admin } from './admin.js';
+import * as Ban from './ban.js';
 import { emojiAdmin, setEmoji } from './emoji.js';
 import { board } from './points.js';
 import * as G from './gifts.js';
@@ -64,6 +65,8 @@ export async function api(env, req, url, later = p => p) {
   const u = await checkInit(env, req.headers.get('x-init-data'));
   if (!u) return bad('Откройте приложение заново из бота.', 401);
   if (tooMany(u.id)) return bad('Слишком много запросов. Подождите минуту.', 429);
+  /* Закрыт доступ: можно только удалить свои данные */
+  if (await Ban.banned(env, u.id) && !(url.pathname === '/api/delete' && req.method === 'POST')) return json({ error: Ban.CLOSED, ban: true }, 403);
   let me = await E.touchUser(env, u, u.allows_write_to_pm);
   const read = async (max = 65536) => { const d = await take(req, max); try { const x = JSON.parse(new TextDecoder().decode(d)); return x && typeof x === 'object' && !Array.isArray(x) ? x : {}; } catch { return {}; } };
   const path = url.pathname.slice(5), post = req.method === 'POST'; if (u.start) await Ads.came(env, me, u.start);
@@ -104,6 +107,7 @@ export async function api(env, req, url, later = p => p) {
     else if (op === 'stop') await Mail.stop(env, x.id); else return bad('Нет такого адреса.', 404);
     return state();
   }
+  if (path === 'admin/ban' && post) { if (!isOwner(env, me.id)) return bad('Закрыть доступ может только владелец.', 403); const b = await read(), e = await (b.on === true ? Ban.ban : Ban.unban)(env, Number(b.id) || 0); return e ? bad(e) : json({ ok: true }); }
   if (path.startsWith('admin/')) return isAdmin(env, me.id) && !post ? admin(env, path.slice(6), url.searchParams, json, bad) : bad('Нет такого адреса.', 404);
   if (!post) {
     if (path === 'me') return json(await state(env, me));

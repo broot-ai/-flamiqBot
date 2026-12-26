@@ -19,8 +19,8 @@ export async function trees(env, me) {
   const cnt = "(SELECT COUNT(*) FROM gifts t WHERE t.peer=u.id AND t.tree=1 AND t.status='sent' AND t.hidden=0) n", all = async (sql, ...v) => (await env.DB.prepare(sql).bind(...v).all()).results;
   const [fr, hung, open] = await Promise.all([
     all(`SELECT u.id, u.first_name, u.slug, ${cnt} FROM flames f JOIN users u ON u.id=CASE WHEN f.a=?1 THEN f.b ELSE f.a END WHERE (f.a=?1 OR f.b=?1) AND f.status='active' ORDER BY n DESC LIMIT 50`, me.id),
-    all(`SELECT u.id, u.first_name, u.slug, ${cnt} FROM users u WHERE u.id<>?1 AND u.id IN (SELECT peer FROM gifts WHERE uid=?1 AND tree=1 AND status='sent' AND hidden=0) ORDER BY n DESC LIMIT 50`, me.id),
-    all(`SELECT u.id, u.first_name, u.slug, ${cnt} FROM users u WHERE u.tree_pub=1 AND u.id<>?1 ORDER BY n DESC, u.id DESC LIMIT 100`, me.id)]);
+    all(`SELECT u.id, u.first_name, u.slug, ${cnt} FROM users u WHERE u.id<>?1 AND u.id IN (SELECT peer FROM gifts WHERE uid=?1 AND tree=1 AND status='sent' AND hidden=0) AND u.id NOT IN (SELECT uid FROM bans) ORDER BY n DESC LIMIT 50`, me.id),
+    all(`SELECT u.id, u.first_name, u.slug, ${cnt} FROM users u WHERE u.tree_pub=1 AND u.id<>?1 AND u.id NOT IN (SELECT uid FROM bans) ORDER BY n DESC, u.id DESC LIMIT 100`, me.id)]);
   const seen = new Set(), out = async l => { const r = []; for (const u of l) { if (seen.has(u.id)) continue; seen.add(u.id); r.push({ slug: await E.slugOf(env, u), name: u.first_name, n: u.n }); } return r; };
   return { pub: !!me.tree_pub, friends: await out(fr), hung: await out(hung), open: await out(open) };
 }

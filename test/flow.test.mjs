@@ -4,7 +4,7 @@ import { DatabaseSync } from 'node:sqlite'; import { readFileSync } from 'node:f
 import worker from '../src/index.js'; import * as E from '../src/engine.js'; import { dropEmojis, hmac, hex, hookSecret, resetOff, rich, SLOTS } from '../src/tg.js'; import { NUMS } from '../public/nums.js'; import { ensureSetup } from '../src/bot.js'; import { nice, picture } from '../src/promo.js'; import { Userbot, saveApi } from '../src/userbot.js';
 
 function d1() {
-  const db = new DatabaseSync(':memory:'); for (const f of ['0001_init', '0002_userbot', '0003_stories', '0004_admin', '0005_promo', '0006_tag_style', '0007_points', '0008_tree', '0009_mail', '0010_shop', '0011_refs', '0012_look', '0013_trees', '0014_map', '0015_live', '0016_grow', '0017_zov', '0018_raffle']) db.exec(readFileSync(new URL(`../migrations/${f}.sql`, import.meta.url), 'utf8'));
+  const db = new DatabaseSync(':memory:'); for (const f of ['0001_init', '0002_userbot', '0003_stories', '0004_admin', '0005_promo', '0006_tag_style', '0007_points', '0008_tree', '0009_mail', '0010_shop', '0011_refs', '0012_look', '0013_trees', '0014_map', '0015_live', '0016_grow', '0017_zov', '0018_raffle', '0019_ban']) db.exec(readFileSync(new URL(`../migrations/${f}.sql`, import.meta.url), 'utf8'));
   const st = (sql, a = []) => ({ bind: (...x) => st(sql, x), first: async () => db.prepare(sql).get(...a) ?? null, all: async () => ({ results: db.prepare(sql).all(...a) }), run: async () => ({ meta: { changes: Number(db.prepare(sql).run(...a).changes) } }) });
   return { prepare: s => st(s), batch: async l => { const r = []; for (const x of l) r.push(await x.run()); return r; }, raw: db };
 }
@@ -478,6 +478,15 @@ test('Серийчики: дополняют старые наборы без д
   }
 });
 
+test('Серийчики: новый цвет дополняет готовые наборы, старые значки не сбиваются', async () => {
+  const { ensureKids, KID_STICKERS } = await import('../src/kids.js'), { KIDS } = await import('../src/tg.js'), kk = Object.keys(KIDS), ns = KID_STICKERS.length, ne = kk.length; at('2026-12-26T10:00:00Z');
+  const sets = { S: Array.from({ length: 18 + ns - 1 }, (_, i) => ({ file_id: 's' + i })), M: Array.from({ length: 8 + ne - 1 }, (_, i) => ({ custom_emoji_id: 'm' + i })) }, t = mk({ tg: { getStickerSet: b => ({ ok: true, result: { stickers: sets[b.name] } }), addStickerToSet: b => { sets[b.name].push({ file_id: 'new', custom_emoji_id: 'new' }); return { ok: true, result: true }; } } }); await t.pair();
+  t.env.ASSETS = { fetch: async r => new Response(readFileSync(new URL('../public' + new URL(r.url).pathname, import.meta.url))) }; const put = (k, v) => t.env.DB.prepare('INSERT OR REPLACE INTO meta(k,v) VALUES(?,?)').bind(k, typeof v === 'string' ? v : JSON.stringify(v)).run(), get = async k => JSON.parse((await t.env.DB.prepare('SELECT v FROM meta WHERE k=?').bind(k).first()).v);
+  await ensureKids(t.env); await put('stk', 'S'); await put('stkfile', 'keep'); await put('pack', { name: 'M', ids: { orange: 'o', ...Object.fromEntries(kk.slice(0, -1).map((k, i) => [k, 'm' + (8 + i)])) } }); await put('kidstk', { name: 'S', base: 18, n: ns - 1, done: true }); await put('kidemo', { name: 'M', base: 8, n: ne - 1, done: true }); t.calls.length = 0;
+  for (let i = 0; i < 4; i++) await ensureKids(t.env); const n = m => t.calls.filter(c => c[0] === m);
+  assert.equal(n('addStickerToSet').length, 2); const p = await get('pack'); assert.equal(p.ids[kk.at(-1)], 'new'); assert.equal(p.ids.kid, 'm8'); assert.equal(p.ids.orange, 'o'); assert.deepEqual(n('setStickerPositionInSet').map(c => [c[1].sticker, c[1].position]), [['new', ns - 1]]); assert.equal((await t.env.DB.prepare("SELECT v FROM meta WHERE k='stkfile'").first()).v, 'keep'); assert.equal(n('sendMessage').length, 0);
+});
+
 test('замок: менять можно только разрешённое, остальное до Telegram не доходит', async () => {
   const { guard, may } = await import('../src/guard.js'), { Api } = await import('telegram'), sent = [], stop = [], ok = r => may(r, () => true);
   const c = guard({ invoke: r => { sent.push(r.className); return 'ок'; }, invokeWithSender: r => { sent.push(r.className); return 'ок'; } }, n => stop.push(n), id => id === 5), peer = new Api.InputPeerSelf(), chatOf = id => new Api.InputPeerUser({ userId: BigInt(id), accessHash: 1n }), soon = Math.floor(Date.now() / 1000) + 3600;
@@ -654,6 +663,29 @@ test('защита: друг сразу узнаёт о чужом входе и
   await sh({ do: 'auto', on: true, pin: PIN }); list.push(mkA(79, 'Чужой', now())); await tick(); assert.deepEqual(kicked, ['77', '79']); const l = to(2, /уже выгнал чужого/); assert.equal(l.length, 1); assert.equal(btn(l[0]), undefined);
   /* огонёк с другом закончен: связи больше нет */
   t.env.DB.raw.prepare("UPDATE flames SET status='ended' WHERE id=?").run(id); await press(2, d2); assert.match(ans(), /больше не работает/); assert.equal((await sh({ do: 'view' })).friend, null);
+});
+test('доступ: владелец закрывает и возвращает, огоньки на паузе, друзья знают, обойти нельзя', async () => {
+  at('2026-12-20T10:00:00Z'); const t = mk(), id = await t.pair(), said = (u, re) => t.calls.filter(([m, b]) => m === 'sendMessage' && b.chat_id === u && re.test(JSON.stringify(b))).length, last = m => t.calls.findLast(c => c[0] === m)?.[1]; t.env.ADMIN_ID = '1';
+  await t.api(3, 'me'); const link = (await t.api(2, 'me')).link.split('i_')[1], slug = (await t.api(2, 'me')).profile.split('p_')[1]; t.env.DB.raw.prepare('UPDATE flames SET streak=12, best=12 WHERE id=?').run(id); const was = await t.f(id);
+  /* закрыть может только владелец, себя и администраторов нельзя */
+  assert.equal((await t.api(2, 'admin/ban', { id: 3, on: true })).s, 403); t.env.ADMINS = '3'; assert.equal((await t.api(3, 'admin/ban', { id: 2, on: true })).s, 403); assert.match((await t.api(1, 'admin/ban', { id: 3, on: true })).error, /нельзя/); assert.match((await t.api(1, 'admin/ban', { id: 1, on: true })).error, /нельзя/); assert.match((await t.api(1, 'admin/ban', { id: 999, on: true })).error, /не найден/); t.env.ADMINS = '';
+  assert.equal((await t.api(1, 'admin/ban', { id: 2, on: true })).ok, true); assert.match((await t.api(1, 'admin/ban', { id: 2, on: true })).error, /уже/);
+  assert.equal(said(2, /Владелец закрыл вам доступ/), 1); assert.equal(said(1, /доступ закрыт/), 1); assert.equal(said(1, /12 дней не сгорит/), 1); assert.equal(said(3, /доступ закрыт/), 0);
+  for (const p of ['me', 'raffle', 'admin/users']) { const r = await t.api(2, p); assert.equal(r.s, 403); assert.equal(r.ban, true); } assert.equal((await t.api(2, 'mark', { id })).s, 403); assert.equal((await t.api(1, 'me')).flames.length, 0);
+  /* бот не пускает ни сообщением, ни кнопкой, ни оплатой, ни через чужую строку */
+  const n = t.calls.length; await t.hook({ message: { message_id: 1, chat: { id: 2, type: 'private' }, from: { id: 2, first_name: 'U2' }, text: '/start' } }); assert.match(last('sendMessage').text, /закрыл вам доступ/); await t.hook({ callback_query: { id: 'q', from: { id: 2, first_name: 'U2' }, data: 'ck:' + id, message: { message_id: 5, chat: { id: 2 } } } }); assert.match(last('answerCallbackQuery').text, /закрыл/); await t.hook({ inline_query: { id: 'i', from: { id: 2, first_name: 'U2' }, query: '' } }); assert.deepEqual(last('answerInlineQuery').results, []); await t.hook({ pre_checkout_query: { id: 'p', from: { id: 2 }, currency: 'XTR', total_amount: 1, invoice_payload: 'x' } }); assert.equal(last('answerPreCheckoutQuery').ok, false); assert.ok(t.calls.length > n);
+  await t.hook({ message: { message_id: 2, chat: { id: 2, type: 'private' }, from: { id: 2, first_name: 'U2' }, text: '/paysupport' } }); assert.ok(!/закрыл вам доступ/.test(JSON.stringify(t.calls.at(-1)[1])));
+  await t.hook({ my_chat_member: { chat: { id: 2, type: 'private' }, from: { id: 2 }, new_chat_member: { status: 'member' } } }); t.env.DB.raw.prepare('UPDATE users SET blocked=1 WHERE id=2').run(); await t.hook({ my_chat_member: { chat: { id: 2, type: 'private' }, from: { id: 2 }, new_chat_member: { status: 'member' } } }); assert.equal(t.env.DB.raw.prepare('SELECT blocked b FROM users WHERE id=2').get().b, 1);
+  assert.ok((await t.api(3, 'accept', { t: link })).error); assert.notEqual((await t.api(3, 'profile?p=' + slug)).s, 200);
+  const u = await t.api(1, 'admin/user?id=2'); assert.ok(u.ban); assert.equal(u.flames[0].status, 'paused'); assert.deepEqual((await t.api(1, 'admin/users?sort=ban')).rows.map(x => x.id), [2]);
+  /* через четыре дня серия та же, пропусков нет */
+  clock += 4 * 864e5; assert.equal((await t.f(id)).streak, 12); assert.equal((await t.api(1, 'admin/ban', { id: 2, on: false })).ok, true); const f = await t.f(id); assert.equal(f.status, 'active'); assert.equal(f.last_day, was.last_day + 4); assert.equal((await t.api(2, 'me')).flames[0].streak, 12); assert.equal(said(2, /Доступ снова открыт/), 1); assert.equal(said(1, /снова в Серийчике/), 1); assert.match((await t.api(1, 'admin/ban', { id: 2, on: false })).error, /не заблокирован/);
+  /* свои данные удалить можно и под блокировкой, но она остаётся */
+  await t.api(1, 'admin/ban', { id: 2, on: true }); assert.equal((await t.api(2, 'delete', {})).ok, true); assert.equal((await t.api(2, 'me')).ban, true); assert.equal(await t.f(id), null);
+});
+test('доступ: Серийчик выходит из аккаунта Telegram, даже если включена защита', async () => {
+  at('2026-12-20T10:00:00Z'); const t = mk(); await t.pair(); await saveApi(t.env, { apiId: 5, apiHash: 'b'.repeat(32) }); const x = ubMk(t, { id: 2 }); await t.api(2, 'ub', { op: 'start', phone: '79001112233' }); await t.api(2, 'ub', { op: 'code', code: '12345' }); assert.equal((await t.api(2, 'me')).me.ub_on, true); (await x.u.open()).sh = { on: 1, known: {}, alerts: [], log: [] };
+  assert.match((await t.api(2, 'ub', { op: 'logout', force: true })).error, /выключите защиту/); t.env.ADMIN_ID = '1'; assert.equal((await t.api(1, 'admin/ban', { id: 2, on: true })).ok, true); assert.equal(t.env.DB.raw.prepare('SELECT ub_on u FROM users WHERE id=2').get().u, 0); assert.ok(x.log.some(l => l[0] === 'LogOut'));
 });
 test('защита: замок закрывает только тот сеанс, который выгоняют сейчас; частые проверки не читают сообщения', async () => {
   const { may } = await import('../src/guard.js'), { Api } = await import('telegram'), r = h => new Api.account.ResetAuthorization({ hash: h }); assert.equal(may(r(5n)), false); assert.equal(may(r(5n), () => true, h => h === '6'), false); assert.equal(may(r(6n), () => true, h => h === '6'), true); assert.equal(may(new Api.auth.ResetAuthorizations(), () => true, () => true), false);

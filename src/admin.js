@@ -12,6 +12,7 @@ function find(q, t) {
 }
 import { tg } from './tg.js';
 import { report } from './grow.js';
+import { isAdmin } from './userbot.js';
 export async function admin(env, path, q, json, bad) {
   const db = env.DB, page = Math.max(0, Math.min(1000, Number(q.get('page')) || 0)), all = async (s, v = []) => (await db.prepare(s).bind(...v).all()).results;
   if (path === 'stats') {
@@ -22,10 +23,11 @@ export async function admin(env, path, q, json, bad) {
   }
   if (path === 'grow') return json(await report(env));
   if (path === 'users') {
-    const f = find(q.get('q'), 'u'), by = { new: 'u.created DESC', seen: 'COALESCE(u.seen,0) DESC', top: 'top DESC, u.created DESC' }[q.get('sort')] || 'u.created DESC';
-    const rows = await all(`SELECT u.id, u.first_name name, u.username, u.created, u.seen, u.blocked, u.ub_on, EXISTS(SELECT 1 FROM biz WHERE uid=u.id AND enabled=1) biz,
+    const f = find(q.get('q'), 'u'), by = { new: 'u.created DESC', seen: 'COALESCE(u.seen,0) DESC', top: 'top DESC, u.created DESC', ban: 'ban DESC' }[q.get('sort')] || 'u.created DESC';
+    const where = [f?.sql, q.get('sort') === 'ban' && 'u.id IN (SELECT uid FROM bans)'].filter(Boolean);
+    const rows = await all(`SELECT u.id, u.first_name name, u.username, u.created, u.seen, u.blocked, u.ub_on, (SELECT ts FROM bans WHERE uid=u.id) ban, EXISTS(SELECT 1 FROM biz WHERE uid=u.id AND enabled=1) biz,
       (SELECT COUNT(*) FROM flames WHERE (a=u.id OR b=u.id) AND status='active') flames, COALESCE((SELECT MAX(streak) FROM flames WHERE (a=u.id OR b=u.id) AND status='active'),0) top
-      FROM users u ${f ? 'WHERE ' + f.sql : ''} ORDER BY ${by}, u.id LIMIT ${PER + 1} OFFSET ${page * PER}`, f?.val);
+      FROM users u ${where.length ? 'WHERE ' + where.join(' AND ') : ''} ORDER BY ${by}, u.id LIMIT ${PER + 1} OFFSET ${page * PER}`, f?.val);
     return json({ rows: rows.slice(0, PER), more: rows.length > PER });
   }
   if (path === 'flames') {
@@ -34,9 +36,9 @@ export async function admin(env, path, q, json, bad) {
     return json({ rows: rows.slice(0, PER), more: rows.length > PER });
   }
   if (path === 'user') {
-    const id = Number(q.get('id')), u = await db.prepare(`SELECT id, first_name name, username, tz, created, seen, blocked, ub_on, show_name, EXISTS(SELECT 1 FROM biz WHERE uid=users.id AND enabled=1) biz FROM users WHERE id=?`).bind(id).first();
+    const id = Number(q.get('id')), u = await db.prepare(`SELECT id, first_name name, username, tz, created, seen, blocked, ub_on, show_name, (SELECT ts FROM bans WHERE uid=users.id) ban, EXISTS(SELECT 1 FROM biz WHERE uid=users.id AND enabled=1) biz FROM users WHERE id=?`).bind(id).first();
     if (!u) return bad('Человек не найден. Возможно, он удалил аккаунт.', 404);
-    return json({ ...u, awards: (await all('SELECT n FROM awards WHERE uid=? ORDER BY n', [id])).map(x => x.n), flames: await all(`SELECT ${PAIR} WHERE f.a=?1 OR f.b=?1 ORDER BY f.status='active' DESC, f.streak DESC, f.created DESC LIMIT 100`, [id]) });
+    return json({ ...u, staff: isAdmin(env, id), awards: (await all('SELECT n FROM awards WHERE uid=? ORDER BY n', [id])).map(x => x.n), flames: await all(`SELECT ${PAIR} WHERE f.a=?1 OR f.b=?1 ORDER BY f.status='active' DESC, f.streak DESC, f.created DESC LIMIT 100`, [id]) });
   }
   return bad('Нет такого адреса.', 404);
 }

@@ -24,7 +24,13 @@ let S, tab = q.get('tab') || 'home', open = q.get('f') || (q.get('t') ? 't:' + q
 
 async function call(path, body) {
   let r; try { r = await fetch('/api/' + path, { method: body ? 'POST' : 'GET', headers: { 'x-init-data': tg?.initData || '', 'content-type': 'application/json' }, body: body && JSON.stringify(body) }); } catch { throw new Error('Нет связи. Проверьте интернет и попробуйте ещё раз.'); }
-  const j = await r.json().catch(() => ({})); if (j.gate) gatePage(j.gate); if (!r.ok) throw Object.assign(new Error(j.error || 'Сбой на сервере. Попробуйте ещё раз.'), { gate: j.gate }); return j;
+  const j = await r.json().catch(() => ({})); if (j.gate) gatePage(j.gate); if (j.ban) banPage(); if (!r.ok) throw Object.assign(new Error(j.error || 'Сбой на сервере. Попробуйте ещё раз.'), { gate: j.gate }); return j;
+}
+/* Владелец закрыл доступ. Экран один, дальше него пройти нельзя */
+let barred = false;
+function banPage() {
+  if (barred) return; barred = true; $('#sheet').hidden = true; nav.hidden = true; clearTimeout(demoT); try { tg.BackButton.hide(); } catch {}
+  root.innerHTML = `<div class="banpg" id="ban"><div class="gbadge bang"><img src="/map/g-ban.webp" alt="Знак «вход закрыт»"></div><h1>Владелец закрыл вам доступ</h1><p class="dim">Серийчик для вас больше не работает. Ваши огоньки на паузе, друзья получили уведомление.</p><button class="btn alt" data-a="tgclose">Закрыть</button><button class="link wide" data-a="bandel">Удалить мои данные</button></div>`; GR.ban($('#ban .gbadge'));
 }
 /* Обязательная подписка: владелец включает её в админке */
 function gatePage(link) {
@@ -538,21 +544,22 @@ function mailDraw(d) {
 async function adminList(reset) {
   const box = $('#al'); if (!box) return; const n = ++A.n; if (reset) A.page = 0;
   $('#at').innerHTML = [['users', 'Люди'], ['flames', 'Огоньки']].map(([k, t]) => `<button data-a="atab" data-k="${k}" aria-selected="${k === A.tab}">${t}</button>`).join('');
-  $('#ao').innerHTML = A.tab === 'users' ? [['new', 'Новые'], ['seen', 'Недавно заходили'], ['top', 'Долгая серия']].map(([k, t]) => `<button data-a="asort" data-k="${k}" aria-selected="${k === A.sort}">${t}</button>`).join('') : ''; $('#ao').hidden = A.tab !== 'users';
+  $('#ao').innerHTML = A.tab === 'users' ? [['new', 'Новые'], ['seen', 'Недавно заходили'], ['top', 'Долгая серия'], ['ban', 'Закрыт доступ']].map(([k, t]) => `<button data-a="asort" data-k="${k}" aria-selected="${k === A.sort}">${t}</button>`).join('') : ''; $('#ao').hidden = A.tab !== 'users';
   let d; try { d = await call(`admin/${A.tab}?q=${encodeURIComponent(A.q)}&sort=${A.sort}&page=${A.page}`); } catch (e) { if (n === A.n) box.innerHTML = `<p class="dim mid">${esc(e.message)}</p>`; return; }
   if (n !== A.n || !box.isConnected) return; /* пришёл ответ на старый запрос */
-  const html = d.rows.map(A.tab === 'users' ? x => `<button class="row" data-a="person" data-k="${x.id}">${face(x.id, x.name)}<span class="t"><b>${who(x.name, x.username)}${seal(x.ub_on, x.biz)}</b><span class="dim small wrap">${x.flames ? `Огоньков: ${x.flames}. ` : 'Без огоньков. '}Был(а): ${when(x.seen)}${x.blocked ? '. Остановил(а) бота' : ''}</span></span><span class="n">${x.top ? icon('mini') + x.top : ''}</span></button>` : pairRowA).join('');
+  const html = d.rows.map(A.tab === 'users' ? x => `<button class="row" data-a="person" data-k="${x.id}">${face(x.id, x.name)}<span class="t"><b>${who(x.name, x.username)}${seal(x.ub_on, x.biz)}</b><span class="dim small wrap">${x.flames ? `Огоньков: ${x.flames}. ` : 'Без огоньков. '}Был(а): ${when(x.seen)}${x.ban ? '. <span class="red">Доступ закрыт</span>' : x.blocked ? '. Остановил(а) бота' : ''}</span></span><span class="n">${x.top ? icon('mini') + x.top : ''}</span></button>` : pairRowA).join('');
   $('#amore')?.remove(); if (!A.page) box.innerHTML = '<div class="box" id="ab"></div>';
   if (!A.page && !d.rows.length) box.innerHTML = `<p class="dim mid">${A.q ? 'Никого не нашли. Проверьте написание.' : 'Пока пусто.'}</p>`; else $('#ab').insertAdjacentHTML('beforeend', html);
   if (d.more) box.insertAdjacentHTML('beforeend', '<button class="btn alt" id="amore" data-a="amore">Показать ещё</button>'); watch();
 }
 const pairRowA = x => `<div class="row pr"><button data-a="person" data-k="${x.aid}">${face(x.aid, x.aname)}<b>${esc(x.aname || 'Удалён')}${seal(x.aub, x.abz)}</b><span class="dim small">${x.auser ? '@' + esc(x.auser) : '\u00a0'}</span></button><span class="mid"><span class="n">${x.streak ? icon('mini') + x.streak : '🧊'}</span><span class="dim small">рекорд ${x.best}</span></span><button data-a="person" data-k="${x.bid}">${face(x.bid, x.bname)}<b>${esc(x.bname || 'Удалён')}${seal(x.bub, x.bbz)}</b><span class="dim small">${x.buser ? '@' + esc(x.buser) : '\u00a0'}</span></button></div>`;
+let PU = null; /* чья карточка открыта */
 async function personPage(id) {
   root.innerHTML = '<div class="sk"></div>'; let u; try { u = await call('admin/user?id=' + encodeURIComponent(id)); } catch (e) { open = trail.pop() || null; toast(e.message); return render(); }
   if (open !== 'u:' + id) return; const line = (t, v) => `<div class="row"><span class="t">${t}</span><span class="dim">${v}</span></div>`;
-  root.innerHTML = `<div class="card"><span class="av huge" data-u="${u.id}"><i>${esc(inits(u.name))}</i></span><h1>${esc(u.name)}${seal(u.ub_on, u.biz)}</h1><p class="dim">${u.username ? '@' + esc(u.username) : 'Без username'}</p>${u.username ? `<button class="btn" data-a="tgopen" data-k="${esc(u.username)}">Написать в Telegram</button>` : ''}</div>
-    <h2>С кем держит огонёк</h2>${u.flames.length ? `<div class="box">${u.flames.map(f => { const o = f.aid === u.id ? [f.bid, f.bname, f.buser, f.bub, f.bbz] : [f.aid, f.aname, f.auser, f.aub, f.abz]; return `<button class="row" ${o[0] ? `data-a="person" data-k="${o[0]}"` : ''}>${face(o[0], o[1])}<span class="t"><b>${who(o[1], o[2])}${seal(o[3], o[4])}</b><span class="dim small wrap">${f.status === 'active' ? (f.streak ? 'Горит' : 'Во льду') : 'Завершён'}, рекорд ${f.best}. С ${new Date(f.created).toLocaleDateString('ru', { day: 'numeric', month: 'long', year: 'numeric' })}</span></span><span class="n">${f.status !== 'active' ? '' : f.streak ? icon('mini') + f.streak : '🧊'}</span></button>`; }).join('')}</div>` : '<p class="dim">Пока ни с кем.</p>'}
-    <h2>Данные</h2><div class="box">${line('Зашёл впервые', new Date(u.created).toLocaleString('ru', { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' }))}${line('Был(а)', when(u.seen))}${line('Серия растёт сама', u.biz || u.ub_on ? 'да' : 'нет')}${line('Вошёл в аккаунт Telegram', u.ub_on ? 'да' + seal(1) : 'нет')}${line('Business Mode', u.biz ? 'подключён' + seal(0, 1) : 'нет')}${line('Уведомления', u.blocked ? 'остановил(а) бота' : 'доходят')}${line('Часовой пояс', esc(zone(u.tz)))}${line('Награды', u.awards.length ? u.awards.join(', ') : 'нет')}<button class="row" data-a="copyid" data-k="${u.id}"><span class="t">Telegram ID</span><span class="dim">${u.id}</span></button></div>`;
+  root.innerHTML = `<div class="card"><span class="av huge" data-u="${u.id}"><i>${esc(inits(u.name))}</i></span><h1>${esc(u.name)}${seal(u.ub_on, u.biz)}</h1>${u.ban ? `<p class="red banln">🚫 Доступ закрыт ${when(u.ban)}</p>` : ''}<p class="dim">${u.username ? '@' + esc(u.username) : 'Без username'}</p>${u.username ? `<button class="btn" data-a="tgopen" data-k="${esc(u.username)}">Написать в Telegram</button>` : ''}</div>
+    <h2>С кем держит огонёк</h2>${u.flames.length ? `<div class="box">${u.flames.map(f => { const o = f.aid === u.id ? [f.bid, f.bname, f.buser, f.bub, f.bbz] : [f.aid, f.aname, f.auser, f.aub, f.abz]; return `<button class="row" ${o[0] ? `data-a="person" data-k="${o[0]}"` : ''}>${face(o[0], o[1])}<span class="t"><b>${who(o[1], o[2])}${seal(o[3], o[4])}</b><span class="dim small wrap">${f.status === 'active' ? (f.streak ? 'Горит' : 'Во льду') : f.status === 'paused' ? 'На паузе' : 'Завершён'}, рекорд ${f.best}. С ${new Date(f.created).toLocaleDateString('ru', { day: 'numeric', month: 'long', year: 'numeric' })}</span></span><span class="n">${f.status !== 'active' ? '' : f.streak ? icon('mini') + f.streak : '🧊'}</span></button>`; }).join('')}</div>` : '<p class="dim">Пока ни с кем.</p>'}
+    <h2>Данные</h2><div class="box">${line('Зашёл впервые', new Date(u.created).toLocaleString('ru', { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' }))}${line('Был(а)', when(u.seen))}${line('Серия растёт сама', u.biz || u.ub_on ? 'да' : 'нет')}${line('Вошёл в аккаунт Telegram', u.ub_on ? 'да' + seal(1) : 'нет')}${line('Business Mode', u.biz ? 'подключён' + seal(0, 1) : 'нет')}${line('Уведомления', u.ban ? 'доступ закрыт' : u.blocked ? 'остановил(а) бота' : 'доходят')}${line('Часовой пояс', esc(zone(u.tz)))}${line('Награды', u.awards.length ? u.awards.join(', ') : 'нет')}<button class="row" data-a="copyid" data-k="${u.id}"><span class="t">Telegram ID</span><span class="dim">${u.id}</span></button></div>${S.me.owner && !u.staff ? `<h2>Доступ</h2><button class="btn ${u.ban ? '' : 'danger'}" data-a="banask" data-k="${u.id}" data-on="${u.ban ? '' : 1}">${u.ban ? 'Вернуть доступ' : 'Закрыть доступ'}</button>` : ''}`; PU = u;
   watch();
 }
 function linksPage() {
@@ -570,6 +577,7 @@ function cmdsPage() {
     ${S.biz.on && S.biz.can_reply ? '' : '<p class="note">Чтобы команды работали, включите «Серия растёт сама» и разрешите боту отвечать на сообщения.</p><button class="btn" data-a="biz">Включить</button>'}`;
 }
 function render() {
+  if (barred) return;
   back(); nav.hidden = !!open; clearTimeout(demoT);
   letGo(); stopGifts(); Y?.end(); Y = null;
   nav.innerHTML = [['home', 'Огоньки', IC.me[1]], ['awards', 'Награды', '<path d="M7 3h10v2h3.500v2.500A4.500 4.500 0 0 1 16.500 12 5 5 0 0 1 13.200 14v3H16v3H8v-3h2.800v-3a5 5 0 0 1-3.300-2A4.500 4.500 0 0 1 3.500 7.500V5H7Zm0 4H5.500c0 1.300.6 2.200 1.600 2.600ZM17 7v2.600c1-.4 1.500-1.300 1.500-2.600Z"/>'], ['tree', 'Ёлка', '<path d="M12 1.800 7 8.500h2.200L5.300 14h2.500L3.500 19.500h7V22h3v-2.500h7L16.200 14h2.500l-3.900-5.500H17z"/>'], ['gifts', 'Подарки', GIFT], ['me', 'Профиль', '<circle cx="12" cy="7.500" r="4.200"/><path d="M3.800 20.500c0-4.200 3.500-7 8.200-7s8.200 2.800 8.200 7z"/>']].map(([k, t, p]) => `<button data-a="tab" data-k="${k}"${k === tab ? ' aria-current="page"' : ''}><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">${p}</svg>${t}</button>`).join('');
@@ -697,6 +705,12 @@ const acts = {
   eput: b => run(b, async () => { EA = await call('admin/emoji', { k: b.dataset.k, v: b.dataset.v }); hap('ok'); closeSheet(); adminEmoji(true); }),
   etest: b => run(b, async () => { await call('admin/emojitest', {}); hap('ok'); toast('Отправлено, посмотрите чат с ботом'); }),
   ebot: () => { const u = 'https://t.me/' + S.bot; tg?.openTelegramLink ? tg.openTelegramLink(u) : window.open(u); },
+  tgclose: () => { try { tg.close(); } catch {} },
+  bandel: b => { if (!b.dataset.yes) { b.dataset.yes = 1; b.classList.add('red'); b.textContent = 'Нажмите ещё раз, чтобы удалить навсегда'; return; } run(b, async () => { await call('delete', {}); $('#ban .dim').textContent = 'Ваши данные удалены.'; b.remove(); }); },
+  banask: b => { const n = esc(PU.name), l = PU.flames.filter(f => f.status === (b.dataset.on ? 'active' : 'paused')).length;
+    sheet(b.dataset.on ? `<h2 class="mid big">Закрыть доступ?</h2><p class="mid">${n} увидит экран «Владелец закрыл вам доступ» и получит такое же сообщение.</p><ul class="banl"><li>${l ? `Огоньки встанут на паузу: ${l}. Серии не сгорят, друзьям придёт уведомление.` : 'Огоньков нет, уведомлять некого.'}</li>${PU.ub_on ? '<li>Серийчик выйдет из аккаунта Telegram этого человека. После возврата доступа войти нужно будет заново.</li>' : ''}<li>Доступ можно вернуть в любой момент.</li></ul><button class="btn danger" data-a="banyes" data-k="${PU.id}" data-on="1">Закрыть доступ</button><button class="btn alt" data-a="close">Отмена</button>`
+      : `<h2 class="mid big">Вернуть доступ?</h2><p class="mid">${n} снова сможет открыть приложение.${l ? ' Огоньки продолжатся с того же места.' : ''} Сообщение придёт ${l ? 'и ему, и друзьям' : 'сразу'}.</p><button class="btn" data-a="banyes" data-k="${PU.id}">Вернуть доступ</button><button class="btn alt" data-a="close">Отмена</button>`); },
+  banyes: b => run(b, async () => { const on = !!b.dataset.on; await call('admin/ban', { id: +b.dataset.k, on }); hap('ok'); closeSheet(); toast(on ? 'Доступ закрыт' : 'Доступ открыт'); personPage(b.dataset.k); }),
   copyid: b => copy(b.dataset.k, 'ID скопирован'), copyurl: b => copy(b.dataset.k, 'Ссылка скопирована'), copycmd: b => copy(b.dataset.k, 'Команда скопирована'),
   sendurl: b => { hap(); const u = 'https://t.me/share/url?url=' + encodeURIComponent(b.dataset.k); tg?.openTelegramLink ? tg.openTelegramLink(u) : window.open(u); },
   newslug: async b => { if (await ask('Старая ссылка на профиль перестанет работать, в том числе в соцсетях. Сменить?')) run(b, async () => { S = await call('slug', {}); render(); toast('Ссылка изменена'); }); },
@@ -821,6 +835,6 @@ async function boot() {
     if (inv) { const o = await call('invite?t=' + inv[1]); sheet(`<img class="gpic" src="/map/g-half.webp" alt=""><h2 class="mid big">${esc(o.name)} держит половину огонька</h2><p class="mid">Вторая половина ваша. Зажгите её и пишите друг другу каждый день.</p>${o.fresh ? '<p class="note mid">🎁 Вы здесь впервые, поэтому оба получите рожки для Серийчика.</p>' : ''}<button class="btn" data-a="accept" data-t="${inv[1]}">Зажечь вторую половину</button><button class="btn alt" data-a="close">Отказаться</button>`); }
     else if (Object.hasOwn(GOTO, place)) await GOTO[place]();
     else if (!open) setTimeout(() => offer().catch(() => {}), 900);
-  } catch (e) { if (e.gate) return; if (S) return toast(e.message); root.innerHTML = `<div class="empty"><h1>Не получилось открыть</h1><p class="dim">${esc(e.message)}</p><button class="btn" data-a="retry">Попробовать ещё раз</button></div>`; }
+  } catch (e) { if (barred) return; if (e.gate) return; if (S) return toast(e.message); root.innerHTML = `<div class="empty"><h1>Не получилось открыть</h1><p class="dim">${esc(e.message)}</p><button class="btn" data-a="retry">Попробовать ещё раз</button></div>`; }
 }
 boot();

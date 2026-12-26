@@ -181,8 +181,9 @@ export class Userbot {
     await this.drop(); this.lastSync = 0; await this.st.setAlarm(Date.now() + 500);
   }
   async wipe(error) { this.qr = null; await this.drop(); this.y = null; const uid = this.d.uid; this.d = { uid, stage: 'none', error }; await this.st.deleteAll(); await this.st.deleteAlarm(); await this.env.DB.prepare('UPDATE users SET ub_on=0 WHERE id=?').bind(uid).run(); }
-  async opLogout() {
-    if (this.d.stage === 'on' && this.d.sh?.on) return { fail: 'Сначала выключите защиту аккаунта: Профиль, «Защита аккаунта». Понадобится ваш код защиты.' };
+  async opLogout(b) {
+    /* force ставит только сервер, когда владелец закрывает доступ */
+    if (!b?.force && this.d.stage === 'on' && this.d.sh?.on) return { fail: 'Сначала выключите защиту аккаунта: Профиль, «Защита аккаунта». Понадобится ваш код защиты.' };
     if (this.d.stage === 'on') try { const c = await this.client(); await this.tagAll(c, true); await this.extras(c, true); const m = await E.getUser(this.env, this.d.uid); if (m?.show_name && !await E.bizOf(this.env, this.d.uid)) { await this.opName({ tag: '' }); await this.env.DB.prepare('UPDATE users SET show_name=0, name_tag=NULL WHERE id=?').bind(this.d.uid).run(); } await c.invoke(new this.lib.Api.auth.LogOut()); } catch (e) { console.warn('userbot logout', e?.message); }
     await this.wipe();
   }

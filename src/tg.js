@@ -37,7 +37,7 @@ export async function tg(env, method, body = {}) {
 export const SLOTS = { fire: ['🔥', 'Огонёк', 'orange'], ice: ['🧊', 'Лёд', 'ice'], snow: ['❄️', 'Заморозка'], time: ['⏳', 'Время выходит', 'ash'], cup: ['🏆', 'Награда', 'gold'], hello: ['👋', 'Привет'], ok: ['✅', 'Готово'] };
 export const COLORS = { orange: ['Огонь', '🔥'], gold: ['Золото', '🔥'], white: ['Жемчуг', '🔥'], blue: ['Синий', '🔥'], green: ['Изумруд', '🔥'], violet: ['Аметист', '🔥'], ash: ['Пепел', '🔥'], ice: ['Во льду', '🧊'] };
 /* Серийчики: их добавляет в набор kids.js, порядок — порядок в наборе */
-export const KIDS = { kid: ['Серийчик', '🔥'], kidlove: ['Влюблён', '🥰'], kidsad: ['Грустит', '😢'], kidsleep: ['Спит', '😴'], kidgold: ['Золотой', '💛'], kidred: ['Алый', '❤️'], kidpink: ['Розовый', '🩷'], kidviolet: ['Лиловый', '💜'], kidblue: ['Синий', '💙'], kidmint: ['Мятный', '🩵'], kidgreen: ['Зелёный', '💚'] };
+export const KIDS = { kid: ['Серийчик', '🔥'], kidlove: ['Влюблён', '🥰'], kidsad: ['Грустит', '😢'], kidsleep: ['Спит', '😴'], kidgold: ['Золотой', '💛'], kidred: ['Алый', '❤️'], kidpink: ['Розовый', '🩷'], kidviolet: ['Лиловый', '💜'], kidblue: ['Синий', '💙'], kidmint: ['Мятный', '🩵'], kidgreen: ['Зелёный', '💚'], kidburg: ['Бургунди', '🍒'] };
 const cache = new WeakMap();
 export async function emojis(env) {
   const c = cache.get(env.DB); if (c && Date.now() - c.at >= 0 && Date.now() - c.at < 30000) return c;

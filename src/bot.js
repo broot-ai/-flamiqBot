@@ -1,4 +1,5 @@
 import { eraseBot } from './guard.js';
+import { refused, banned } from './ban.js';
 import { answerBio } from './live.js';
 import { quit } from './mail.js';
 import { isNew, openedOne } from './grow.js';
@@ -50,13 +51,14 @@ export async function onUpdate(env, up, later = p => p) {
   const fresh = await env.DB.prepare('INSERT OR IGNORE INTO updates(id,ts) VALUES(?,?)').bind(up.update_id, Date.now()).run();
   if (!fresh.meta.changes) return;
   try {
+    if (await refused(env, up)) return;
     if (up.message) await onMessage(env, up.message);
     else if (up.callback_query) await onCallback(env, up.callback_query, later);
     else if (up.pre_checkout_query) await G.preCheckout(env, up.pre_checkout_query);
     else if (up.inline_query) await onInline(env, up.inline_query);
     else if (up.business_connection) await onBizConn(env, up.business_connection);
     else if (up.my_chat_member?.chat.type === 'channel') { if (await onChannel(env, up.my_chat_member)) await say(env, Number(env.ADMIN_ID), okMsg(up.my_chat_member.chat.title), [[app(env, 'Открыть админку', '?admin=1')]]); }
-    else if (up.my_chat_member?.chat.type === 'private') await env.DB.prepare('UPDATE users SET blocked=? WHERE id=?').bind(up.my_chat_member.new_chat_member.status === 'kicked' ? 1 : 0, up.my_chat_member.chat.id).run();
+    else if (up.my_chat_member?.chat.type === 'private') await env.DB.prepare('UPDATE users SET blocked=? WHERE id=? AND id NOT IN (SELECT uid FROM bans)').bind(up.my_chat_member.new_chat_member.status === 'kicked' ? 1 : 0, up.my_chat_member.chat.id).run();
   } catch (e) {
     /* Telegram пришлёт событие ещё раз */
     await env.DB.prepare('DELETE FROM updates WHERE id=?').bind(up.update_id).run();
@@ -236,7 +238,7 @@ async function onBizMessage(env, m) {
     await E.touchUser(env, r.result.user); await saveConn(env, r.result);
     c = { id: r.result.id, uid: r.result.user.id, enabled: r.result.is_enabled, rights: JSON.stringify(r.result.rights || {}) };
   }
-  if (!c.enabled || (m.from.id !== c.uid && m.from.id !== m.chat.id)) return;
+  if (!c.enabled || await banned(env, c.uid) || (m.from.id !== c.uid && m.from.id !== m.chat.id)) return;
   eraseBot(m, m.from.id === c.uid); /* дальше текста уже нет, только своя команда вроде .огонь */
   if (m.from.id === c.uid && parse(m.text) && JSON.parse(c.rights || '{}').can_reply) await dotCommand(env, c, m);
   const f = await E.pairFlame(env, c.uid, m.chat.id);

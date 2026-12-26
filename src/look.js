@@ -5,7 +5,7 @@ import { GIFTS, item } from '../public/levels.js';
 import { unlocked } from './grow.js';
 /* Вид общего огонька: персонаж, цвет, имя. Меняет любой из двоих, второй получает сообщение */
 export const SKINS = { std: 'Стеклянный', kid: 'С глазами' };
-export const HUES = { fire: 'Огненный', gold: 'Золотой', red: 'Алый', pink: 'Розовый', violet: 'Фиолетовый', blue: 'Синий', mint: 'Бирюзовый', green: 'Зелёный' };
+export const HUES = { fire: 'Огненный', gold: 'Золотой', red: 'Алый', pink: 'Розовый', violet: 'Фиолетовый', blue: 'Синий', mint: 'Бирюзовый', green: 'Зелёный', burg: 'Бургунди' };
 const NAME = 20, LIMIT = 15;
 /* Управляющие и невидимые символы убираем, чтобы имя не ломало сообщения */
 const clean = s => [...String(s ?? '').replace(/[\p{Cc}\p{Zl}\p{Zp}\u200b\u200e\u200f\u202a-\u202e\u2060-\u2069\ufeff]/gu, ' ').replace(/\s+/g, ' ').trim()].slice(0, NAME).join('').trim();
