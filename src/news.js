@@ -6,7 +6,8 @@ import { NEWS } from './newslist.js';
 const KIND = { new: '✨ Новое', fix: '🔧 Исправлено', up: '⚡ Улучшено', sec: '🛡 Безопасность' };
 export function card(n, x, now = Date.now()) {
   const at = new Date(now).toLocaleString('ru', { timeZone: 'Asia/Yekaterinburg', day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }), l = Object.keys(KIND).filter(k => x[k]?.length);
-  return { c: [`<h3>${esc(x.t)}</h3>`, x.d ? `<p>${esc(x.d)}</p>` : '', ...l.map(k => `<p><b>${KIND[k]}</b></p><ol>${x[k].map(i => `<li>${esc(i)}</li>`).join('')}</ol>`),
+  return { c: [`<h3>${esc(x.t)}</h3>`, x.d ? `<p>${esc(x.d)}</p>` : '', /* Список спрятан под разворот: в ленте видно заголовок, вид изменения и таблицу */
+    ...l.map(k => `<details><summary><b>${KIND[k]}</b></summary><ol>${x[k].map(i => `<li>${esc(i)}</li>`).join('')}</ol></details>`),
     `<table bordered striped><tr><td align="left">Обновление</td><td align="right"><b>№${n}</b></td></tr><tr><td align="left">На сервере с</td><td align="right">${at}</td></tr><tr><td align="left">Версия кода</td><td align="right"><code>${esc(x.v)}</code></td></tr></table>`,
     [[...(x.go ? [{ text: 'Открыть', url: 'https://t.me/SeriychikApp?startapp=' + x.go, style: 'primary' }] : []), { text: 'Код на GitHub', url: 'https://github.com/broot-ai/-flamiqBot/commits/main' }]]].filter(Boolean) };
 }
