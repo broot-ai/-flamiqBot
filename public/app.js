@@ -679,6 +679,7 @@ const acts = {
     const prem = !!tg.initDataUnsafe?.user?.is_premium, c = await card(prem); tg.shareToStory(c.url, { text: 'Держим огонёк 🔥' + (prem ? '' : ' ' + S.app.split('?')[0]), ...(prem && { widget_link: { url: S.app, name: 'Открыть Seriychik' } }) }); told('fire'); }),
   sendstory: b => run(b, async () => { if (!can('8.0') || !tg.shareMessage) throw new Error('Обновите Telegram, чтобы отправлять карточки. Пока нажмите «Скачать».'); const c = await card(), r = await call('sendcard', { card: c.id }); tg.shareMessage(r.id, ok => ok && toast('Отправлено')); }),
   savestory: b => run(b, async () => { const c = await card(), url = c.url + '?dl=1'; if (can('8.0') && tg.downloadFile) tg.downloadFile({ url, file_name: 'seriychik.jpg' }); else if (tg?.openLink) tg.openLink(url); else window.open(url); }),
+  devices: b => run(b, async () => { await call('devices', {}); acts.ebot(); }),
   guard: () => { hap(); const u = 'https://github.com/broot-ai/-flamiqBot/blob/main/src/guard.js'; tg?.openLink ? tg.openLink(u) : window.open(u); },
   mytg: () => tg?.openLink ? tg.openLink('https://my.telegram.org/apps') : window.open('https://my.telegram.org/apps'),
   gfriend: b => { hap(); GF = b.dataset.k; document.querySelectorAll('.fr button').forEach(x => x.setAttribute('aria-checked', x === b)); giftFace(); },

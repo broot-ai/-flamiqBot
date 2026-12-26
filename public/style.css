@@ -313,3 +313,4 @@ main.walk{position:fixed;inset:0;height:100dvh;max-width:none;overflow:hidden;ba
 @keyframes fin{0%,30%{max-width:0;opacity:0;margin-left:-18px}38%,94%{max-width:140px;opacity:1;margin-left:0}100%{max-width:0;opacity:0;margin-left:-18px}}@keyframes fup{0%,36%{opacity:0;transform:translateY(10px)}44%,94%{opacity:1;transform:none}100%{opacity:0;transform:translateY(10px)}}
 .subs .btn{margin:10px 0 0}.subs .av img{width:42px;height:42px}.chk.no li::before{background:#ff453a url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 21 21'%3E%3Cpath d='m7 7 7 7m0-7-7 7' stroke='%23fff' stroke-width='2.2' stroke-linecap='round'/%3E%3C/svg%3E")}
 @media(prefers-reduced-motion:reduce){.ftog .sw{background:#34c759}.ftog .sw::after{transform:translateX(20px)}}
+a.btn{text-decoration:none;box-sizing:border-box}

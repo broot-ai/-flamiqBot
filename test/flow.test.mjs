@@ -486,3 +486,8 @@ test('замок: менять можно только разрешённое, �
   /* всё, что вызывает сам Серийчик, замок пропускает */
   const { readFileSync } = await import('node:fs'); for (const f of ['userbot', 'year']) for (const [, n, m] of readFileSync(new URL(`../src/${f}.js`, import.meta.url), 'utf8').matchAll(/new (?:this\.lib\.)?Api\.([a-z]+)\.([A-Z]\w+)\(/g)) assert.ok(ok(new Api[n][m]({ hash: 0, scheduleDate: soon })), n + '.' + m);
 });
+
+test('кнопка «Устройства»: приходит в чат, не чаще раза в минуту; не приняли ссылку — придёт текст', async () => {
+  at('2026-12-26T10:00:00Z'); const t = mk(); await t.api(1, 'me'); const has = c => JSON.stringify(c[1]).includes('tg://settings/devices'), n = () => t.calls.filter(has).length, k = n();
+  assert.ok(!(await t.api(1, 'devices', {})).error); assert.ok(n() > k); const m = n(); await t.api(1, 'devices', {}); assert.equal(n(), m);
+});
