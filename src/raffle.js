@@ -53,7 +53,7 @@ export async function card(env, me) {
   const caption = over ? `<b>Розыгрыш ${PRIZES} Telegram Premium</b> 🎁\n\nПосмотрите, кто выиграл.` : `<b>Розыгрыш Telegram Premium на ${MONTHS} месяца</b> 🎁\n\nСлучайно выберем ${PRIZES} победителей.\n\nЧтобы участвовать:\n1. Подписаться на канал\n2. Зажечь огонёк с другом 🔥\n3. Нажать «Участвовать»\n\nГолос за канал добавит ещё ${VOTE} шанса. Итоги ${day}.`;
   const save = async file => tg(env, 'savePreparedInlineMessage', { user_id: me.id, allow_user_chats: true, allow_group_chats: true, allow_channel_chats: true, result: { ...file, id: 'raffle', caption, parse_mode: 'HTML', reply_markup: { inline_keyboard: [[{ text: over ? 'Смотреть итоги' : '🎁 Участвовать', url: appUrl(await botInfo(env), 'premium') }]] } } });
   /* Гифку Telegram не принял — отправим её первый кадр картинкой */
-  let r = await save({ type: 'mpeg4_gif', mpeg4_url: at + '.mp4?2', mpeg4_width: 720, mpeg4_height: 720, mpeg4_duration: 5, thumbnail_url: at + '-s.jpg?2', thumbnail_mime_type: 'image/jpeg' }); if (!r.ok) r = await save({ type: 'photo', photo_url: at + '.jpg?2', thumbnail_url: at + '-s.jpg?2', photo_width: 720, photo_height: 720 });
+  let r = await save({ type: 'mpeg4_gif', mpeg4_url: at + '.mp4?3', mpeg4_width: 720, mpeg4_height: 720, mpeg4_duration: 6, thumbnail_url: at + '-s.jpg?3', thumbnail_mime_type: 'image/jpeg' }); if (!r.ok) r = await save({ type: 'photo', photo_url: at + '.jpg?3', thumbnail_url: at + '-s.jpg?3', photo_width: 720, photo_height: 720 });
   return r.ok ? { id: r.result.id } : null;
 }
 /* Владелец меняет время итогов. now — подвести их сейчас */
