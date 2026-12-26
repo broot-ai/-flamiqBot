@@ -4,7 +4,7 @@ import { DatabaseSync } from 'node:sqlite'; import { readFileSync } from 'node:f
 import worker from '../src/index.js'; import * as E from '../src/engine.js'; import { dropEmojis, hmac, hex, hookSecret, resetOff, rich, SLOTS } from '../src/tg.js'; import { NUMS } from '../public/nums.js'; import { ensureSetup } from '../src/bot.js'; import { nice, picture } from '../src/promo.js'; import { Userbot, saveApi } from '../src/userbot.js';
 
 function d1() {
-  const db = new DatabaseSync(':memory:'); for (const f of ['0001_init', '0002_userbot', '0003_stories', '0004_admin', '0005_promo', '0006_tag_style', '0007_points', '0008_tree', '0009_mail', '0010_shop', '0011_refs', '0012_look', '0013_trees', '0014_map', '0015_live', '0016_grow', '0017_zov', '0018_raffle', '0019_ban', '0020_ui']) db.exec(readFileSync(new URL(`../migrations/${f}.sql`, import.meta.url), 'utf8'));
+  const db = new DatabaseSync(':memory:'); for (const f of ['0001_init', '0002_userbot', '0003_stories', '0004_admin', '0005_promo', '0006_tag_style', '0007_points', '0008_tree', '0009_mail', '0010_shop', '0011_refs', '0012_look', '0013_trees', '0014_map', '0015_live', '0016_grow', '0017_zov', '0018_raffle', '0019_ban', '0020_ui', '0021_ui_set']) db.exec(readFileSync(new URL(`../migrations/${f}.sql`, import.meta.url), 'utf8'));
   const st = (sql, a = []) => ({ bind: (...x) => st(sql, x), first: async () => db.prepare(sql).get(...a) ?? null, all: async () => ({ results: db.prepare(sql).all(...a) }), run: async () => ({ meta: { changes: Number(db.prepare(sql).run(...a).changes) } }) });
   return { prepare: s => st(s), batch: async l => { const r = []; for (const x of l) r.push(await x.run()); return r; }, raw: db };
 }
@@ -713,8 +713,9 @@ test('пост розыгрыша: одинаковый в «Позвать» и
   const n = ani.length; await t.api(1, 'admin/mail/test', { text: 'Эй', gif: 'https://evil.example/x.mp4' }); assert.equal(ani.length, n); assert.equal((await t.api(2, 'admin/mail/test', { text: z.t, gif: 'raffle' })).s, 404);
 });
 
-test('оформление: по умолчанию Telegram, выбор хранится, чужое значение не проходит', async () => {
-  at('2026-12-27T10:00:00Z'); const t = mk(); await t.pair(); assert.equal((await t.api(1, 'me')).me.ui, 'tg');
-  assert.equal((await t.api(1, 'settings', { ui: 'own' })).me.ui, 'own'); assert.equal((await t.api(2, 'me')).me.ui, 'tg');
-  assert.ok((await t.api(1, 'settings', { ui: '<x>' })).error); assert.equal((await t.api(1, 'me')).me.ui, 'own');
+test('оформление: по умолчанию прежнее и шторка о новом, выбор хранится, чужое значение не проходит', async () => {
+  at('2026-12-27T10:00:00Z'); const t = mk(); await t.pair(); let m = (await t.api(1, 'me')).me; assert.equal(m.ui, 'own'); assert.equal(m.ui_new, true);
+  m = (await t.api(1, 'settings', { ui: 'tg' })).me; assert.equal(m.ui, 'tg'); assert.equal(m.ui_new, false); m = (await t.api(2, 'me')).me; assert.equal(m.ui, 'own'); assert.equal(m.ui_new, true);
+  assert.ok((await t.api(1, 'settings', { ui: '<x>' })).error); assert.equal((await t.api(1, 'me')).me.ui, 'tg');
+  m = (await t.api(2, 'settings', { ui: 'own' })).me; assert.equal(m.ui, 'own'); assert.equal(m.ui_new, false);
 });
