@@ -7,6 +7,7 @@ import { ensureStickers } from './stickers.js';
 import { ensureKids, ensureNames } from './kids.js';
 import { step as sendMail } from './mail.js';
 import { loadNext } from './shop.js';
+import { draw } from './raffle.js';
 export { Userbot } from './userbot.js';
 
 /* Лишние пробелы и переносы при вставке токена не должны ломать бота */
@@ -71,6 +72,7 @@ export default {
     await ensureKids(env).catch(e => console.warn('kids', e.message));
     await ensureNames(env).catch(e => console.warn('names', e.message));
     await sendMail(env).catch(e => console.warn('mail', e.message));
+    await draw(env).catch(e => console.warn('raffle', e.message));
     await loadNext(env).catch(e => console.warn('shop', e.message));
     if (min % 5 === 0) await cron(env);
   }

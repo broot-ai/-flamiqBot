@@ -3,7 +3,7 @@ import { DatabaseSync } from 'node:sqlite'; import { readFileSync } from 'node:f
 import worker from '../src/index.js'; import * as E from '../src/engine.js'; import { dropEmojis, hmac, hex, hookSecret, resetOff, rich, SLOTS } from '../src/tg.js'; import { NUMS } from '../public/nums.js'; import { ensureSetup } from '../src/bot.js'; import { nice, picture } from '../src/promo.js'; import { Userbot, saveApi } from '../src/userbot.js';
 
 function d1() {
-  const db = new DatabaseSync(':memory:'); for (const f of ['0001_init', '0002_userbot', '0003_stories', '0004_admin', '0005_promo', '0006_tag_style', '0007_points', '0008_tree', '0009_mail', '0010_shop', '0011_refs', '0012_look', '0013_trees', '0014_map', '0015_live', '0016_grow', '0017_zov']) db.exec(readFileSync(new URL(`../migrations/${f}.sql`, import.meta.url), 'utf8'));
+  const db = new DatabaseSync(':memory:'); for (const f of ['0001_init', '0002_userbot', '0003_stories', '0004_admin', '0005_promo', '0006_tag_style', '0007_points', '0008_tree', '0009_mail', '0010_shop', '0011_refs', '0012_look', '0013_trees', '0014_map', '0015_live', '0016_grow', '0017_zov', '0018_raffle']) db.exec(readFileSync(new URL(`../migrations/${f}.sql`, import.meta.url), 'utf8'));
   const st = (sql, a = []) => ({ bind: (...x) => st(sql, x), first: async () => db.prepare(sql).get(...a) ?? null, all: async () => ({ results: db.prepare(sql).all(...a) }), run: async () => ({ meta: { changes: Number(db.prepare(sql).run(...a).changes) } }) });
   return { prepare: s => st(s), batch: async l => { const r = []; for (const x of l) r.push(await x.run()); return r; }, raw: db };
 }
@@ -585,4 +585,17 @@ test('взлом: имя с кодом не ломает сообщения бо
   await t.api(1, 'checkin', { id }, X); await t.api(1, 'nudge', { id }, X); await t.api(1, 'look', { id, title: X }, X); await t.api(3, 'ask', { p: s.web.split('/').pop() }, X); await t.api(3, 'storied', { k: 'fire' }, X); at('2026-12-27T15:30:00Z'); await E.cron(t.env); at('2026-12-29T15:30:00Z'); await E.cron(t.env); await t.api(2, 'end', { id }, X);
   assert.ok(t.calls.length > 8); for (const [m, b] of t.calls) assert.ok(!JSON.stringify(b).includes('<a href=\\"https://evil.test'), m);
   const page = await (await worker.fetch(new Request('https://x.test/u/' + s.web.split('/').pop()), t.env)).text(); assert.ok(!page.includes('<a href="https://evil.test"'));
+});
+test('розыгрыш: только с подпиской, голоса дают шансы, организаторы не участвуют, победителей выбирают один раз', async () => {
+  at('2026-12-26T10:00:00Z'); const subs = new Set([3, 4, 5, 6, 7]), bo = { 4: 2 }; let down = false;
+  const t = mk({ tg: { getChatMember: b => down ? { ok: false, error_code: 500, description: 'oops' } : { ok: true, result: { status: subs.has(b.user_id) ? 'member' : 'left' } }, getUserChatBoosts: b => ({ ok: true, result: { boosts: Array.from({ length: bo[b.user_id] || 0 }, () => ({ expiration_date: clock / 1000 + 9e6 })).concat({ expiration_date: 5 }) } }) } }); const raw = t.env.DB.raw, R = await import('../src/raffle.js'); t.env.ADMINS = '2';
+  assert.match((await t.api(3, 'raffle', { op: 'join' })).error, /готовится/); raw.prepare(`INSERT INTO meta(k,v) VALUES('channel','{"id":-100,"title":"К","must":true}')`).run();
+  assert.match((await t.api(8, 'raffle', { op: 'join' })).error, /подпишитесь/); assert.equal((await t.api(8, 'raffle')).sub, false); for (const i of [1, 2]) assert.match((await t.api(i, 'raffle', { op: 'join' })).error, /Организаторы/);
+  for (const i of [3, 4, 4, 5, 6, 7]) assert.equal((await t.api(i, 'raffle', { op: 'join' })).joined, true); let s = await t.api(4, 'raffle'); assert.deepEqual([s.people, s.chances, s.boosts, s.tickets], [5, 5, 2, 9]); assert.equal(s.admin, undefined);
+  bo[5] = 1; assert.equal((await t.api(5, 'raffle')).chances, 3); assert.equal((await t.api(5, 'raffle', { op: 'now' })).s, 403); assert.equal((await t.api(2, 'raffle', { op: 'end', end: clock + 9e6 })).s, 403); assert.equal((await t.api(1, 'raffle', { op: 'end', end: 5 })).s, 400);
+  await R.draw(t.env); assert.equal((await t.api(1, 'raffle')).done, false); assert.equal((await t.api(1, 'raffle', { op: 'end', end: clock + 36e5 })).end, clock + 36e5); clock += 36e5 + 1; assert.match((await t.api(8, 'raffle', { op: 'join' })).error, /закончился/);
+  subs.delete(6); subs.delete(7); down = true; await R.draw(t.env); assert.equal((await t.api(1, 'raffle')).done, false); down = false; t.calls.length = 0; await R.draw(t.env); await Promise.all([R.draw(t.env), R.draw(t.env)]); await R.draw(t.env);
+  const w = (await t.api(3, 'raffle')).winners; assert.equal(w.length, 3); assert.deepEqual(raw.prepare('SELECT uid FROM raffle WHERE place IS NOT NULL ORDER BY uid').all().map(x => Number(x.uid)), [3, 4, 5]); const to = t.calls.filter(([m]) => m === 'sendMessage').map(([, b]) => b.chat_id).sort(); assert.deepEqual(to, [1, 3, 4, 5]);
+  /* Вес: у кого пять шансов из шести, тот выигрывает примерно в пять раз чаще */
+  let n = 0; for (let i = 0; i < 6000; i++) if (R.pick([{ uid: 1, boosts: 0 }, { uid: 2, boosts: 2 }], 1)[0].uid === 2) n++; assert.ok(n > 4850 && n < 5150, String(n)); assert.deepEqual(R.pick([{ uid: 1, boosts: 0 }], 3).map(x => x.uid), [1]); assert.deepEqual(R.pick([], 3), []);
 });

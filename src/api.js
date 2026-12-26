@@ -1,4 +1,5 @@
 import { setLook } from './look.js';
+import * as Raffle from './raffle.js';
 import { checkInit, tooMany, take, rid, once, say, esc, days, tg, emojis, SLOTS, COLORS, KIDS } from './tg.js';
 import * as E from './engine.js';
 import * as M from './msgs.js';
@@ -68,6 +69,11 @@ export async function api(env, req, url, later = p => p) {
   const path = url.pathname.slice(5), post = req.method === 'POST'; if (u.start) await Ads.came(env, me, u.start);
   if (path === 'admin/stories' && isOwner(env, me.id)) { if (post) await setNote(env, (await read()).on === true); return json({ on: await noteOn(env) }); }
   if (path === 'admin/channel' && isAdmin(env, me.id)) { const r = await channelAdmin(env, post ? (await read()).must : undefined); return r.error ? bad(r.error) : json(r); }
+  /* У розыгрыша своя проверка подписки */
+  if (path === 'raffle') {
+    if (post) { const b = await read(), own = isOwner(env, me.id); if (b.op !== 'join' && !own) return bad('Это может только владелец.', 403); const e = b.op === 'join' ? await Raffle.join(env, me) : await Raffle.setEnd(env, b.end, b.op === 'now'); if (e) return bad(e); }
+    return json(await Raffle.state(env, me));
+  }
   /* Удалить свои данные можно и без подписки */
   if (path !== 'delete') { const g = await gate(env, me.id, url.searchParams.has('fresh')); if (g) return json({ error: 'Подпишитесь на канал Seriychik.', gate: g.link }, 403); }
   if (path === 'admin/emoji' && isAdmin(env, me.id)) {
@@ -263,6 +269,7 @@ export async function api(env, req, url, later = p => p) {
     }
     case 'delete': {
       if (me.live) await L.setStatus(env, me, false); for (const r of (await env.DB.prepare('SELECT uid FROM bios WHERE peer=?').bind(me.id).all()).results) await L.dropBio(env, r.uid);
+      await env.DB.prepare('DELETE FROM raffle WHERE uid=?').bind(me.id).run();
       if (me.ub_on) await ubCall(env, me.id, 'logout');
       if (me.name_tag) { await env.DB.prepare('UPDATE users SET show_name=0 WHERE id=?').bind(me.id).run(); await E.syncName(env, me.id, true); }
       const fs = (await env.DB.prepare('SELECT * FROM flames WHERE a=?1 OR b=?1').bind(me.id).all()).results;

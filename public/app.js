@@ -376,7 +376,7 @@ const plural = n => { const a = n % 10, b = n % 100; return a === 1 && b !== 11 
 const toTab = k => { tab = k; open = null; trail = []; render(); };
 const GOTO = {
   invite: () => sheet('<img class="gpic" src="/map/g-half.webp" alt=""><h2 class="mid big">Кого позовёте?</h2><p class="mid">Выберите друга в списке чатов. Когда он согласится, огонёк загорится.</p><button class="btn" data-a="invite">Выбрать друга</button><button class="btn alt" data-a="copylink">Скопировать ссылку</button><button class="link wide" data-a="close">Не сейчас</button>'),
-  app: () => {}, awards: () => toTab('awards'), tree: () => toTab('tree'), gifts: () => toTab('gifts'), me: () => toTab('me'), trees: () => { toTab('tree'); go('trees'); },
+  app: () => {}, premium: () => location.replace('/premium' + location.hash), awards: () => toTab('awards'), tree: () => toTab('tree'), gifts: () => toTab('gifts'), me: () => toTab('me'), trees: () => { toTab('tree'); go('trees'); },
   look: () => S.flames.length ? lookSheet(S.flames[0]) : GOTO.invite(), horns: () => GR.hornsSheet(q.get('f')), trust: () => helpSheet('trust'),
   ub: async () => { if (S.me.ub_on) ubSheet(await call('ub', { op: 'status' })); else await offer(true); }, biz: () => acts.biz(), style: () => styleSheet(false), emoji: () => S.pack ? go('glass') : helpSheet('live'),
   live: () => { toTab('me'); helpSheet('live'); }, sticks: () => { toTab('me'); helpSheet('sticks'); }, folder: () => { toTab('me'); helpSheet('folder'); }, remind: () => { toTab('me'); helpSheet('remind'); }, bio: () => { toTab('me'); LV.acts.bio(); },
