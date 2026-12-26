@@ -1198,5 +1198,9 @@ CREATE TABLE IF NOT EXISTS raffle (rid TEXT NOT NULL, uid INTEGER NOT NULL, ts I
 
 -- migrations/0019_ban.sql
 -- Кому владелец закрыл доступ. Отдельно от users: удаление аккаунта блокировку не снимает
-CREATE TABLE bans (uid INTEGER PRIMARY KEY, ts INTEGER NOT NULL);</pre>
+CREATE TABLE bans (uid INTEGER PRIMARY KEY, ts INTEGER NOT NULL);
+
+-- migrations/0020_ui.sql
+-- Оформление приложения: tg — в стиле Telegram, own — своё тёмное
+ALTER TABLE users ADD COLUMN ui TEXT NOT NULL DEFAULT 'tg';</pre>
 </body></html>

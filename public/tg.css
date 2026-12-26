@@ -1,0 +1,88 @@
+/* Оформление «Telegram». Цвета и размеры сверены с открытым кодом Telegram для iPhone
+   (DefaultDayPresentationTheme, DefaultDarkPresentationTheme, ItemListUI). Рисунки свои.
+   .lite — светлое, .nite — тёмное. Огоньки, ёлка, карта и всё объёмное здесь не меняются */
+html.tg{--acc:#0088ff;--r:26px}
+html.lite{color-scheme:light;--soot:#efeff4;--ash:#fff;--ash2:#e9e9ee;--line:#c8c7cc;--bone:#000;--smoke:#8e8e93;--soft:#3c3c43;--blue:#0088ff;--tint:rgba(0,136,255,.1);--sky:#0088ff;--off:#e9e9ea;--sec:#6d6d72;--chev:#bab9be;--red:#ff3b30;--card2:#efeff4;--glass:rgba(255,255,255,.72);--bub:#fff;--mine:#e1ffc7;--mint:#4fae4e}
+html.nite{--soot:#000;--ash:#1c1c1d;--ash2:#2c2c2e;--line:rgba(84,84,88,.55);--smoke:#98989e;--soft:#d1d1d6;--blue:#3e88f7;--tint:rgba(62,136,247,.17);--sky:#3e88f7;--off:#39393d;--sec:#8d8e93;--chev:rgba(255,255,255,.28);--red:#eb5545;--card2:#2c2c2e;--glass:rgba(44,44,46,.72);--bub:#262628;--mine:#3e6a97;--mint:#a9d0f5}
+.tg h1.mid{font-size:17px;font-weight:600;letter-spacing:-.02em;margin:6px 0 20px}
+.tg main h2:not(.mid){font-size:13.5px;font-weight:400;color:var(--sec);letter-spacing:0;margin:28px 16px 7px}
+.tg .red,.tg .link.red,.tg .redt{color:var(--red)!important}
+
+/* Списки */
+.tg .box .row:not(:last-child)::after,.tg .crow+.crow::before{background:var(--line)}.tg .arr{color:var(--chev)}
+.tg .li,.tg .li>button:first-child{min-height:52px}.tg .li>button:first-child{gap:14px}
+.tg .tile{width:30px;height:30px;border-radius:8px;box-shadow:inset 0 0 0 .7px rgba(255,255,255,.22),inset 0 1px .5px rgba(255,255,255,.35)}
+.tg .q::before{background:none;color:var(--chev);box-shadow:inset 0 0 0 1.5px var(--chev);width:21px;height:21px;font-size:13px}
+.tg .val,.tg .box .row:not(button)>.n{color:var(--smoke)}.lite .sw::after{box-shadow:0 1px 4px rgba(0,0,0,.16)}.lite .sw::before{background:#fff}.tg [aria-checked=true] .sw,.tg .dvc [aria-checked=true] .sw{background:#35c759}.lite .pinsw[aria-checked=false] .sw{background:#d5d5da}
+.tg button.row:active,.tg .li>button:first-child:active{opacity:.55}
+.tg .link.red{margin-top:32px}
+
+/* Кнопки */
+.tg .btn{min-height:50px;border-radius:25px;font-weight:600;background:var(--blue);color:#fff}
+.tg .btn.alt{background:var(--tint);color:var(--sky)}.tg main:not(.yolka) .btn.alt{background:var(--ash);color:var(--sky)}.tg .btn.danger{background:var(--red);color:#fff}
+.tg .btn.icy{background:#32ade6;color:#fff}.lite .chip,.lite .get{color:#0088ff}.tg .get{border-radius:16px;font-weight:600}
+.tg .qm{background:var(--ash);color:var(--sky)}.tg #sheet .qm{background:var(--tint)}
+
+/* Нижняя панель */
+.tg nav{background:var(--glass);border-radius:34px;padding:4px}.lite nav{box-shadow:inset 0 0 0 .5px rgba(255,255,255,.9),0 0 0 .5px rgba(0,0,0,.05),0 6px 28px rgba(0,0,0,.14)}
+.lite nav button{color:rgba(0,0,0,.8)}.tg nav button{font-weight:500}.lite nav button[aria-current=page]{background:rgba(0,0,0,.065);color:#0088ff}.nite nav button[aria-current=page]{color:#3e88f7}
+
+/* Шторки: крестик в круглом стекле, как в Telegram */
+.tg #sheet{background:rgba(0,0,0,.4);--ash2:var(--card2)}.nite #sheet{background:rgba(0,0,0,.55);--soot:#2c2c2e;--ash2:#39393d}.lite #sheet{--soot:#f2f2f7;--ash2:#e9e9ee}
+.tg #sheet:not(.lg)>div{border-radius:38px 38px 0 0;padding-top:20px}
+.tg #sheet:not(.lg) .shx{display:block;position:sticky;top:-4px;height:0;z-index:6}.tg .shx button{position:absolute;left:-4px;top:-4px;width:44px;height:44px;border-radius:50%;display:grid;place-items:center;color:var(--bone);background:var(--glass);-webkit-backdrop-filter:blur(18px) saturate(180%);backdrop-filter:blur(18px) saturate(180%);box-shadow:inset 0 0 0 .5px rgba(255,255,255,.16),0 1px 10px rgba(0,0,0,.12)}.lite .shx button{box-shadow:0 0 0 .5px rgba(0,0,0,.05),0 2px 12px rgba(0,0,0,.1)}.tg .shx svg{width:16px}
+.tg #sheet>div>.shx+h2{min-height:36px;margin:0 46px 14px;padding-top:5px;text-align:center;font-size:18px;line-height:24px;font-weight:600;letter-spacing:-.02em}.tg #sheet>div>.shx+h2.big{font-size:22px;line-height:27px;font-weight:700}
+.tg #sheet>div>.shx+h2+p.dim{text-align:center}
+.tg #sheet h3{color:var(--sec);font-weight:400;font-size:14px}.tg #sheet .htxt h3{font-size:18px;font-weight:600;color:var(--bone)}
+.tg .foot,.tg .pinb{background:var(--ash)}.lite .pinb{background:linear-gradient(rgba(255,255,255,0),#fff 34%)}.nite .pinb{background:linear-gradient(rgba(28,28,29,0),#1c1c1d 34%)}.tg .pinb .btn{box-shadow:none}
+.lite #toast{background:rgba(40,40,44,.92)}
+
+/* Поля */
+.tg .fld input,.tg .search{border-radius:26px}.tg .codebox input{border-radius:26px}.tg input::placeholder,.tg textarea::placeholder{color:var(--smoke)}
+.lite .search{background:#fff}
+/* Переключатели разделов */
+.lite .seg{background:rgba(118,118,128,.12)}.lite #sheet .seg{background:#ededf1}.lite .seg [aria-selected=true],.lite .cdg [aria-selected=true]{background:#fff;color:#000;box-shadow:0 2px 8px rgba(0,0,0,.1)}.lite .seg button{color:#000;font-weight:500}.lite .cdg{background:#ededf1}
+.lite .tpls button{color:#000}.lite .tpls [aria-selected=true],.lite #sheet .tpls [aria-selected=true]{background:#0088ff;color:#fff}.lite #sheet .tpls button{color:#000}
+.nite .hot{color:#ff9f0a}.lite .hot{color:#e27a00}.lite .cool{color:#1f97d6}.lite .price{color:#b87400;background:rgba(255,170,20,.18)}.lite .y26{color:#a86a00}.lite .only{color:#8a5a00}.lite .lim{background:#e9e9ee}
+.tg .bar i,.tg .lvp i,.tg .ybar i,.tg .fun i{background:var(--blue)}.tg .fun i{opacity:.85}.tg .stp .now,.tg .stp .was{border-color:var(--blue)}
+.tg .steps i{background:var(--blue)}
+
+/* Кружки без фото: цвета имён Telegram */
+.tg .av i{background:linear-gradient(#72d5fd,#2a9ef1);color:#fff;font-weight:600}.tg .row:nth-child(3n+2) .av i,.tg .duo>div:nth-child(2) .av i,.tg .fr button:nth-child(3n+2) .av i{background:linear-gradient(#a0de7e,#54cb68)}.tg .row:nth-child(3n) .av i,.tg .fr button:nth-child(3n) .av i{background:linear-gradient(#ffcd6a,#ffa85c)}
+.lite .av{--ash2:#e3e3e8}
+
+/* Шапка профиля: как экран «Настройки» */
+.tg .head{background:none;padding-bottom:22px;margin-bottom:-16px;color:var(--bone)}.tg .head::after,.tg .patt{display:none}.tg .head .av::before{border-color:var(--blue)}.tg .head .av{box-shadow:none}.tg .head .av.chip::before{background:none}.tg .head .t .small{color:var(--smoke)}.tg .head h1{font-size:28px;font-weight:600}
+.tg .tprof{background:none}.tg .tprof>span:last-child{color:var(--smoke)}
+
+/* Рисунки в подсказках */
+.tg .ill{background:none;margin-top:-20px;padding-top:30px}.tg .ill h2{font-size:22px;line-height:27px;font-weight:700;margin:0 44px 6px}.tg main .ill h2{font-size:22px!important}.tg .ill p{color:var(--smoke)}
+.tg .scene{background:var(--soot);border-radius:26px}.nite .scene{background:#0f0f10}.tg .ar path{stroke:var(--sky)}.tg em.ring,.tg .numr,.tg .hot2 em{color:var(--sky);border-color:var(--sky);border-width:2px;font-weight:600}.tg .down{color:var(--sky)}
+.tg .hot2,.tg .push{background:var(--ash);color:var(--bone);border-radius:22px}.nite .hot2,.nite .push{background:#2a2a2d}.tg .hot2 .dim,.tg .scene .hot2 .dim,.tg .push .t .small{color:var(--smoke)}.lite .push{box-shadow:0 6px 22px rgba(0,0,0,.09)}
+.lite .gh i,.lite .gho i{background:#dfdfe5}.lite .gh u,.lite .gho u,.lite .gho u+u{background:#dfdfe5}.tg .chats,.tg .clist{background:var(--soot)}.lite #sheet .chats,.lite #sheet .clist{background:#fff;box-shadow:inset 0 0 0 .7px #dcdce1}
+/* Чат: обои и пузыри */
+.lite .msgs,.lite .chatbg{background:radial-gradient(70% 90% at 12% 10%,#dbddbb,transparent),radial-gradient(75% 90% at 92% 18%,#8fbf9b,transparent),radial-gradient(80% 90% at 85% 95%,#d5d88d,transparent),#a9cb98;border-radius:20px}
+.nite .msgs,.nite .chatbg{background:radial-gradient(80% 80% at 85% 10%,#2b2350,transparent),radial-gradient(80% 80% at 10% 95%,#3c2036,transparent),#141220;border-radius:20px}
+.tg .m,.tg .tgm{background:var(--bub)}.lite .m u{background:#d9d9de}.tg .out2,.tg .out{background:var(--mine);color:var(--bone)}.lite .out2 u{background:#a5d58a}.tg .gm time{color:var(--mint)}.lite .out i,.lite .tgb{background:rgba(60,110,60,.28);color:#fff}.lite .tgm{box-shadow:0 1px 1px rgba(0,0,0,.08)}
+.lite .msgs .plus em.ring{background:rgba(255,255,255,.85)}.lite .msgs+.ar path{stroke:#fff}.lite .msgs .down{color:#fff}
+.tg .day i{background:linear-gradient(90deg,var(--blue),#7cc4ff 45%,var(--ash2))}
+.lite .rem b{color:#1f9d4d}.lite .rem .no b,.lite .rec .no span{color:#ff3b30}.lite .nc b{color:#000}.lite .gnote{color:#6d6d72}
+.lite .vars span{background:#fff}.tg .fold b{border-color:var(--sky)}.lite .fold,.lite .abt{background:#fff;border-radius:20px}
+@keyframes fsw{0%,22%{background:var(--off)}28%,94%{background:#34c759}100%{background:var(--off)}}
+.tg .trust{background:var(--ash);color:var(--bone)}.tg .trust .tile{background:#34c759}.tg .trust .small{color:var(--smoke)}
+.tg .dev .tile{background:none;box-shadow:none}
+
+/* Награды, подарки, вид огонька */
+.tg .gains b,.tg .gain{color:var(--sky)}.tg .cal i.done{background:var(--blue);color:#fff}.tg .cal i.l::before,.tg .cal i.r::after{background:var(--blue)}
+.lite .pan .ggrid button{background:#f2f2f7}.lite .pan .ggrid button.nft{background:linear-gradient(160deg,#cfc4ff,#e6defd 70%)}.lite #sheet .ggrid button,.lite #sheet .egrid button,.lite #sheet .lks button{background:#f2f2f7}.lite .terms button{color:#000}.lite .terms [aria-selected=true]{color:#fff}
+.lite .ydots i{background:rgba(0,0,0,.18)}.lite .ydots .on{background:#0088ff}.lite .x{color:#3c3c43}
+/* Устройства */
+.lite button.dv:active,.lite a.dv:active{background:#e5e5ea}.lite .dv+.dv::before{border-color:#c8c7cc}.tg .dvb{background:var(--blue);box-shadow:none;font-weight:600}.tg .dvb svg .c{fill:var(--blue)}.lite .dva{border-color:#bab9be}.tg .act.red,.tg .act.red b,.tg .dvv.red,.tg .dvtop.bad p,.tg main h2.red:not(.mid){color:var(--red)!important}.tg .dvh{stroke:var(--red)}.tg .dvk{background:var(--tint)}
+
+/* Сцены остаются тёмными: ёлка */
+.tg .yolka .many .btn,.tg .yolka .ybtn .two .btn+.btn{color:#fff}.lite .still nav{background:rgba(44,44,46,.6);box-shadow:inset 0 0 0 .5px rgba(255,255,255,.2)}.lite .still nav button{color:#fff}.lite .still nav button[aria-current=page]{background:rgba(255,255,255,.16);color:#6cb8ff}
+.tg .scene .fold{margin-bottom:6px}
+.lite main.yolka{color:#fff}.lite .yolka .pan,.lite .yolka .ybody:has(.pan){color:#000}
+/* Картинка места за огоньком */
+.lite .hbg~.fname{color:#fff}.lite .hbg~.fname svg{color:rgba(255,255,255,.7)}.lite .hbg~.lit>b{color:#fff}
+.nite #sheet .seg{background:#2c2c2e}.nite #sheet .gho{opacity:1}.nite #sheet .gho i,.nite #sheet .gho u,.nite #sheet .gho u+u{background:#3e3e42}

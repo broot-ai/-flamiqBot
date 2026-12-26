@@ -62,7 +62,8 @@ async function drawClose() {
 }
 const share = () => { hap(); tg?.openTelegramLink ? tg.openTelegramLink(S.share) : window.open(S.share); };
 let shut = null;
-function sheet(html) { shut = null; const s = $('#sheet'); s.classList.remove('lg'); s.innerHTML = '<div role="dialog" aria-modal="true">' + html + '</div>'; s.hidden = false; back(); }
+const XB = '<span class="shx"><button data-a="close" aria-label="Закрыть"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.900" stroke-linecap="round" aria-hidden="true"><path d="M2.500 2.500l11 11M13.500 2.500l-11 11"/></svg></button></span>';
+function sheet(html) { shut = null; const s = $('#sheet'); s.classList.remove('lg'); s.innerHTML = '<div role="dialog" aria-modal="true">' + XB + html + '</div>'; s.hidden = false; back(); }
 /* Синяя шторка входа. Между её шагами она не выезжает заново */
 function login(card, under, cls = '') { const s = $('#sheet'), same = !s.hidden && s.classList.contains('lg'); sheet(LG.frame(card, under)); s.classList.add('lg'); s.classList.toggle('same', same); if (cls) $('#sheet .lgc').classList.add(cls); LG.track($('#sheet .lgw')); }
 /* Клавиатура не закрывает шторку входа */
@@ -374,7 +375,9 @@ const IC = {
   mail: ['#0a84ff', '<path d="M21.500 3.300 2.800 10.600c-.9.4-.9 1.600.1 1.900l4.700 1.500 1.800 5.700c.3.9 1.400 1.100 2 .4l2.600-2.700 4.600 3.400c.7.5 1.700.1 1.900-.7l3-15.400c.2-1-.9-1.800-2-1.400ZM9 13.300l8.600-5.500-6.900 6.900-.3 2.600Z"/>'],
   shield: ['#5e5ce6', '<path d="M12 2.500 20 5.500v6c0 5-3.300 8.500-8 10-4.700-1.500-8-5-8-10v-6Z"/>'],
   globe: ['#8e8e93', '<circle cx="12" cy="12" r="8" fill="none" stroke="#fff" stroke-width="2"/><path d="M12 7.500V12l3 2" fill="none" stroke="#fff" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round"/>'] };
-const tile = k => `<span class="tile" style="background:${IC[k][0]}"><svg viewBox="0 0 24 24" fill="#fff" aria-hidden="true">${IC[k][1]}</svg></span>`;
+/* Цвета плиток как в настройках Telegram для iPhone */
+const TGC = { chat: '#34c759', people: '#ff9f0a', me: '#ff453a', bell: '#ff453a', link: '#0a84ff', dot: '#5e5ce6', mega: '#ff9f0a', info: '#32ade6', brush: '#32ade6', gift: '#2fb3a4', mail: '#0a84ff', shield: '#8e8e93', globe: '#af52de' };
+const tile = k => `<span class="tile" style="background:${LOOK.get() === 'tg' && TGC[k] || IC[k][0]}"><svg viewBox="0 0 24 24" fill="#fff" aria-hidden="true">${IC[k][1]}</svg></span>`;
 const ARR = '<svg class="arr" viewBox="0 0 8 14" aria-hidden="true"><path d="m1 1 6 6-6 6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const CITY = { Kaliningrad: 'Калининград', Moscow: 'Москва', Samara: 'Самара', Yekaterinburg: 'Екатеринбург', Omsk: 'Омск', Novosibirsk: 'Новосибирск', Krasnoyarsk: 'Красноярск', Irkutsk: 'Иркутск', Yakutsk: 'Якутск', Vladivostok: 'Владивосток', Magadan: 'Магадан', Kamchatka: 'Камчатка', Volgograd: 'Волгоград', Saratov: 'Саратов', Minsk: 'Минск', Kiev: 'Киев', Kyiv: 'Киев', Almaty: 'Алматы', Tashkent: 'Ташкент', Baku: 'Баку', Tbilisi: 'Тбилиси', Yerevan: 'Ереван', Istanbul: 'Стамбул', Dubai: 'Дубай', Berlin: 'Берлин', London: 'Лондон', Paris: 'Париж' };
 const zone = z => { const c = z.split('/').pop(); let g = ''; try { g = new Intl.DateTimeFormat('en', { timeZone: z, timeZoneName: 'shortOffset' }).formatToParts().find(p => p.type === 'timeZoneName').value.replace('GMT', 'UTC'); } catch {} return (CITY[c] || c.replace(/_/g, ' ')) + (g ? ', ' + g : ''); };
@@ -392,7 +395,7 @@ const GOTO = {
   look: () => S.flames.length ? lookSheet(S.flames[0]) : GOTO.invite(), horns: () => GR.hornsSheet(q.get('f')), trust: () => helpSheet('trust'), shield: () => go('shield'),
   ub: async () => { if (S.me.ub_on) ubSheet(await call('ub', { op: 'status' })); else await offer(true); }, biz: () => acts.biz(), style: () => styleSheet(false), emoji: () => S.pack ? go('glass') : helpSheet('live'),
   live: () => { toTab('me'); helpSheet('live'); }, sticks: () => { toTab('me'); helpSheet('sticks'); }, folder: () => { toTab('me'); helpSheet('folder'); }, remind: () => { toTab('me'); helpSheet('remind'); }, bio: () => { toTab('me'); LV.acts.bio(); },
-  tz: () => { toTab('me'); acts.tz(); }, links: () => go('links'), cmds: () => go('cmds'), how: () => go('how'), channel: () => helpSheet('channel'),
+  tz: () => { toTab('me'); acts.tz(); }, links: () => go('links'), cmds: () => go('cmds'), looks: () => { toTab('me'); looksSheet(); }, how: () => go('how'), channel: () => helpSheet('channel'),
   mark: () => GR.acts.mark(), greet: () => LV.acts.greet(), year: () => S.year ? go('year') : toast('Итоги года откроются в декабре'),
   map: () => S.flames.length ? go('m:' + S.flames[0].id) : GOTO.invite(), story: () => { const f = S.flames.find(x => x.streak > 0); f ? go('s:' + f.id) : GOTO.invite(); }
 };
@@ -421,6 +424,7 @@ function profile() {
   <h2>Ещё</h2><div class="box">
     ${item('links', 'Мои ссылки', 'links', ARR, { ic: 'link' })}
     ${item('cmds', 'Команды в чатах', 'cmds', ARR, { ic: 'dot' })}
+    ${item('looks', 'Оформление', 'looks', val(LOOK.get() === 'tg' ? 'Telegram' : 'Серийчик'), { ic: 'brush' })}
     ${item('rules', 'Как это работает', 'how', ARR, { ic: 'info' })}
     ${item('channel', 'Канал Seriychik', 'channel', ARR, { ic: 'mega' })}</div>
   ${m.admin ? `<h2>${m.owner ? 'Для владельца' : 'Для администратора'}</h2><div class="box">${item('admin', 'Админка', 'admin', ARR, { ic: 'shield' })}${item('aemoji', 'Эмодзи в сообщениях', 'aemoji', ARR, { ic: 'brush' })}</div>` : ''}
@@ -432,6 +436,14 @@ async function proof() {
   const box = $('#proof'); let d; try { d = await call('proof', {}); } catch { return; } if (!d.rows.length || !box.isConnected) return;
   const W = { voice: 'голосовых', circle: 'кружков', photo: 'фото', song: 'песен' }, t = x => new Date(x).toLocaleTimeString('ru', { hour: '2-digit', minute: '2-digit' });
   box.innerHTML = `<h3 style="margin-top:26px">Проверьте на своём чате</h3><p>Это настоящая запись из базы ${d.today ? 'за сегодня' : 'за ' + new Date(d.day * 864e5).toLocaleDateString('ru', { day: 'numeric', month: 'long', timeZone: 'UTC' })}. Текста в ней нет: для него нет даже поля.</p><div class="scene rec">${d.rows.map(r => `<div><b>${r.name ? esc(r.name) : 'Вы'}</b><span>${r.ts ? 'отмечено в ' + t(r.ts) : 'не писали'}</span>${[r.n.msg && `сообщений: ${r.n.msg}`, ...Object.keys(W).filter(k => r.n[k]).map(k => `${W[k]}: ${r.n[k]}`)].filter(Boolean).map(x => `<span>${x}</span>`).join('')}</div>`).join('')}<div class="no"><b>Текст сообщений</b><span>не записан</span></div></div>`; box.hidden = false;
+}
+/* Два оформления: в стиле Telegram и своё тёмное. Выбор виден сразу и хранится у нас, поэтому одинаков на всех устройствах */
+const uiPic = (bg, card, line, txt, acc, bar) => `<svg viewBox="0 0 150 190" aria-hidden="true"><rect width="150" height="190" fill="${bg}"/><circle cx="75" cy="38" r="19" fill="${acc}"/><rect x="48" y="64" width="54" height="7" rx="3.500" fill="${txt}"/><rect x="12" y="84" width="126" height="66" rx="13" fill="${card}"/>${[['#ff453a', 95, 58], ['#34c759', 117, 44], ['#ff9f0a', 139, 0]].map(([c, y, w]) => w ? `<rect x="20" y="${y - 4}" width="13" height="13" rx="3.800" fill="${c}"/><rect x="40" y="${y}" width="${w}" height="5" rx="2.500" fill="${txt}"/><path d="M40 ${y + 14}h98" stroke="${line}" stroke-width=".8"/>` : `<rect x="20" y="${y - 6}" width="13" height="13" rx="3.800" fill="${c}"/><rect x="40" y="${y - 2}" width="50" height="5" rx="2.500" fill="${txt}"/>`).join('')}<rect x="24" y="160" width="102" height="21" rx="10.500" fill="${bar}"/><rect x="28" y="163" width="28" height="15" rx="7.500" fill="${acc}" opacity=".28"/><circle cx="42" cy="170.500" r="3.500" fill="${acc}"/><circle cx="75" cy="170.500" r="3.500" fill="${txt}"/><circle cx="108" cy="170.500" r="3.500" fill="${txt}"/></svg>`;
+function looksSheet() {
+  const u = LOOK.get(), day = tg?.colorScheme === 'light';
+  sheet(`<h2 class="mid">Оформление</h2><div class="uis" role="radiogroup" aria-label="Оформление">
+    <button data-a="setui" data-k="tg" role="radio" aria-checked="${u === 'tg'}">${day ? uiPic('#efeff4', '#fff', '#dcdce0', '#c3c3c9', '#0088ff', '#fff') : uiPic('#000', '#1c1c1d', '#38383b', '#5b5b60', '#3e88f7', '#2a2a2c')}<b>Telegram</b><span>Светлое или тёмное, как у вас в Telegram</span></button>
+    <button data-a="setui" data-k="own" role="radio" aria-checked="${u === 'own'}">${uiPic('linear', '#1c1c1e', '#38383b', '#6b6b70', '#ff7a2f', '#2a2a2c').replace('fill="linear"', 'fill="#1d0c06"')}<b>Серийчик</b><span>Всегда тёмное, с огненной шапкой</span></button></div><button class="btn" data-a="close">Готово</button>`);
 }
 function helpSheet(k) {
   const [top, text, go] = helps({ award, S, esc, inits, mark, days, eimg, tile })[k]();
@@ -770,6 +782,8 @@ const acts = {
   admin: () => { hap(); go('admin'); }, person: b => { hap(); go('u:' + b.dataset.k); }, atab: b => { hap(); A.tab = b.dataset.k; A.page = 0; adminList(true); }, asort: b => { hap(); A.sort = b.dataset.k; A.page = 0; adminList(true); }, amore: b => run(b, async () => { A.page++; await adminList(); }),
   tgopen: b => { const u = 'https://t.me/' + b.dataset.k; tg?.openTelegramLink ? tg.openTelegramLink(u) : window.open(u); },
   how: () => { hap(); go('how'); }, links: () => { hap(); go('links'); }, cmds: () => { hap(); go('cmds'); },
+  looks: () => looksSheet(),
+  setui: b => { const k = b.dataset.k; if (k === LOOK.get()) return; hap('light'); LOOK.set(k); render(); looksSheet(); call('settings', { ui: k }).then(x => { S = x; }).catch(e => toast(e.message)); },
   tz: () => { let z = []; try { z = Intl.supportedValuesOf('timeZone'); } catch {} if (!z.includes(S.me.tz)) z.unshift(S.me.tz); sheet(`<h2>Часовой пояс</h2><p class="dim">По нему приходят напоминания и заканчивается день у новых огоньков.</p><label class="row sub"><span class="t">Сейчас</span><select data-s="tz">${z.map(x => `<option value="${esc(x)}"${x === S.me.tz ? ' selected' : ''}>${esc(zone(x))}</option>`).join('')}</select></label><button class="btn" data-a="close">Готово</button>`); }, story: b => { hap(); go('s:' + b.dataset.id); }, myprofile: () => { hap(); go('p:' + S.web.split('/').pop()); },
   tpl: b => { hap(); tplId = b.dataset.k; showStory(); }, demo: b => { hap(); demoAuto = false; demoStep(+b.dataset.k); },
   map: b => { hap(); shut = null; go('m:' + b.dataset.id); }, look: b => { const f = S.flames.find(x => x.id === b.dataset.id); if (f) { hap(); lookSheet(f); } },
@@ -829,16 +843,18 @@ async function offer(force) {
   if (S.me.ub_on || !S.me.ub_ready || !$('#sheet').hidden || (!force && (S.me.ub_skip || !S.flames.some(f => f.streak > 0)))) return;
   const u = await call('ub', { op: 'status' }).catch(() => null); if (!u || !$('#sheet').hidden) return; ubAuto = !force || !S.me.ub_skip; ubSheet(u);
 }
+/* Ёлка и карта тёмные в любом оформлении: значки Telegram над ними остаются белыми */
+new MutationObserver(() => LOOK.scene(/yolka|mapp/.test(root.className))).observe(root, { attributes: true, attributeFilter: ['class'] });
 async function boot() {
   root.innerHTML = '<div class="sk"></div>';
-  try { tg.ready(); tg.expand(); tg.disableVerticalSwipes?.(); if (['ios', 'android'].includes(tg.platform) && tg.isVersionAtLeast('8.0')) tg.requestFullscreen(); tg.setHeaderColor('#000000'); tg.setBackgroundColor('#000000'); tg.setBottomBarColor?.('#000000'); tg.BackButton.onClick(goBack); } catch {}
+  try { tg.ready(); tg.expand(); tg.disableVerticalSwipes?.(); if (['ios', 'android'].includes(tg.platform) && tg.isVersionAtLeast('8.0')) tg.requestFullscreen(); tg.BackButton.onClick(goBack); } catch {}
   if (!tg?.initData) {
     const h = await fetch('/health').then(r => r.json()).catch(() => ({}));
     root.innerHTML = `<div class="empty"><div class="stage"></div><h1>Огонёк на двоих</h1><p class="dim">Отмечайтесь оба каждый день, и серия растёт. Работает внутри Telegram.</p>${h.bot ? `<a class="btn" style="text-decoration:none" href="https://t.me/${esc(h.bot)}">Открыть в Telegram</a>` : '<p>Бот ещё настраивается.</p>'}</div>`;
     return light(null);
   }
   try {
-    S = await call('me');
+    S = await call('me'); if (S.me.ui !== LOOK.get()) LOOK.set(S.me.ui);
     const tz = Intl.DateTimeFormat().resolvedOptions().timeZone; if (!S.me.tz_set && tz) S = await call('settings', { tz });
     const sp = tg.initDataUnsafe?.start_param || ''; if (/^rt_/.test(sp)) tab = 'tree'; render();
     if (sp === 'how') go('how'); else if (/^ry_/.test(sp) && S.year) go('year'); else if (/^pr_[A-Za-z0-9]{20}$/.test(sp)) go('pr:' + sp.slice(3)); else if (/^p_[A-Za-z0-9]{10}$/.test(sp)) go('p:' + sp.slice(2)); else if (/^t_[A-Za-z0-9]{10}$/.test(sp)) go('t:' + sp.slice(2));

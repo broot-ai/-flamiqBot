@@ -10,7 +10,7 @@ let pulse = 0, mood = '';
 /* Волна света по дорожке: на каждую цифру и на ответ Telegram */
 export const beat = m => { pulse = performance.now(); mood = m || ''; };
 export function track(box) {
-  const c = box.querySelector('canvas'), card = box.querySelector('.lgc'), g = c.getContext('2d'), GAP = 17; let W = 0, H = 0, L = 0, n = 0, T = [], R = 0, w = 0, h = 0, last = 0, off = 0, flip = 0; pulse = 0;
+  const c = box.querySelector('canvas'), card = box.querySelector('.lgc'), g = c.getContext('2d'), GAP = 17; const ink = getComputedStyle(box).getPropertyValue('--trk').trim() || '10,52,160,.42'; let W = 0, H = 0, L = 0, n = 0, T = [], R = 0, w = 0, h = 0, last = 0, off = 0, flip = 0; pulse = 0;
   const size = () => {
     const d = Math.min(3, devicePixelRatio || 1); W = box.clientWidth; H = box.clientHeight; c.width = W * d; c.height = H * d; g.setTransform(d, 0, 0, d, 0, 0);
     w = card.offsetWidth + GAP * 2; h = card.offsetHeight + GAP * 2; R = 30 + GAP; L = 2 * (w + h) - 8 * R + 2 * Math.PI * R; n = Math.round(L / 9.6 / 5) * 5; while (T.length < n) T.push(T.length % 5 === 4 ? ' ' : rnd()); T.length = n; if (calm) draw(0);
@@ -26,11 +26,11 @@ export function track(box) {
   };
   function draw(t) {
     g.clearRect(0, 0, W, H); g.font = '700 12.500px ui-monospace,"SF Mono",SFMono-Regular,Menlo,Consolas,monospace'; g.textAlign = 'center'; g.textBaseline = 'middle';
-    const age = (t - pulse) / 1000, on = pulse && age < 1.5, head = age / 1.1, tone = mood === 'bad' ? '255,120,120' : '255,255,255';
+    const age = (t - pulse) / 1000, on = pulse && age < 1.5, head = age / 1.1, tone = mood === 'bad' ? '255,120,120' : '255,255,255', rest = `rgba(${ink})`;
     for (let i = 0; i < n; i++) {
       if (T[i] === ' ') continue; const s = i * L / n + off, [x, y, a] = at(s); let k = 0; if (Math.hypot(x - 22, y - 22) < 31) continue; /* место под крестик */
       if (on) { const u = (((s - L * .5) % L) + L) % L / L, d = Math.min(u, 1 - u) * 2; k = Math.max(0, 1 - Math.abs(d - head) * 5) * Math.max(0, 1 - age / 1.5); if (mood) k = Math.max(k, Math.max(0, 1 - age / 1.5)); }
-      g.save(); g.translate(x, y); g.rotate(a); g.fillStyle = k > .02 ? `rgba(${tone},${.35 + .65 * k})` : 'rgba(10,52,160,.42)'; g.fillText(T[i], 0, 0); g.restore();
+      g.save(); g.translate(x, y); g.rotate(a); g.fillStyle = k > .02 ? `rgba(${tone},${.35 + .65 * k})` : rest; g.fillText(T[i], 0, 0); g.restore();
     }
   }
   function step(t) {
