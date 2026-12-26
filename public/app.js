@@ -421,7 +421,7 @@ async function proof() {
 }
 function helpSheet(k) {
   const [top, text, go] = helps({ award, S, esc, inits, mark, days, eimg, tile })[k]();
-  sheet(`${top}<div class="htxt">${text}</div>${go ? `<button class="btn" data-a="${go[0]}"${go[2] ? ` data-k="${go[2]}"` : ''}>${go[1]}</button>` : ''}<button class="btn alt" data-a="close">Понятно</button>`); fillPhotos();
+  sheet(`${top}<div class="htxt">${text}</div>${go ? `<button class="btn" data-a="${go[0]}"${go[2] ? ` data-k="${go[2]}"` : ''}>${go[1]}</button>` : ''}<button class="btn alt" data-a="close">Понятно</button>${k === 'trust' ? '<div class="pinb"><button class="btn" data-a="gpt">Изучить код через ChatGPT</button></div>' : ''}`); fillPhotos();
   const g = $('#sheet .shd'); if (g) { GR.shield(g); proof(); }
 }
 /* ---- админка ---- */
@@ -698,6 +698,8 @@ const acts = {
   devices: b => run(b, async () => { await call('devices', {}); acts.ebot(); }),
   /* Код замка в шторке. Закрыли — возвращаемся туда же, где читали */
   guard: b => run(b, async () => { const [m, src] = await Promise.all([import('./codeview.js'), fetch('/guard.txt').then(r => { if (!r.ok) throw new Error('Не удалось загрузить код. Попробуйте ещё раз.'); return r.text(); })]), y = $('#sheet>div')?.scrollTop || 0; if (!b.isConnected) return; hap(); sheet(m.codeSheet(src, b.dataset.k)); m.wire($('#sheet>div'), src, hap, copy); shut = () => { helpSheet('trust'); $('#sheet>div').scrollTop = y; }; }),
+  /* Независимая проверка: вопрос уже написан, человеку остаётся его отправить */
+  gpt: () => { hap(); const u = 'https://chatgpt.com/?q=' + encodeURIComponent("Изучи полностью этот репозиторий: https://github.com/broot-ai/-flamiqBot/tree/main . Проведи независимый аудит безопасности сервиса Seriychik. Главный вопрос: может ли Verifure, владелец сервиса, читать мои личные переписки Telegram? Проверь весь исходный код, все файлы, серверную часть, Cloudflare Workers, Durable Objects, Telegram Userbot, guard.js, API, админку, шифрование, хранение сессий и передачу данных. Установи, может ли владелец получить тексты сообщений, историю диалогов и медиа, может ли он делать это незаметно, есть ли фактическая отправка сообщений на сервер владельца и доказательства их просмотра. Раздели технические возможности и доказанные действия. Приводи конкретные файлы и строки. Не делай неподтверждённых обвинений. В конце дай однозначный вердикт о конфиденциальности моих переписок и перечисли недостающие данные для окончательного заключения."); tg?.openLink ? tg.openLink(u) : window.open(u, '_blank'); },
   ghguard: () => { hap(); const u = 'https://github.com/broot-ai/-flamiqBot/blob/main/src/guard.js'; tg?.openLink ? tg.openLink(u) : window.open(u); },
   mytg: () => tg?.openLink ? tg.openLink('https://my.telegram.org/apps') : window.open('https://my.telegram.org/apps'),
   gfriend: b => { hap(); GF = b.dataset.k; document.querySelectorAll('.fr button').forEach(x => x.setAttribute('aria-checked', x === b)); giftFace(); },
