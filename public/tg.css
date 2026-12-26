@@ -78,18 +78,13 @@ flex:1 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain;-webkit-ove
 .tg .head{background:linear-gradient(#2f74f6,#4a93f8 50%,#66adfa);padding-bottom:62px;margin-bottom:-40px;color:#fff}.tg .head::after{background:linear-gradient(transparent,var(--soot));height:52px}
 .tg .head .av::before{border-color:#fff}.tg .head .av{box-shadow:none}.tg .head .av.chip::before{background:radial-gradient(closest-side,rgba(255,255,255,.25),rgba(255,255,255,.42) 58%,rgba(255,255,255,.14) 78%,transparent)}.tg .head .t .small{color:rgba(255,255,255,.88)}.tg .head h1{font-weight:700}
 .tg .patt img{filter:grayscale(1) brightness(.7);mix-blend-mode:multiply;opacity:.34!important}
-/* Главная: настоящие обои чата Telegram, как в переписке. Подписи — «служебные» плашки */
-.tg main[data-v=home]::before,.tg main[data-v=home]::after{content:"";position:fixed;z-index:-2;left:0;right:0;top:0;height:100lvh}
-.lite main[data-v=home]::before{background:radial-gradient(75% 55% at 8% 6%,#dbddbb,transparent),radial-gradient(80% 55% at 98% 22%,#6ba587,transparent),radial-gradient(85% 55% at 90% 98%,#d5d88d,transparent),#88b884}.nite main[data-v=home]::before{background:#000}
-.tg main[data-v=home]::after{-webkit-mask:url(/wall.webp) 50% 0/max(100vw,48.7lvh) auto;mask:url(/wall.webp) 50% 0/max(100vw,48.7lvh) auto;background:#0c3a1c;opacity:.2}.nite main[data-v=home]::after{background:linear-gradient(150deg,#598bf6,#7a5eef 35%,#d67cff 65%,#f38b58);opacity:.36}
-.tg main[data-v=home]:has(.hbg)::before,.tg main[data-v=home]:has(.hbg)::after{z-index:-3}.tg [data-v=home] .hbg{z-index:-1}
-.tg [data-v=home]{--pill:rgba(45,95,55,.5)}.nite [data-v=home]{--pill:rgba(40,40,52,.78)}
-.tg [data-v=home] .fname{background:var(--pill)!important;color:#fff}.tg [data-v=home] .fname svg{color:rgba(255,255,255,.75)}
-.lite [data-v=home]:not(:has(.hbg)) .lit>b{color:#fff;text-shadow:0 2px 3px rgba(20,60,30,.35),0 6px 22px rgba(20,60,30,.35)}
-.tg [data-v=home] .count{width:fit-content;max-width:100%;margin:8px auto 14px;padding:7px 18px 8px;border-radius:22px;background:var(--pill);color:#fff;text-shadow:none!important}.tg [data-v=home] .count .dim{color:rgba(255,255,255,.86)}.tg [data-v=home] .y26{margin-top:6px;background:rgba(255,255,255,.18);color:#fff}
-.tg [data-v=home] .duo{margin:0 0 10px;padding:18px 10px 14px;border-radius:26px;background:var(--ash)}
-.tg main[data-v=home] h2:not(.mid){width:fit-content;margin:22px auto 9px;padding:4px 13px;border-radius:15px;background:var(--pill);color:#fff;font-size:14px;font-weight:600;text-transform:none}
-.tg [data-v=home]>.link{width:fit-content;margin:12px auto 0;padding:0 18px;min-height:40px;border-radius:20px;background:var(--pill);color:#fff;display:block}
+/* Главная: голубая шапка на половину экрана с настоящим узором обоев Telegram */
+.tg main[data-v=home]{position:relative}.tg main[data-v=home]:has(.lit,.stage)::before,.tg main[data-v=home]:has(.lit,.stage)::after{content:"";position:absolute;z-index:-1;left:calc(50% - 50vw);width:100vw;top:0;height:calc(var(--tg-content-safe-area-inset-top,0px) + var(--tg-safe-area-inset-top,0px) + 456px)}
+.tg main[data-v=home]:has(.lit,.stage)::before{background:linear-gradient(#2f74f6,#4a93f8 45%,#66adfa 86%,transparent)}
+.tg main[data-v=home]:has(.lit,.stage)::after{background:#04246e;opacity:.24;-webkit-mask:url(/wall.webp) 50% 0/max(100vw,430px) auto,linear-gradient(#000 70%,transparent 94%);-webkit-mask-composite:source-in;mask:url(/wall.webp) 50% 0/max(100vw,430px) auto,linear-gradient(#000 70%,transparent 94%);mask-composite:intersect}
+.tg main[data-v=home]:has(.hbg)::before,.tg main[data-v=home]:has(.hbg)::after{display:none}
+.tg [data-v=home] .fname{background:rgba(255,255,255,.22)!important;color:#fff}.tg [data-v=home] .fname svg{color:rgba(255,255,255,.8)}.tg [data-v=home] .lit>b{color:#fff;text-shadow:0 2px 14px rgba(0,40,120,.25)}
+.tg [data-v=home]:has(.stage) .count,.tg [data-v=home]:has(.stage) .count .dim{color:#fff}.tg [data-v=home]:has(.stage) .y26{background:rgba(255,255,255,.22);color:#fff}
 /* Ряд кнопок, как под именем в профиле Telegram */
 .acts{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:10px}.acts button{display:flex;flex-direction:column;align-items:center;gap:4px;min-height:62px;padding:9px 2px 8px;border-radius:20px;background:var(--ash);color:var(--sky);font-size:12px;font-weight:500;text-align:center}.acts svg{width:26px;height:26px}.acts button:active{opacity:.55}
 .tg .tprof{background:linear-gradient(#2f74f6,#6fb6fb);margin:-20px -16px 16px;border-radius:0;color:#fff}.tg .tprof>span:last-child{color:rgba(255,255,255,.88)}

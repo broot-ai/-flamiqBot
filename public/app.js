@@ -859,7 +859,7 @@ async function offer(force) {
   const u = await call('ub', { op: 'status' }).catch(() => null); if (!u || !$('#sheet').hidden) return; ubAuto = !force || !S.me.ub_skip; ubSheet(u);
 }
 /* Ёлка, карта и синяя шапка тёмные: значки Telegram над ними белые. Прокрутили шапку — значки снова тёмные */
-function topBar() { LOOK.scene(/yolka|mapp/.test(root.className) || ((root.dataset.v === 'me' || $('.hbg')) && scrollY < 230)); }
+function topBar() { LOOK.scene(/yolka|mapp/.test(root.className) || (['home', 'me'].includes(root.dataset.v) && scrollY < 230)); }
 addEventListener('scroll', topBar, { passive: true });
 new MutationObserver(topBar).observe(root, { attributes: true, attributeFilter: ['class'] });
 async function boot() {
