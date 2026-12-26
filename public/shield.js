@@ -22,9 +22,12 @@ export function shield(c) {
   const l3 = (t, a, b, red) => `<span class="dvt"><b>${t}</b>${a ? `<span${red ? ' class="red"' : ''}>${a}</span>` : ''}${b ? `<small>${b}</small>` : ''}</span>`;
   const seen = d => Date.now() - (d.a || 0) < 3e5 ? 'в сети' : ago(d.a || d.t), dev = (d, sub) => `<div class="dv">${ico(...kind(d))}${l3(esc(d.m || d.n), esc(d.m ? d.ap : ''), [d.p && esc(d.p), sub ?? seen(d)].filter(Boolean).join(' • '))}</div>`;
   const cap = (t, cls = '') => `<h2 class="${cls}">${t}</h2>`, foot = t => `<p class="dvf">${t}</p>`, card = x => `<div class="dvc">${x}</div>`;
-  const hero = (cls, text, btn) => `<div class="dvtop ${cls}"><img src="/map/g-shield.webp" alt=""><p>${text}</p></div>${btn}`;
+  const hero = (cls, text, btn) => `<div class="dvtop ${cls}"><div class="gbadge shd"><img src="/map/g-shield.webp" alt="Серийчик в очках на зелёном щите"></div><p>${text}</p></div>${btn}`;
   const pill = (a, t, ic) => `<button class="dvb" data-a="${a}">${ic ? `<svg viewBox="0 0 24 24" aria-hidden="true">${P[ic]}</svg>` : ''}${t}</button>`;
 
+  /* Стеклянный щит как на странице «Это безопасно?». Экран перерисовывается, а щит остаётся тем же, иначе он бы дёргался */
+  let glass = null;
+  const mount = () => { const b = root().querySelector('.dvtop .gbadge'); if (!b) return; if (glass !== b && glass?.querySelector('canvas')) return b.replaceWith(glass); if (glass === b && b.querySelector('canvas') || !document.querySelector('#sheet').hidden) return; glass = b; c.badge(b); };
   function intro() {
     const st = D.stage !== 'on', f = (k, col, t, s) => `<div class="dv">${ico(k, col)}${l3(t, '', s)}</div>`;
     root().innerHTML = '<h1 class="mid">Защита аккаунта</h1>' + hero('', 'Серийчик предупредит, если в ваш Telegram войдёт чужой, и поможет его выгнать.', st ? pill('ub', 'Сначала войти в аккаунт', 'key') : pill('shon', 'Включить защиту', 'eye')) + `
@@ -32,8 +35,9 @@ export function shield(c) {
     ${foot('Сообщения и коды входа Серийчик не читает. Он видит только список устройств и включён ли облачный пароль.')}
     ${cap('Чего он не может')}${card('<div class="dv no"><span class="dvt"><b>Остановить сам вход</b><small>Но быстро заметит и закроет его</small></span></div><div class="dv no"><span class="dvt"><b>Помочь, если украли телефон</b><small>Когда он разблокирован</small></span></div><div class="dv no"><span class="dvt"><b>Вернуть скачанное</b><small>То, что взломщик успел сохранить</small></span></div>')}`;
   }
-  function draw() {
-    if (!isOpen()) return; if (!D) { root().innerHTML = '<h1 class="mid">Защита аккаунта</h1>' + hero('', 'Проверяем…', ''); return; } if (!D.on) return intro();
+  function draw() { if (!isOpen()) return; paint(); mount(); }
+  function paint() {
+    if (!D) { root().innerHTML = '<h1 class="mid">Защита аккаунта</h1>' + hero('', 'Проверяем…', ''); return; } if (!D.on) return intro();
     const A = D.alerts, pw = D.pw || {}, soon = D.ready > Date.now(), bad = A.length || pw.reset, y = scrollY;
     const say = A.length ? 'В ваш аккаунт вошли с неизвестного устройства. Это вы?' : pw.reset ? 'Кто-то сбрасывает ваш облачный пароль.' : D.off ? 'Защита скоро выключится.' : !pw.has ? 'Чужих входов нет, но облачный пароль выключен.' : 'Чужих входов нет. Если кто-то войдёт в ваш Telegram, я сразу скажу.';
     root().innerHTML = '<h1 class="mid">Защита аккаунта</h1>' + hero(bad ? 'bad' : '', say, A.length ? '' : D.win ? '' : pill('shwin', 'Войти с нового устройства', 'phone')) + `
@@ -78,6 +82,6 @@ export function shield(c) {
     shfrset: b => b.dataset.k ? pin('Подтвердите выбор', 'Друг узнает об этом, только если случится тревога.', { do: 'friend', id: b.dataset.k }, 'Друг выбран') : pin('Никого не предупреждать?', 'Тревога останется только у вас.', { do: 'friend', id: null }, 'Убрали')
   };
   const next = () => sheet(`<h2 class="mid big">Чужой вход закрыт</h2><p class="mid">Взломщик знает, как попасть в аккаунт. Закройте эту дорогу:</p><ol class="way"><li>Смените облачный пароль: Настройки, Конфиденциальность, Облачный пароль.</li><li>Никому не говорите код входа. Telegram и «поддержка» его не спрашивают.</li><li>Посмотрите «Избранное» и чаты: не просил ли он у друзей денег от вашего имени.</li></ol><button class="btn" data-a="close">Понятно</button>`);
-  return { acts, page() { draw(); clearInterval(T); load().catch(e => { if (isOpen()) root().innerHTML = '<h1 class="mid">Защита аккаунта</h1>' + hero('', esc(e.message), pill('shield', 'Попробовать снова')); });
-    T = setInterval(async () => { if (!isOpen()) return clearInterval(T); if (document.hidden || busy || !D?.on || !document.querySelector('#sheet').hidden) return; busy = true; const was = JSON.stringify(D); try { const n = await call('shield', { do: 'view' }); if (isOpen() && document.querySelector('#sheet').hidden) { D = n; if (JSON.stringify(n) !== was) draw(); } } catch {} busy = false; }, 15000); } };
+  return { acts, page() { glass = null; draw(); clearInterval(T); load().catch(e => { if (isOpen()) root().innerHTML = '<h1 class="mid">Защита аккаунта</h1>' + hero('', esc(e.message), pill('shield', 'Попробовать снова')); mount(); });
+    T = setInterval(async () => { if (!isOpen()) return clearInterval(T); if (document.hidden || busy || !D?.on || !document.querySelector('#sheet').hidden) return; busy = true; const was = JSON.stringify(D); try { const n = await call('shield', { do: 'view' }); if (isOpen() && document.querySelector('#sheet').hidden) { D = n; if (JSON.stringify(n) !== was) draw(); else mount(); } } catch {} busy = false; }, 15000); } };
 }
