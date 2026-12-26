@@ -38,7 +38,7 @@ export default {
         return new Response(x.data, { headers: { 'content-type': x.type, 'cache-control': 'public, max-age=2592000, immutable', 'x-content-type-options': 'nosniff' } });
       }
       const pic = /^\/b\/(lit|cup|ice|ash)-(\d{1,4})\.png$/.exec(url.pathname);
-      if (pic) {
+      if (pic && Number(pic[2]) <= 3660) {
         const store = globalThis.caches?.default, key = new Request(env.PUBLIC_URL + url.pathname), hit = await store?.match(key); if (hit) return hit;
         const { banner } = await import('./promo.js'), res = new Response(await banner(env, pic[1], Number(pic[2])), { headers: { 'content-type': 'image/png', 'cache-control': 'public, max-age=604800', 'x-content-type-options': 'nosniff' } });
         if (store) later(store.put(key, res.clone())); return res;

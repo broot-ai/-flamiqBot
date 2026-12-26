@@ -544,3 +544,45 @@ test('рассылка: кому писали сегодня, пропускае
   assert.match((await t.api(1, 'admin/mail/send', { id: d.id, seg: 'never' })).error, /некому/); assert.match((await t.api(1, 'admin/mail/send', { id: d.id, seg: 'zzz+' })).error, /Выберите/); t.calls.length = 0; await t.api(1, 'admin/mail/send', { id: d.id, seg: 'never+' }); for (let i = 0; i < 3; i++) { clock += 6e4; await E.cron(t.env); await (await import('../src/mail.js')).step(t.env); }
   assert.deepEqual(t.calls.filter(([m, b]) => m === 'sendMessage' && b.text === 'Привет').map(([, b]) => b.chat_id), [3]);
 });
+
+/* ---- проверка на взлом: каждая атака, от которой закрывались ---- */
+test('взлом: подделка входа — чужой токен, повтор поля, перенос строки, старая и пустая дата', async () => {
+  const { checkInit } = await import('../src/tg.js'); at('2026-12-26T10:00:00Z'); const env = { BOT_TOKEN: '1:T' }, now = String(Math.floor(clock / 1000)), user = id => JSON.stringify({ id, first_name: 'Я' });
+  const sign = async (l, tok = '1:T') => hex(await hmac(await hmac('WebAppData', tok), l.map(([k, v]) => k + '=' + v).sort().join('\n'))), raw = (l, h) => new URLSearchParams([...l, ['hash', h]]).toString();
+  const ok = [['auth_date', now], ['user', user(7)]], h = await sign(ok); assert.equal((await checkInit(env, raw(ok, h))).id, 7);
+  assert.equal(await checkInit(env, raw([['auth_date', now], ['user', user(1)]], h)), null); assert.equal(await checkInit(env, raw(ok, await sign(ok, '2:X'))), null); assert.equal(await checkInit(env, raw(ok, '')), null);
+  const dup = [['auth_date', now], ['user', user(1)], ['user', user(7)]]; assert.equal(await checkInit(env, raw(dup, await sign(dup))), null);
+  const nl = [['a', 'x\nuser=' + user(1)], ['auth_date', now]]; assert.equal(await checkInit(env, raw(nl, await sign(nl))), null);
+  for (const d of [[], [['auth_date', '']], [['auth_date', String(now - 90000)]], [['auth_date', String(+now + 9999)]]]) { const l = [...d, ['user', user(7)]]; assert.equal(await checkInit(env, raw(l, await sign(l))), null); }
+});
+test('взлом: посторонний не видит и не трогает чужое', async () => {
+  at('2026-12-26T10:00:00Z'); const t = mk(), id = await t.pair(), raw = t.env.DB.raw; await t.api(9, 'me'); raw.prepare("INSERT INTO gifts(id,uid,peer,flame,gift,stars,text,created,updated,tree,anon,status) VALUES('GGGGGGGGGGGGGGGG',1,2,'','5',10,'т',1,1,1,1,'sent')").run(); raw.prepare("INSERT INTO cards(id,uid,data,ts) VALUES('CCCCCCCCCCCCCCCCCCCC',1,x'00',1)").run();
+  for (const [p, b] of [['flame?id=' + id], ['giftstatus?o=GGGGGGGGGGGGGGGG'], ['photo?id=' + id], ['photo?u=1'], ['photo?t=GGGGGGGGGGGGGGGG'], ['checkin', { id }], ['nudge', { id }], ['look', { id, title: 'x' }], ['takeoff', { id: 'GGGGGGGGGGGGGGGG' }], ['movetoy', { id: 'GGGGGGGGGGGGGGGG', a: 1, y: 0 }], ['sendcard', { card: 'CCCCCCCCCCCCCCCCCCCC' }], ['bio', { id, label: 'x' }], ['bioanswer', { uid: 1, ok: true }], ['gift', { id, gift: '5' }]]) assert.ok((await t.api(9, p, b)).s >= 400, p);
+  for (const p of ['admin/stats', 'admin/users', 'admin/flames', 'admin/user?id=1', 'admin/grow', 'admin/mail', 'admin/toys', 'admin/ads', 'admin/channel', 'admin/emoji', 'admin/stories']) assert.equal((await t.api(9, p)).s, 404, p);
+  for (const p of ['admin/mail/send', 'admin/mail/test', 'admin/mail/stop', 'admin/toys/set', 'admin/toys/add', 'admin/ads', 'admin/channel', 'admin/stories', 'admin/emoji']) assert.equal((await t.api(9, p, { id: 'x', must: true, on: true })).s, 404, p);
+  await t.api(9, 'end', { id }); assert.equal((await t.f(id)).status, 'active'); assert.equal((await t.f(id)).title, null);
+  t.env.ADMINS = '9'; for (const p of ['admin/mail', 'admin/toys']) assert.equal((await t.api(9, p)).s, 404); assert.equal((await t.api(9, 'admin/ads', {})).s, 403); assert.equal((await t.api(9, 'admin/users')).s, 200);
+});
+test('взлом: накрутка очков и поток сообщений через «завершить и зажечь снова»', async () => {
+  at('2026-12-26T10:00:00Z'); const t = mk(); let id = await t.pair(); const link = (await t.api(1, 'me')).link.split('i_')[1], sum = () => t.env.DB.raw.prepare('SELECT COALESCE(SUM(n),0) n FROM points WHERE uid=2').get().n; assert.equal(sum(), 5); let last;
+  for (let i = 0; i < 6; i++) { await t.api(2, 'end', { id }); last = await t.api(2, 'accept', { t: link }); if (last.id) id = last.id; } assert.equal(sum(), 5); assert.match(last.error, /уже зажигали/); assert.equal(t.env.DB.raw.prepare('SELECT COUNT(*) n FROM flames').get().n, 3);
+  await t.api(2, 'delete', {}); assert.match((await t.api(2, 'accept', { t: link })).error, /уже зажигали/);
+});
+test('взлом: удаление аккаунта не обнуляет число попыток входа', async () => {
+  at('2026-12-26T10:00:00Z'); const t = mk(); await t.api(1, 'me'); await t.api(2, 'me'); await saveApi(t.env, { apiId: 5, apiHash: 'b'.repeat(32) }); ubMk(t, { id: 2 }); let r;
+  for (let i = 0; i < 5; i++) { r = await t.api(2, 'ub', { op: 'start', phone: '79001112233' }); await t.api(2, 'ub', { op: 'logout' }); await t.api(2, 'delete', {}); } assert.match(r.error, /Слишком много попыток/);
+});
+test('взлом: мусор и огромные запросы не роняют сервер, картинками базу не забить, поток запросов останавливается', async () => {
+  at('2026-12-26T10:00:00Z'); const t = mk(); await t.api(1, 'me'); for (const b of ['null', '[]', '5', '{', '"x"', '']) { const p = new URLSearchParams({ auth_date: String(clock / 1000), user: '{"id":3,"first_name":"x"}' }); p.set('hash', hex(await hmac(await hmac('WebAppData', '1:T'), [...p].map(([k, v]) => k + '=' + v).sort().join('\n'))));
+    for (const path of ['checkin', 'accept', 'settings', 'ub', 'look', 'greet', 'hang', 'adsend']) assert.ok((await worker.fetch(new Request('https://x.test/api/' + path, { method: 'POST', headers: { 'x-init-data': p.toString() }, body: b }), t.env)).status < 500, path + b); }
+  for (const bad of [{ id: {} }, { id: ['x'] }, { p: { a: 1 }, t: [], gift: {}, tz: {}, ids: 5, text: {}, a: 'x', y: null, op: '__proto__', k: 'constructor', wear: '__proto__', skin: 'constructor', hue: {}, uid: 'x', ts: {} }]) for (const path of ['checkin', 'gift', 'hang', 'takeoff', 'movetoy', 'nudge', 'look', 'adsend', 'sendcard', 'ask', 'accept', 'settings', 'live', 'folder', 'bio', 'bioanswer', 'greet', 'ub', 'storied']) assert.ok((await t.api(4, path, bad)).s < 500, path);
+  const p = new URLSearchParams({ auth_date: String(clock / 1000), user: '{"id":5,"first_name":"x"}' }); p.set('hash', hex(await hmac(await hmac('WebAppData', '1:T'), [...p].map(([k, v]) => k + '=' + v).sort().join('\n')))); const put = n => { const d = new Uint8Array(n); d.set([0xff, 0xd8, 0xff]); return worker.fetch(new Request('https://x.test/api/card', { method: 'POST', headers: { 'x-init-data': p.toString() }, body: d }), t.env); };
+  assert.equal((await put(16e5)).status, 400); let s; for (let i = 0; i < 30; i++) { clock += 1000; s = (await put(2000)).status; } assert.ok(t.env.DB.raw.prepare('SELECT COUNT(*) n FROM cards').get().n <= 12);
+  at('2026-12-26T10:10:00Z'); let n429 = 0; for (let i = 0; i < 260; i++) if ((await t.api(6, 'trees')).s === 429) n429++; assert.equal(n429, 20); assert.equal((await t.api(7, 'trees')).s, 200);
+});
+test('взлом: имя с кодом не ломает сообщения бота', async () => {
+  at('2026-12-25T10:00:00Z'); const t = mk({ rich: true }), X = '<a href="https://evil.test">жми</a>&"'; await ensureSetup(t.env); const a = await t.api(1, 'me', null, X), id = (await t.api(2, 'accept', { t: a.link.split('i_')[1] }, X)).id; const s = await t.api(1, 'me', null, X);
+  await t.api(1, 'checkin', { id }, X); await t.api(1, 'nudge', { id }, X); await t.api(1, 'look', { id, title: X }, X); await t.api(3, 'ask', { p: s.web.split('/').pop() }, X); await t.api(3, 'storied', { k: 'fire' }, X); at('2026-12-27T15:30:00Z'); await E.cron(t.env); at('2026-12-29T15:30:00Z'); await E.cron(t.env); await t.api(2, 'end', { id }, X);
+  assert.ok(t.calls.length > 8); for (const [m, b] of t.calls) assert.ok(!JSON.stringify(b).includes('<a href=\\"https://evil.test'), m);
+  const page = await (await worker.fetch(new Request('https://x.test/u/' + s.web.split('/').pop()), t.env)).text(); assert.ok(!page.includes('<a href="https://evil.test"'));
+});

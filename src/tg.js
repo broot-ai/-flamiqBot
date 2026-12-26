@@ -119,12 +119,27 @@ export async function once(env, uid, key) {
 }
 export const app = (env, text, path = '') => ({ text, web_app: { url: env.PUBLIC_URL + '/' + path } });
 
+/* Не больше стольких запросов в минуту с одного аккаунта. Счётчик живёт в памяти: это защита от заваливания, а не точный учёт */
+const RATE = 240, hits = new Map();
+export function tooMany(uid, now = Date.now()) {
+  const m = Math.floor(now / 6e4), h = hits.get(uid); if (h?.m === m) return ++h.n > RATE;
+  if (hits.size > 5000) hits.clear(); hits.set(uid, { m, n: 1 }); return false;
+}
+/* Читает тело запроса не дальше разрешённого размера. null — слишком большое */
+export async function take(req, max) {
+  if (Number(req.headers.get('content-length')) > max) return null; if (!req.body) return new Uint8Array();
+  const r = req.body.getReader(), l = []; let n = 0;
+  for (;;) { const { value, done } = await r.read(); if (done) break; n += value.length; if (n > max) { await r.cancel().catch(() => {}); return null; } l.push(value); }
+  const d = new Uint8Array(n); let i = 0; for (const x of l) { d.set(x, i); i += x.length; } return d;
+}
 export async function checkInit(env, raw) {
   if (!raw || raw.length > 8192 || !env.BOT_TOKEN) return null;
-  const p = new URLSearchParams(raw), hash = p.get('hash'); p.delete('hash');
+  const p = new URLSearchParams(raw), hash = p.get('hash'), keys = [...p.keys()];
+  /* Повтор поля или перенос строки внутри значения дали бы собрать другую строку с той же подписью */
+  if (new Set(keys).size !== keys.length || [...p].some(x => /[\n\r]/.test(x[0] + x[1]))) return null; p.delete('hash');
   const str = [...p].map(([k, v]) => k + '=' + v).sort().join('\n');
   const good = hex(await hmac(await hmac('WebAppData', env.BOT_TOKEN), str));
   if (!same(good, hash)) return null;
-  if (Math.abs(Date.now() / 1000 - Number(p.get('auth_date'))) > 86400) return null;
+  const age = Date.now() / 1000 - Number(p.get('auth_date') || NaN); if (!(age < 86400 && age > -300)) return null;
   try { const u = JSON.parse(p.get('user')); return Number.isSafeInteger(u?.id) ? { ...u, start: p.get('start_param') } : null; } catch { return null; }
 }

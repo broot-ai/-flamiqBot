@@ -467,7 +467,7 @@
 377:     const r = await run(this.env, this.d.uid, peer, m.message, m.date);
 378:     if (r) await this.c.editMessage(m.peerId, { message: m.id, text: `${r.text}
 379: 
-380: ${r.label}: ${r.url}`, linkPreview: false });
+380: ${r.label}: ${r.url}`, linkPreview: false, parseMode: false }); /* без разметки: имя друга не должно превратиться в ссылку */
 381:   }
 382:   /* Задания: считаем только вид сообщения. Помним последний номер, чтобы не посчитать дважды */
 383:   async tally(peer, f, l) {
@@ -788,7 +788,7 @@
 93: async function onDay(env, f, day) {
 94:   await env.DB.prepare('INSERT OR IGNORE INTO events(flame,day,kind,n,ts) VALUES(?,?,?,?,?)').bind(f.id, day, 'day', f.streak, Date.now()).run();
 95:   if (day &lt; Grow.Y27 &amp;&amp; !f.y26) await env.DB.prepare('UPDATE flames SET y26=1 WHERE id=?').bind(f.id).run();
-96:   for (const uid of [f.a, f.b]) await give(env, uid, `d:${f.id}:${day}`, DAY);
+96:   for (const uid of [f.a, f.b]) await give(env, uid, `d:${f.a}:${f.b}:${day}`, DAY); /* по паре, а не по огоньку: завершить и зажечь заново ради очков нельзя */
 97:   if (MILESTONES.includes(f.streak)) {
 98:     const ins = env.DB.prepare('INSERT OR IGNORE INTO awards(uid,n,flame,ts) VALUES(?,?,?,?)');
 99:     await env.DB.batch([f.a, f.b].map(u =&gt; ins.bind(u, f.streak, f.id, Date.now())));
@@ -828,122 +828,125 @@
 133:     const c = await env.DB.prepare("SELECT COUNT(*) c FROM flames WHERE (a=?1 OR b=?1) AND status='active'").bind(id).first();
 134:     if (c.c &gt;= MAX_FLAMES) return { error: `Больше ${MAX_FLAMES} огоньков одновременно вести нельзя.` };
 135:   }
-136:   const fresh = await Grow.isNew(env, me);
-137:   const id = rid(12), now = Date.now(), today = local(now, owner.tz).day;
-138:   const r = await env.DB.prepare('INSERT OR IGNORE INTO flames(id,a,b,tz,last_day,created,inviter,fresh) VALUES(?,?,?,?,?,?,?,?)')
-139:     .bind(id, Math.min(me.id, owner.id), Math.max(me.id, owner.id), owner.tz, today - 1, now, owner.id, fresh ? 1 : 0).run();
-140:   let f = await pairFlame(env, me.id, owner.id);
-141:   if (!r.meta.changes) return { flame: f, dup: true };
-142:   /* Приглашение и согласие — взаимное действие, это первый день серии */
-143:   await mark(env, f, owner.id, now, 'start');
-144:   f = (await mark(env, f, me.id, now, 'start')).flame;
-145:   const got = fresh ? await Grow.reward(env, f.id, [me.id, owner.id]) : [];
-146:   await say(env, owner.id, M.lit((...x) =&gt; app(env, ...x), me.first_name, f, true, got.includes(owner.id)));
-147:   return { flame: f, gift: got.includes(me.id) };
-148: }
-149: export async function endFlame(env, f, uid) {
-150:   const r = await env.DB.prepare("UPDATE flames SET status='ended', ended=? WHERE id=? AND status='active'").bind(Date.now(), f.id).run();
-151:   if (!r.meta.changes) return;
-152:   await env.DB.prepare('DELETE FROM bios WHERE flame=?').bind(f.id).run();
-153:   const me = await getUser(env, uid), p = await getUser(env, other(f, uid));
-154:   if (p &amp;&amp; !p.blocked) await say(env, p.id, M.ended((...x) =&gt; app(env, ...x), me?.first_name, f));
-155:   await syncName(env, f.a); await syncName(env, f.b);
-156: }
-157: 
-158: /* ---- огонёк рядом с именем ---- */
-159: const DIG = ANY, TAIL = new RegExp(`\\s*🔥\\s?${DIG}\\s*$`, 'u'), HEAD = new RegExp(`^\\s*🔥\\s?${DIG}\\s*`, 'u');
-160: export const stripTag = s =&gt; String(s || '').replace(TAIL, '').replace(HEAD, '').trim();
-161: /* Вид огонька выбирает сам человек: место в имени и цифры */
-162: export const tagOf = flameOf;
-163: const cut = (s, n) =&gt; [...s].slice(0, n).join('');
-164: /* Чистые имя и фамилия + огонёк -&gt; [имя, фамилия] */
-165: export function compose(first, last, tag, pos, none = 'Друг') {
-166:   const f = stripTag(first) || none, l = stripTag(last);
-167:   if (!tag) return [f, l]; if (pos === 'start') return [tag + ' ' + cut(f, 52), l]; return [f, l ? cut(l, 52) + ' ' + tag : tag];
-168: }
-169: export const bizOf = (env, uid) =&gt; env.DB.prepare('SELECT * FROM biz WHERE uid=? AND enabled=1 ORDER BY updated DESC LIMIT 1').bind(uid).first();
-170: /* 'ok' | 'off' | 'noconn' | 'noright' | 'fail' */
-171: export async function syncName(env, uid, force) {
-172:   const me = await getUser(env, uid);
-173:   if (!me || (!me.show_name &amp;&amp; !me.name_tag &amp;&amp; !force)) return 'off';
-174:   const top = await env.DB.prepare("SELECT MAX(streak) n FROM flames WHERE (a=?1 OR b=?1) AND status='active'").bind(uid).first();
-175:   const tag = me.show_name &amp;&amp; top?.n &gt; 0 ? tagOf(top.n, me.tag_num) : '';
-176:   if ((me.name_tag || '') === tag &amp;&amp; !force) return 'ok';
-177:   const c = await bizOf(env, uid);
-178:   const viaUserbot = async () =&gt; {
-179:     const r = await (await import('./userbot.js')).ubCall(env, uid, 'name', { tag, pos: me.tag_pos });
-180:     if (!r.done) return 'fail';
-181:     await env.DB.prepare('UPDATE users SET name_tag=? WHERE id=?').bind(tag || null, uid).run(); return 'ok';
-182:   };
-183:   if (!c) return me.ub_on ? viaUserbot() : 'noconn';
-184:   const cur = await tg(env, 'getBusinessConnection', { business_connection_id: c.id });
-185:   if (!cur.ok) return 'fail';
-186:   if (!cur.result.rights?.can_edit_name) return me.ub_on ? viaUserbot() : 'noright';
-187:   const u = cur.result.user, first = u.first_name || '', last = u.last_name || '', [nf, nl] = compose(first, last, tag, me.tag_pos, 'Seriychik');
-188:   if (first !== nf || last !== nl) {
-189:     const r = await tg(env, 'setBusinessAccountName', { business_connection_id: c.id, first_name: nf, last_name: nl });
-190:     if (!r.ok) return 'fail';
-191:   }
-192:   await env.DB.prepare('UPDATE users SET name_tag=? WHERE id=?').bind(tag || null, uid).run();
-193:   return 'ok';
-194: }
-195: 
-196: /* Последний шанс: за 2 часа до полуночи огонька пишем тем, кто сегодня молчал. Не чаще раза в день, не ночью
-197:    и не следом за обычным напоминанием */
-198: const LAST = [1320, 1380];
-199: async function lastChance(env, now) {
-200:   const db = env.DB, per = new Map(), tzs = (await db.prepare("SELECT DISTINCT tz FROM flames WHERE status='active' AND streak&gt;0").all()).results;
-201:   for (const { tz } of tzs) {
-202:     const t = local(now, tz); if (t.min &lt; LAST[0] || t.min &gt;= LAST[1]) continue;
-203:     const rows = (await db.prepare(`SELECT f.id, f.streak, u.id uid, u.tz utz, p.id pid, p.first_name pname, p.username,
-204:       EXISTS(SELECT 1 FROM activity x WHERE x.flame=f.id AND x.day=?2 AND x.uid=p.id) peer,
-205:       (u.ub_on OR p.ub_on OR EXISTS(SELECT 1 FROM biz b WHERE b.uid IN (u.id,p.id) AND b.enabled=1)) auto
-206:       FROM flames f JOIN users u ON u.id IN (f.a,f.b) JOIN users p ON p.id=CASE WHEN f.a=u.id THEN f.b ELSE f.a END
-207:       WHERE f.status='active' AND f.streak&gt;0 AND f.tz=?1 AND f.last_day&lt;?2 AND u.remind=1 AND u.blocked=0
-208:       AND NOT EXISTS(SELECT 1 FROM activity x WHERE x.flame=f.id AND x.day=?2 AND x.uid=u.id)
-209:       AND NOT EXISTS(SELECT 1 FROM sent s WHERE s.uid=u.id AND (s.k='last:'||?2 OR (s.k LIKE 'rem:%' AND s.ts&gt;?3))) LIMIT 1000`).bind(tz, t.day, now - 54e5).all()).results;
-210:     for (const r of rows) { const h = local(now, r.utz).min / 60; if (h &gt;= 1 &amp;&amp; h &lt; 8) continue; const x = per.get(r.uid) || per.set(r.uid, { day: t.day, left: 1440 - t.min, l: [] }).get(r.uid); x.l.push({ id: r.id, pname: r.pname || 'Друг', username: r.username, streak: r.streak, both: !r.peer, auto: !!r.auto }); }
-211:   }
-212:   for (const [uid, x] of per) { if (!await once(env, uid, 'last:' + x.day)) continue; x.l.sort((a, b) =&gt; a.both - b.both || b.streak - a.streak); await say(env, uid, M.lastCall((...a) =&gt; app(env, ...a), x.l.slice(0, 6), Math.max(0, x.l.length - 6), x.left, x.day)); }
-213: }
-214: /* ---- по расписанию ---- */
-215: export async function cron(env) {
-216:   const now = Date.now(), db = env.DB;
-217:   const tzs = (await db.prepare("SELECT DISTINCT tz FROM flames WHERE status='active' AND streak&gt;0").all()).results;
-218:   for (const { tz } of tzs) {
-219:     const t = local(now, tz);
-220:     const due = (await db.prepare("SELECT * FROM flames WHERE status='active' AND tz=? AND last_day&lt;? AND streak&gt;0 LIMIT 200").bind(tz, t.day - (t.min &lt; GRACE ? 2 : 1)).all()).results;
-221:     for (const f of due) try { await settle(env, f, t.day); } catch (e) { console.error('settle', f.id, e.message); }
-222:   }
-223:   const utz = (await db.prepare('SELECT DISTINCT tz FROM users WHERE remind=1 AND blocked=0').all()).results;
-224:   for (const { tz } of utz) {
-225:     const h = Math.floor(local(now, tz).min / 60);
-226:     const rows = (await db.prepare(`SELECT f.*, u.id uid, p.first_name pname FROM users u JOIN flames f ON (f.a=u.id OR f.b=u.id) AND f.status='active' AND f.streak&gt;0
-227:       JOIN users p ON p.id=CASE WHEN f.a=u.id THEN f.b ELSE f.a END WHERE u.tz=? AND u.remind=1 AND u.blocked=0 AND u.remind_hour=? LIMIT 2000`).bind(tz, h).all()).results;
-228:     const per = new Map();
-229:     for (const r of rows) {
-230:       const t = local(now, r.tz);
-231:       if (r.last_day &gt;= t.day) continue;
-232:       if (await db.prepare('SELECT 1 x FROM activity WHERE flame=? AND day=? AND uid=?').bind(r.id, t.day, r.uid).first()) continue;
-233:       if (!per.has(r.uid)) per.set(r.uid, []);
-234:       per.get(r.uid).push({ ...r, left: 1440 - t.min, day: t.day });
-235:     }
-236:     for (const [uid, l] of per) {
-237:       if (!await once(env, uid, 'rem:' + local(now, tz).day)) continue;
-238:       l.sort((x, y) =&gt; y.streak - x.streak);
-239:       const top = l.slice(0, 8);
-240:       await say(env, uid, M.remind((...x) =&gt; app(env, ...x), top, Math.max(0, l.length - 8), l[0].left));
-241:     }
-242:   }
-243:   await lastChance(env, now).catch(e =&gt; console.error('last', e.message));
-244:   await (await import('./live.js')).liveCron(env).catch(e =&gt; console.error('live', e.message));
-245:   await giftCron(env).catch(e =&gt; console.error('gifts', e.message));
-246:   if (env.USERBOT) {
-247:     const late = (await db.prepare('SELECT id FROM users WHERE ub_on=1 AND COALESCE(ub_seen,0)&lt;? LIMIT 50').bind(now - 40 * 6e4).all()).results;
-248:     if (late.length) { const { ubCall } = await import('./userbot.js'); for (const u of late) await ubCall(env, u.id, 'wake').catch(e =&gt; console.warn('wake', e.message)); }
-249:   }
-250:   await db.batch([db.prepare('DELETE FROM updates WHERE ts&lt;?').bind(now - 3 * 864e5), db.prepare('DELETE FROM sent WHERE ts&lt;?').bind(now - 14 * 864e5), db.prepare('DELETE FROM acts WHERE day&lt;?').bind(Math.floor(now / 864e5) - 7), db.prepare('DELETE FROM cards WHERE ts&lt;?').bind(now - 7 * 864e5)]);
-251: }</pre>
+136:   /* Зажечь заново с тем же человеком — не чаще трёх раз в сутки: каждый раз ему приходит сообщение */
+137:   const d0 = Math.floor(Date.now() / 864e5), pk = `pair:${Math.min(me.id, owner.id)}:${Math.max(me.id, owner.id)}:${d0}`; let free = false; for (let i = 0; i &lt; 3 &amp;&amp; !free; i++) free = await once(env, me.id, `${pk}:${i}`);
+138:   if (!free) return { error: 'С этим человеком сегодня уже зажигали огонёк несколько раз. Попробуйте завтра.' };
+139:   const fresh = await Grow.isNew(env, me);
+140:   const id = rid(12), now = Date.now(), today = local(now, owner.tz).day;
+141:   const r = await env.DB.prepare('INSERT OR IGNORE INTO flames(id,a,b,tz,last_day,created,inviter,fresh) VALUES(?,?,?,?,?,?,?,?)')
+142:     .bind(id, Math.min(me.id, owner.id), Math.max(me.id, owner.id), owner.tz, today - 1, now, owner.id, fresh ? 1 : 0).run();
+143:   let f = await pairFlame(env, me.id, owner.id);
+144:   if (!r.meta.changes) return { flame: f, dup: true };
+145:   /* Приглашение и согласие — взаимное действие, это первый день серии */
+146:   await mark(env, f, owner.id, now, 'start');
+147:   f = (await mark(env, f, me.id, now, 'start')).flame;
+148:   const got = fresh ? await Grow.reward(env, f.id, [me.id, owner.id]) : [];
+149:   await say(env, owner.id, M.lit((...x) =&gt; app(env, ...x), me.first_name, f, true, got.includes(owner.id)));
+150:   return { flame: f, gift: got.includes(me.id) };
+151: }
+152: export async function endFlame(env, f, uid) {
+153:   const r = await env.DB.prepare("UPDATE flames SET status='ended', ended=? WHERE id=? AND status='active'").bind(Date.now(), f.id).run();
+154:   if (!r.meta.changes) return;
+155:   await env.DB.prepare('DELETE FROM bios WHERE flame=?').bind(f.id).run();
+156:   const me = await getUser(env, uid), p = await getUser(env, other(f, uid));
+157:   if (p &amp;&amp; !p.blocked) await say(env, p.id, M.ended((...x) =&gt; app(env, ...x), me?.first_name, f));
+158:   await syncName(env, f.a); await syncName(env, f.b);
+159: }
+160: 
+161: /* ---- огонёк рядом с именем ---- */
+162: const DIG = ANY, TAIL = new RegExp(`\\s*🔥\\s?${DIG}\\s*$`, 'u'), HEAD = new RegExp(`^\\s*🔥\\s?${DIG}\\s*`, 'u');
+163: export const stripTag = s =&gt; String(s || '').replace(TAIL, '').replace(HEAD, '').trim();
+164: /* Вид огонька выбирает сам человек: место в имени и цифры */
+165: export const tagOf = flameOf;
+166: const cut = (s, n) =&gt; [...s].slice(0, n).join('');
+167: /* Чистые имя и фамилия + огонёк -&gt; [имя, фамилия] */
+168: export function compose(first, last, tag, pos, none = 'Друг') {
+169:   const f = stripTag(first) || none, l = stripTag(last);
+170:   if (!tag) return [f, l]; if (pos === 'start') return [tag + ' ' + cut(f, 52), l]; return [f, l ? cut(l, 52) + ' ' + tag : tag];
+171: }
+172: export const bizOf = (env, uid) =&gt; env.DB.prepare('SELECT * FROM biz WHERE uid=? AND enabled=1 ORDER BY updated DESC LIMIT 1').bind(uid).first();
+173: /* 'ok' | 'off' | 'noconn' | 'noright' | 'fail' */
+174: export async function syncName(env, uid, force) {
+175:   const me = await getUser(env, uid);
+176:   if (!me || (!me.show_name &amp;&amp; !me.name_tag &amp;&amp; !force)) return 'off';
+177:   const top = await env.DB.prepare("SELECT MAX(streak) n FROM flames WHERE (a=?1 OR b=?1) AND status='active'").bind(uid).first();
+178:   const tag = me.show_name &amp;&amp; top?.n &gt; 0 ? tagOf(top.n, me.tag_num) : '';
+179:   if ((me.name_tag || '') === tag &amp;&amp; !force) return 'ok';
+180:   const c = await bizOf(env, uid);
+181:   const viaUserbot = async () =&gt; {
+182:     const r = await (await import('./userbot.js')).ubCall(env, uid, 'name', { tag, pos: me.tag_pos });
+183:     if (!r.done) return 'fail';
+184:     await env.DB.prepare('UPDATE users SET name_tag=? WHERE id=?').bind(tag || null, uid).run(); return 'ok';
+185:   };
+186:   if (!c) return me.ub_on ? viaUserbot() : 'noconn';
+187:   const cur = await tg(env, 'getBusinessConnection', { business_connection_id: c.id });
+188:   if (!cur.ok) return 'fail';
+189:   if (!cur.result.rights?.can_edit_name) return me.ub_on ? viaUserbot() : 'noright';
+190:   const u = cur.result.user, first = u.first_name || '', last = u.last_name || '', [nf, nl] = compose(first, last, tag, me.tag_pos, 'Seriychik');
+191:   if (first !== nf || last !== nl) {
+192:     const r = await tg(env, 'setBusinessAccountName', { business_connection_id: c.id, first_name: nf, last_name: nl });
+193:     if (!r.ok) return 'fail';
+194:   }
+195:   await env.DB.prepare('UPDATE users SET name_tag=? WHERE id=?').bind(tag || null, uid).run();
+196:   return 'ok';
+197: }
+198: 
+199: /* Последний шанс: за 2 часа до полуночи огонька пишем тем, кто сегодня молчал. Не чаще раза в день, не ночью
+200:    и не следом за обычным напоминанием */
+201: const LAST = [1320, 1380];
+202: async function lastChance(env, now) {
+203:   const db = env.DB, per = new Map(), tzs = (await db.prepare("SELECT DISTINCT tz FROM flames WHERE status='active' AND streak&gt;0").all()).results;
+204:   for (const { tz } of tzs) {
+205:     const t = local(now, tz); if (t.min &lt; LAST[0] || t.min &gt;= LAST[1]) continue;
+206:     const rows = (await db.prepare(`SELECT f.id, f.streak, u.id uid, u.tz utz, p.id pid, p.first_name pname, p.username,
+207:       EXISTS(SELECT 1 FROM activity x WHERE x.flame=f.id AND x.day=?2 AND x.uid=p.id) peer,
+208:       (u.ub_on OR p.ub_on OR EXISTS(SELECT 1 FROM biz b WHERE b.uid IN (u.id,p.id) AND b.enabled=1)) auto
+209:       FROM flames f JOIN users u ON u.id IN (f.a,f.b) JOIN users p ON p.id=CASE WHEN f.a=u.id THEN f.b ELSE f.a END
+210:       WHERE f.status='active' AND f.streak&gt;0 AND f.tz=?1 AND f.last_day&lt;?2 AND u.remind=1 AND u.blocked=0
+211:       AND NOT EXISTS(SELECT 1 FROM activity x WHERE x.flame=f.id AND x.day=?2 AND x.uid=u.id)
+212:       AND NOT EXISTS(SELECT 1 FROM sent s WHERE s.uid=u.id AND (s.k='last:'||?2 OR (s.k LIKE 'rem:%' AND s.ts&gt;?3))) LIMIT 1000`).bind(tz, t.day, now - 54e5).all()).results;
+213:     for (const r of rows) { const h = local(now, r.utz).min / 60; if (h &gt;= 1 &amp;&amp; h &lt; 8) continue; const x = per.get(r.uid) || per.set(r.uid, { day: t.day, left: 1440 - t.min, l: [] }).get(r.uid); x.l.push({ id: r.id, pname: r.pname || 'Друг', username: r.username, streak: r.streak, both: !r.peer, auto: !!r.auto }); }
+214:   }
+215:   for (const [uid, x] of per) { if (!await once(env, uid, 'last:' + x.day)) continue; x.l.sort((a, b) =&gt; a.both - b.both || b.streak - a.streak); await say(env, uid, M.lastCall((...a) =&gt; app(env, ...a), x.l.slice(0, 6), Math.max(0, x.l.length - 6), x.left, x.day)); }
+216: }
+217: /* ---- по расписанию ---- */
+218: export async function cron(env) {
+219:   const now = Date.now(), db = env.DB;
+220:   const tzs = (await db.prepare("SELECT DISTINCT tz FROM flames WHERE status='active' AND streak&gt;0").all()).results;
+221:   for (const { tz } of tzs) {
+222:     const t = local(now, tz);
+223:     const due = (await db.prepare("SELECT * FROM flames WHERE status='active' AND tz=? AND last_day&lt;? AND streak&gt;0 LIMIT 200").bind(tz, t.day - (t.min &lt; GRACE ? 2 : 1)).all()).results;
+224:     for (const f of due) try { await settle(env, f, t.day); } catch (e) { console.error('settle', f.id, e.message); }
+225:   }
+226:   const utz = (await db.prepare('SELECT DISTINCT tz FROM users WHERE remind=1 AND blocked=0').all()).results;
+227:   for (const { tz } of utz) {
+228:     const h = Math.floor(local(now, tz).min / 60);
+229:     const rows = (await db.prepare(`SELECT f.*, u.id uid, p.first_name pname FROM users u JOIN flames f ON (f.a=u.id OR f.b=u.id) AND f.status='active' AND f.streak&gt;0
+230:       JOIN users p ON p.id=CASE WHEN f.a=u.id THEN f.b ELSE f.a END WHERE u.tz=? AND u.remind=1 AND u.blocked=0 AND u.remind_hour=? LIMIT 2000`).bind(tz, h).all()).results;
+231:     const per = new Map();
+232:     for (const r of rows) {
+233:       const t = local(now, r.tz);
+234:       if (r.last_day &gt;= t.day) continue;
+235:       if (await db.prepare('SELECT 1 x FROM activity WHERE flame=? AND day=? AND uid=?').bind(r.id, t.day, r.uid).first()) continue;
+236:       if (!per.has(r.uid)) per.set(r.uid, []);
+237:       per.get(r.uid).push({ ...r, left: 1440 - t.min, day: t.day });
+238:     }
+239:     for (const [uid, l] of per) {
+240:       if (!await once(env, uid, 'rem:' + local(now, tz).day)) continue;
+241:       l.sort((x, y) =&gt; y.streak - x.streak);
+242:       const top = l.slice(0, 8);
+243:       await say(env, uid, M.remind((...x) =&gt; app(env, ...x), top, Math.max(0, l.length - 8), l[0].left));
+244:     }
+245:   }
+246:   await lastChance(env, now).catch(e =&gt; console.error('last', e.message));
+247:   await (await import('./live.js')).liveCron(env).catch(e =&gt; console.error('live', e.message));
+248:   await giftCron(env).catch(e =&gt; console.error('gifts', e.message));
+249:   if (env.USERBOT) {
+250:     const late = (await db.prepare('SELECT id FROM users WHERE ub_on=1 AND COALESCE(ub_seen,0)&lt;? LIMIT 50').bind(now - 40 * 6e4).all()).results;
+251:     if (late.length) { const { ubCall } = await import('./userbot.js'); for (const u of late) await ubCall(env, u.id, 'wake').catch(e =&gt; console.warn('wake', e.message)); }
+252:   }
+253:   await db.batch([db.prepare('DELETE FROM updates WHERE ts&lt;?').bind(now - 3 * 864e5), db.prepare('DELETE FROM sent WHERE ts&lt;?').bind(now - 14 * 864e5), db.prepare("DELETE FROM sent WHERE ts&lt;? AND (k LIKE 'login:%' OR k LIKE 'resend:%' OR k LIKE 'qr:%' OR k LIKE 'pair:%')").bind(now - 2 * 864e5), db.prepare('DELETE FROM acts WHERE day&lt;?').bind(Math.floor(now / 864e5) - 7), db.prepare('DELETE FROM cards WHERE ts&lt;?').bind(now - 7 * 864e5)]);
+254: }</pre>
 <h2 id="src/admin.js">src/admin.js</h2>
 <p>Админка: что видит владелец. <a href="https://raw.githubusercontent.com/broot-ai/-flamiqBot/main/src/admin.js">Этот же файл на GitHub</a></p>
 <pre>1: /* Админка владельца: люди и огоньки. Переписку, телефоны и сессии не показывает: их здесь нет */

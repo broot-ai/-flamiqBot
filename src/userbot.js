@@ -377,7 +377,7 @@ export class Userbot {
     const r = await run(this.env, this.d.uid, peer, m.message, m.date);
     if (r) await this.c.editMessage(m.peerId, { message: m.id, text: `${r.text}
 
-${r.label}: ${r.url}`, linkPreview: false });
+${r.label}: ${r.url}`, linkPreview: false, parseMode: false }); /* без разметки: имя друга не должно превратиться в ссылку */
   }
   /* Задания: считаем только вид сообщения. Помним последний номер, чтобы не посчитать дважды */
   async tally(peer, f, l) {

@@ -93,7 +93,7 @@ export async function mark(env, f, uid, ts, src) {
 async function onDay(env, f, day) {
   await env.DB.prepare('INSERT OR IGNORE INTO events(flame,day,kind,n,ts) VALUES(?,?,?,?,?)').bind(f.id, day, 'day', f.streak, Date.now()).run();
   if (day < Grow.Y27 && !f.y26) await env.DB.prepare('UPDATE flames SET y26=1 WHERE id=?').bind(f.id).run();
-  for (const uid of [f.a, f.b]) await give(env, uid, `d:${f.id}:${day}`, DAY);
+  for (const uid of [f.a, f.b]) await give(env, uid, `d:${f.a}:${f.b}:${day}`, DAY); /* по паре, а не по огоньку: завершить и зажечь заново ради очков нельзя */
   if (MILESTONES.includes(f.streak)) {
     const ins = env.DB.prepare('INSERT OR IGNORE INTO awards(uid,n,flame,ts) VALUES(?,?,?,?)');
     await env.DB.batch([f.a, f.b].map(u => ins.bind(u, f.streak, f.id, Date.now())));
@@ -133,6 +133,9 @@ export async function accept(env, me, owner) {
     const c = await env.DB.prepare("SELECT COUNT(*) c FROM flames WHERE (a=?1 OR b=?1) AND status='active'").bind(id).first();
     if (c.c >= MAX_FLAMES) return { error: `Больше ${MAX_FLAMES} огоньков одновременно вести нельзя.` };
   }
+  /* Зажечь заново с тем же человеком — не чаще трёх раз в сутки: каждый раз ему приходит сообщение */
+  const d0 = Math.floor(Date.now() / 864e5), pk = `pair:${Math.min(me.id, owner.id)}:${Math.max(me.id, owner.id)}:${d0}`; let free = false; for (let i = 0; i < 3 && !free; i++) free = await once(env, me.id, `${pk}:${i}`);
+  if (!free) return { error: 'С этим человеком сегодня уже зажигали огонёк несколько раз. Попробуйте завтра.' };
   const fresh = await Grow.isNew(env, me);
   const id = rid(12), now = Date.now(), today = local(now, owner.tz).day;
   const r = await env.DB.prepare('INSERT OR IGNORE INTO flames(id,a,b,tz,last_day,created,inviter,fresh) VALUES(?,?,?,?,?,?,?,?)')
@@ -247,5 +250,5 @@ export async function cron(env) {
     const late = (await db.prepare('SELECT id FROM users WHERE ub_on=1 AND COALESCE(ub_seen,0)<? LIMIT 50').bind(now - 40 * 6e4).all()).results;
     if (late.length) { const { ubCall } = await import('./userbot.js'); for (const u of late) await ubCall(env, u.id, 'wake').catch(e => console.warn('wake', e.message)); }
   }
-  await db.batch([db.prepare('DELETE FROM updates WHERE ts<?').bind(now - 3 * 864e5), db.prepare('DELETE FROM sent WHERE ts<?').bind(now - 14 * 864e5), db.prepare('DELETE FROM acts WHERE day<?').bind(Math.floor(now / 864e5) - 7), db.prepare('DELETE FROM cards WHERE ts<?').bind(now - 7 * 864e5)]);
+  await db.batch([db.prepare('DELETE FROM updates WHERE ts<?').bind(now - 3 * 864e5), db.prepare('DELETE FROM sent WHERE ts<?').bind(now - 14 * 864e5), db.prepare("DELETE FROM sent WHERE ts<? AND (k LIKE 'login:%' OR k LIKE 'resend:%' OR k LIKE 'qr:%' OR k LIKE 'pair:%')").bind(now - 2 * 864e5), db.prepare('DELETE FROM acts WHERE day<?').bind(Math.floor(now / 864e5) - 7), db.prepare('DELETE FROM cards WHERE ts<?').bind(now - 7 * 864e5)]);
 }
