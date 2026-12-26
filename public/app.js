@@ -11,6 +11,7 @@ import { yearPage } from './year.js';
 import { mapPage } from './map.js';
 import { LEVELS, levelOf } from './levels.js';
 import { helps } from './help.js';
+import { PLACES, placeStart } from './places.js';
 import { TEMPLATES, render as paint } from './story.js';
 const tg = window.Telegram?.WebApp, $ = s => document.querySelector(s), root = $('#app'), nav = $('#nav');
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -371,9 +372,15 @@ const item = (k, t, a, right, o = {}) => `<div class="row li"><button data-a="${
 const val = v => `<span class="val dim">${v}</span>${ARR}`;
 const tog = (k, t, a, on, ic, key) => item(k, t, a, '<span class="sw"></span>', { ic, attr: ` role="switch" aria-checked="${!!on}"${key ? ` data-k="${key}"` : ''}` });
 const plural = n => { const a = n % 10, b = n % 100; return a === 1 && b !== 11 ? 'огонёк' : a > 1 && a < 5 && (b < 12 || b > 14) ? 'огонька' : 'огоньков'; };
-/* Куда ведут кнопки из писем: ?go=… */
+/* Куда ведут кнопки из писем (?go=…) и прямые ссылки (startapp=go_…). Названия — в places.js */
+const toTab = k => { tab = k; open = null; trail = []; render(); };
 const GOTO = {
   invite: () => sheet('<img class="gpic" src="/map/g-half.webp" alt=""><h2 class="mid big">Кого позовёте?</h2><p class="mid">Выберите друга в списке чатов. Когда он согласится, огонёк загорится.</p><button class="btn" data-a="invite">Выбрать друга</button><button class="btn alt" data-a="copylink">Скопировать ссылку</button><button class="link wide" data-a="close">Не сейчас</button>'),
+  app: () => {}, awards: () => toTab('awards'), tree: () => toTab('tree'), gifts: () => toTab('gifts'), me: () => toTab('me'), trees: () => { toTab('tree'); go('trees'); },
+  look: () => S.flames.length ? lookSheet(S.flames[0]) : GOTO.invite(), horns: () => GR.hornsSheet(q.get('f')), trust: () => helpSheet('trust'),
+  ub: async () => { if (S.me.ub_on) ubSheet(await call('ub', { op: 'status' })); else await offer(true); }, biz: () => acts.biz(), style: () => styleSheet(false), emoji: () => S.pack ? go('glass') : helpSheet('live'),
+  live: () => { toTab('me'); helpSheet('live'); }, sticks: () => { toTab('me'); helpSheet('sticks'); }, folder: () => { toTab('me'); helpSheet('folder'); }, remind: () => { toTab('me'); helpSheet('remind'); }, bio: () => { toTab('me'); LV.acts.bio(); },
+  tz: () => { toTab('me'); acts.tz(); }, links: () => go('links'), cmds: () => go('cmds'), how: () => go('how'), channel: () => helpSheet('channel'),
   mark: () => GR.acts.mark(), greet: () => LV.acts.greet(), year: () => S.year ? go('year') : toast('Итоги года откроются в декабре'),
   map: () => S.flames.length ? go('m:' + S.flames[0].id) : GOTO.invite(), story: () => { const f = S.flames.find(x => x.streak > 0); f ? go('s:' + f.id) : GOTO.invite(); }
 };
@@ -472,7 +479,9 @@ function zovDraw() {
     <p class="dim small">${g.d}</p>${g.days ? `<div class="zd" role="radiogroup" aria-label="Сколько дней">${g.days.map(n => `<button class="chip" role="radio" aria-checked="${n === L.days}" data-a="zday" data-k="${n}">${days(n)}</button>`).join('')}</div>` : ''}
     <h2>Готовые сообщения</h2><div class="zt">${ZOV.map((z, i) => [z, i]).filter(([z]) => z.s === L.seg && (!z.end || Date.now() < z.end)).map(([z, i]) => `<button data-a="ztpl" data-k="${i}" aria-pressed="${L.tpl === i}"><img src="/msg/${z.p}.jpg" alt="" loading="lazy"><span>${z.n}</span></button>`).join('')}</div>`; if (old) e.querySelector('.zt').scrollLeft = x;
 }
-const TO = [['app', 'Открыть Seriychik'], ['invite', 'Позвать друга'], ['horns', 'Рожки за друга'], ['mark', 'Знак «Горит с 2026»'], ['map', 'Карта уровней'], ['story', 'Сделать сторис'], ['ub', 'Войти в аккаунт'], ['greet', 'Поздравление в полночь'], ['year', 'Итоги года'], ['tree', 'Ёлка'], ['gifts', 'Подарки'], ['awards', 'Награды'], ['url', 'Своя ссылка']];
+const TOS = to => PLACES.map(([g, l]) => `<optgroup label="${g}">${l.map(([k, t]) => `<option value="${k}"${k === to ? ' selected' : ''}>${t}</option>`).join('')}</optgroup>`).join('') + `<optgroup label="Другое"><option value="url"${to === 'url' ? ' selected' : ''}>Своя ссылка</option></optgroup>`;
+/* Прямая ссылка на раздел: её можно положить в любой пост */
+const placeUrl = k => `https://t.me/${S.bot}?startapp${placeStart(k) && '=' + placeStart(k)}`;
 const people = n => `${n} ${n % 10 === 1 && n % 100 !== 11 ? 'человеку' : 'людям'}`;
 const fmt = s => esc(s).replace(/\[([^\]\n]{1,200})\]\((https?:\/\/[^\s)]{1,500})\)/g, '<u>$1</u>').replace(/\*\*(\S(?:[\s\S]*?\S)?)\*\*/g, '<b>$1</b>').replace(/(^|[\s(>])__(\S(?:[\s\S]*?\S)?)__(?=$|[\s.,!?:;)<])/g, '$1<i>$2</i>');
 function mailView() {
@@ -486,7 +495,7 @@ function mailPage() {
   root.innerHTML = `<h1 class="mid">Рассылка</h1><div id="ls"></div><div id="lz"></div><h2>Так увидят</h2><div class="chatbg" id="lv"></div>
     <h2>Картинка</h2><div class="box">${L.pic ? '<button class="row" data-a="lnopic"><span class="t red">Убрать картинку</span></button>' : `<label class="row pickf"><span class="t sky2">Выбрать картинку</span><input type="file" accept="image/*" id="lf"></label>`}</div>
     <h2>Текст</h2><div class="box ltext"><textarea id="lt" rows="5" placeholder="Напишите сообщение" aria-label="Текст рассылки"></textarea><div class="ltools"><button data-a="lfmt" data-k="**" aria-label="Жирный"><b>Ж</b></button><button data-a="lfmt" data-k="__" aria-label="Курсив"><i>К</i></button><button data-a="lfmt" data-k="[" aria-label="Ссылка">Ссылка</button>${['имя', 'друг', 'серия'].map(k => `<button data-a="lvar" data-k="{${k}}">{${k}}</button>`).join('')}<span class="dim small" id="lc"></span></div></div>
-    <h2>Кнопки</h2>${L.btns.map((b, i) => `<div class="box lb"><input data-l="t" data-i="${i}" maxlength="60" placeholder="Текст на кнопке" value="${esc(b.t)}" aria-label="Текст на кнопке"><div class="lto"><span>Куда ведёт</span><select data-l="to" data-i="${i}" aria-label="Куда ведёт">${TO.map(([k, t]) => `<option value="${k}"${k === b.to ? ' selected' : ''}>${t}</option>`).join('')}</select></div>${b.to === 'url' ? `<input data-l="url" data-i="${i}" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="t.me/канал или сайт" value="${esc(b.url || '')}" aria-label="Ссылка">` : ''}<button class="row" data-a="ldel" data-k="${i}"><span class="t red">Удалить кнопку</span></button></div>`).join('')}
+    <h2>Кнопки</h2>${L.btns.map((b, i) => `<div class="box lb"><input data-l="t" data-i="${i}" maxlength="60" placeholder="Текст на кнопке" value="${esc(b.t)}" aria-label="Текст на кнопке"><div class="lto"><span>Куда ведёт</span><select data-l="to" data-i="${i}" aria-label="Куда ведёт">${TOS(b.to)}</select></div>${b.to === 'url' ? '' : `<button class="lcp" data-a="copyurl" data-k="${placeUrl(b.to)}">Скопировать ссылку на раздел</button>`}${b.to === 'url' ? `<input data-l="url" data-i="${i}" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false" placeholder="t.me/канал или сайт" value="${esc(b.url || '')}" aria-label="Ссылка">` : ''}<button class="row" data-a="ldel" data-k="${i}"><span class="t red">Удалить кнопку</span></button></div>`).join('')}
     ${L.btns.length < 6 ? '<button class="btn alt" data-a="ladd">Добавить кнопку</button>' : ''}
     <div class="lgo"><button class="btn alt" data-a="ltest">Сначала отправить себе</button><button class="btn" id="lgo" data-a="lsend">Отправить</button><p class="dim small mid" id="lw"></p></div><div id="lh"></div>`;
   $('#lt').value = L.text; $('#lt').oninput = e => { L.text = e.target.value; touched(); };
@@ -783,10 +792,9 @@ async function boot() {
     const tz = Intl.DateTimeFormat().resolvedOptions().timeZone; if (!S.me.tz_set && tz) S = await call('settings', { tz });
     const sp = tg.initDataUnsafe?.start_param || ''; if (/^rt_/.test(sp)) tab = 'tree'; render();
     if (sp === 'how') go('how'); else if (/^ry_/.test(sp) && S.year) go('year'); else if (/^pr_[A-Za-z0-9]{20}$/.test(sp)) go('pr:' + sp.slice(3)); else if (/^p_[A-Za-z0-9]{10}$/.test(sp)) go('p:' + sp.slice(2)); else if (/^t_[A-Za-z0-9]{10}$/.test(sp)) go('t:' + sp.slice(2));
-    const inv = sp.match(/^i_(\w{16})$/);
+    const inv = sp.match(/^i_(\w{16})$/), place = q.get('go') || (q.get('ub') || sp === 'ub' ? 'ub' : sp === 'trust' ? sp : sp.match(/^go_([a-z]+)$/)?.[1] || '');
     if (inv) { const o = await call('invite?t=' + inv[1]); sheet(`<img class="gpic" src="/map/g-half.webp" alt=""><h2 class="mid big">${esc(o.name)} держит половину огонька</h2><p class="mid">Вторая половина ваша. Зажгите её и пишите друг другу каждый день.</p>${o.fresh ? '<p class="note mid">🎁 Вы здесь впервые, поэтому оба получите рожки для Серийчика.</p>' : ''}<button class="btn" data-a="accept" data-t="${inv[1]}">Зажечь вторую половину</button><button class="btn alt" data-a="close">Отказаться</button>`); }
-    else if (q.get('ub') || sp === 'ub') { if (S.me.ub_on) ubSheet(await call('ub', { op: 'status' })); else await offer(true); }
-    else if (q.get('go') === 'horns') GR.hornsSheet(q.get('f')); else if (GOTO[q.get('go')]) GOTO[q.get('go')]();
+    else if (Object.hasOwn(GOTO, place)) await GOTO[place]();
     else if (!open) setTimeout(() => offer().catch(() => {}), 900);
   } catch (e) { if (e.gate) return; if (S) return toast(e.message); root.innerHTML = `<div class="empty"><h1>Не получилось открыть</h1><p class="dim">${esc(e.message)}</p><button class="btn" data-a="retry">Попробовать ещё раз</button></div>`; }
 }

@@ -1,7 +1,8 @@
 /* Рассылка: картинка, текст и кнопки на выбор. Сначала письмо приходит самому владельцу, и всем уходит ровно оно */
 import { tg, say, esc, rid, buttons, paint, emojis, days } from './tg.js';
+import { KEYS, placeQuery } from '../public/places.js';
 const PART = 40, LOCK = 12e4, REST = 20 * 36e5, BASE = 'blocked=0 AND notify=1 AND nomail=0';
-const PLACES = { app: '', gifts: '?tab=gifts', tree: '?tab=tree', awards: '?tab=awards', ub: '?ub=1', ...Object.fromEntries(['invite', 'horns', 'mark', 'map', 'story', 'greet', 'year'].map(k => [k, '?go=' + k])) };
+const PLACES = Object.fromEntries(KEYS.map(k => [k, placeQuery(k)]));
 /* Кому пишем. Кто получал письмо за последние 20 часов, в категорию не попадает: иначе человек из двух категорий получит два подряд */
 const ANY = 'EXISTS(SELECT 1 FROM flames f WHERE f.a=users.id OR f.b=users.id)', LIT = "EXISTS(SELECT 1 FROM flames f WHERE (f.a=users.id OR f.b=users.id) AND f.status='active' AND f.streak>0)";
 const SEG = { never: `NOT ${ANY}`, lost: `${ANY} AND NOT ${LIT}`, lit: LIT, noub: `${LIT} AND ub_on=0 AND NOT EXISTS(SELECT 1 FROM biz WHERE uid=users.id AND enabled=1)` };
@@ -33,7 +34,7 @@ function build(env, map, { text, btns, pic }) {
   const rows = []; for (const b of (Array.isArray(btns) ? btns : []).slice(0, 6)) {
     const t = String(b?.t || '').trim().slice(0, 60); if (!t) return { error: 'Напишите текст на каждой кнопке.' };
     if (b.to === 'url') { const u = link(b.url); if (!u) return { error: `Проверьте ссылку у кнопки «${t}».` }; rows.push([{ text: t, url: u, style: rows.length ? undefined : 'primary' }]); }
-    else if (b.to in PLACES) rows.push([{ text: t, web_app: { url: env.PUBLIC_URL + '/' + PLACES[b.to] }, style: rows.length ? undefined : 'primary' }]); else return { error: 'Выберите, куда ведёт кнопка.' };
+    else if (Object.hasOwn(PLACES, b.to)) rows.push([{ text: t, web_app: { url: env.PUBLIC_URL + '/' + PLACES[b.to] }, style: rows.length ? undefined : 'primary' }]); else return { error: 'Выберите, куда ведёт кнопка.' };
   }
   rows.push([QUIT]); const html = markup(text), v = m => ({ ...(pic ? { caption: paint(html, m || {}) } : { text: paint(html, m || {}), link_preview_options: { is_disabled: true } }), parse_mode: 'HTML', reply_markup: buttons(rows, m) });
   return { title: bare(text).slice(0, 80) || 'Картинка', tries: [...(Object.keys(map).length ? [map] : []), null].map(v) };

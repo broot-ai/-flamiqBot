@@ -314,3 +314,4 @@ main.walk{position:fixed;inset:0;height:100dvh;max-width:none;overflow:hidden;ba
 .subs .btn{margin:10px 0 0}.subs .av img{width:42px;height:42px}.chk.no li::before{background:#ff453a url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 21 21'%3E%3Cpath d='m7 7 7 7m0-7-7 7' stroke='%23fff' stroke-width='2.2' stroke-linecap='round'/%3E%3C/svg%3E")}
 @media(prefers-reduced-motion:reduce){.ftog .sw{background:#34c759}.ftog .sw::after{transform:translateX(20px)}}
 a.btn{text-decoration:none;box-sizing:border-box}
+.lb .lcp{display:block;width:100%;min-height:50px;padding:0;margin:0;text-align:left;background:none;border:0;border-bottom:.5px solid var(--line);color:var(--sky);font:inherit;animation:none;position:static}

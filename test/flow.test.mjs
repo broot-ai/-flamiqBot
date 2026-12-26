@@ -491,3 +491,9 @@ test('кнопка «Устройства»: приходит в чат, не ч
   at('2026-12-26T10:00:00Z'); const t = mk(); await t.api(1, 'me'); const has = c => JSON.stringify(c[1]).includes('tg://settings/devices'), n = () => t.calls.filter(has).length, k = n();
   assert.ok(!(await t.api(1, 'devices', {})).error); assert.ok(n() > k); const m = n(); await t.api(1, 'devices', {}); assert.equal(n(), m);
 });
+
+test('кнопки рассылки: каждый раздел из списка есть и в приложении, и на сервере', async () => {
+  const { KEYS, placeQuery, placeStart } = await import('../public/places.js'), { readFileSync } = await import('node:fs'), src = readFileSync(new URL('../public/app.js', import.meta.url), 'utf8'), g = src.slice(src.indexOf('const GOTO = {'), src.indexOf('\n};', src.indexOf('const GOTO = {')));
+  assert.equal(new Set(KEYS).size, KEYS.length); for (const k of KEYS) { assert.match(g, new RegExp('(^|[\\s,{])' + k + ': '), k); assert.match(placeStart(k), /^[A-Za-z0-9_-]{0,64}$/); }
+  const { ZOV } = await import('../public/zov.js'); for (const z of ZOV) for (const b of z.b) assert.ok(KEYS.includes(b.to), z.n); assert.equal(placeQuery('trust'), '?go=trust');
+});
