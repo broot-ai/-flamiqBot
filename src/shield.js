@@ -11,7 +11,7 @@ const on = u => !!u.d.sh?.on, page = env => app(env, 'Открыть защит�
 const SETS_ROW = [{ text: 'Открыть «Устройства»', url: 'tg://settings/devices' }];
 
 /* ---- что знаем об устройствах ---- */
-const dev = a => ({ h: String(a.hash), n: str([a.appName, a.deviceModel].filter(Boolean).join(', ')) || 'Неизвестное устройство', p: str(a.country || a.region), t: (a.dateCreated || 0) * 1000, a: (a.dateActive || 0) * 1000, off: !a.officialApp, wait: !!a.passwordPending });
+const dev = a => ({ h: String(a.hash), n: str([a.appName, a.deviceModel].filter(Boolean).join(', ')) || 'Неизвестное устройство', p: str(a.country || a.region), m: str(a.deviceModel), ap: str([a.appName, a.appVersion].filter(Boolean).join(' ')), pl: str(a.platform, 20), t: (a.dateCreated || 0) * 1000, a: (a.dateActive || 0) * 1000, off: !a.officialApp, wait: !!a.passwordPending });
 async function devices(u, c) {
   const r = await c.invoke(new u.lib.Api.account.GetAuthorizations()), l = r?.authorizations || [], me = l.find(a => a.current);
   if (!me) throw new Error('Telegram не показал список устройств'); return { me: dev(me), l: l.filter(a => !a.current).map(dev), ttl: r.authorizationTtlDays || 0 };
@@ -75,14 +75,14 @@ async function look(u, c, force) {
   for (const h of Object.keys(s.known)) if (!have.has(h)) { log(s, 'left', s.known[h].n); delete s.known[h]; }
   for (const a of s.alerts) if (a.st === 'open' && !have.has(a.h)) { a.st = 'gone'; log(s, 'gone', a.n); }
   for (const x of l) {
-    if (s.known[x.h]) { Object.assign(s.known[x.h], { a: x.a, p: x.p }); continue; }
+    if (s.known[x.h]) { Object.assign(s.known[x.h], { a: x.a, p: x.p, m: x.m, ap: x.ap, pl: x.pl }); continue; }
     let a = s.alerts.find(y => y.h === x.h), fresh = !a || a.st === 'gone' || a.wait && !x.wait;
     if (a?.st === 'out' && now - a.outAt < 3 * 6e4) continue; /* список у Telegram обновляется не сразу */
     if (a?.st === 'out') fresh = true;
     /* Человек сам предупредил, что сейчас войдёт: один вход, десять минут */
     if (s.win > now && !x.wait && x.t >= s.winAt - 6e4) { s.win = 0; s.known[x.h] = x; if (a) a.st = 'mine'; log(s, 'mine', x.n); await send(u, `<b>Новое устройство добавлено</b> 🛡\n\n${place(x)}\n\nВы предупредили об этом входе, поэтому тревоги нет. Это не ваше устройство? Закройте его в «Устройствах».`, [SETS_ROW]); continue; }
     if (!a) { a = { id: hex(crypto.getRandomValues(new Uint8Array(5))), at: now }; s.alerts = [a, ...s.alerts].slice(0, 20); log(s, 'new', x.n); await u.tick('shield:new'); }
-    Object.assign(a, { h: x.h, n: x.n, p: x.p, t: x.t, off: x.off, wait: x.wait, st: 'open' });
+    Object.assign(a, { h: x.h, n: x.n, p: x.p, m: x.m, ap: x.ap, pl: x.pl, t: x.t, off: x.off, wait: x.wait, st: 'open' });
     if (s.off) { s.off = 0; log(s, 'keep'); } /* чужой вход отменяет выключение без кода */
     if (s.auto) { await kick(u, c, a, true); if (a.st === 'out') fresh = true; }
     if (fresh && a.st !== 'gone') await alarm(u, a);
@@ -139,7 +139,7 @@ export async function op(u, b) {
   if (b.do === 'friend' && b.id) { const f = await E.getFlame(u.env, String(b.id)); if (f?.status !== 'active' || ![f.a, f.b].includes(u.d.uid)) return bad('Выберите друга, с которым у вас огонёк.'); }
   const no = await pinBad(u, b.pin); if (no) return bad(no);
   if (b.do === 'auto') { s.auto = b.on === true; log(s, s.auto ? 'autoon' : 'autooff'); if (s.auto && s.alerts.some(a => a.st === 'open')) { s.last = 0; await check(u, await u.client(), true); } }
-  if (b.do === 'mine') { const a = s.alerts.find(x => x.id === b.id && x.st === 'open'); if (!a) return bad('Этого входа уже нет.'); if (a.wait) return bad('Этот вход ещё не закончен: на том устройстве не введён облачный пароль.'); a.st = 'mine'; s.known[a.h] = { h: a.h, n: a.n, p: a.p, t: a.t, a: now, off: a.off }; log(s, 'mine', a.n); }
+  if (b.do === 'mine') { const a = s.alerts.find(x => x.id === b.id && x.st === 'open'); if (!a) return bad('Этого входа уже нет.'); if (a.wait) return bad('Этот вход ещё не закончен: на том устройстве не введён облачный пароль.'); a.st = 'mine'; s.known[a.h] = { h: a.h, n: a.n, p: a.p, m: a.m, ap: a.ap, pl: a.pl, t: a.t, a: now, off: a.off }; log(s, 'mine', a.n); }
   if (b.do === 'window') { if (s.alerts.some(a => a.st === 'open')) return bad('Сначала решите, что делать с неизвестным входом.'); s.win = now + WINDOW; s.winAt = now; log(s, 'window'); }
   if (b.do === 'friend') { s.friend = b.id ? String(b.id) : null; log(s, b.id ? 'fon' : 'foff'); }
   if (b.do === 'off') { u.d.sh = null; await u.tick('shield:off'); }
