@@ -47,11 +47,13 @@ export async function join(env, me) {
   const f = await flame(env, me.id); if (f < 2) return f ? 'Ваш огонёк пока не горит. Напишите сегодня друг другу, и он загорится.' : 'Нужен хотя бы один огонёк. Зажгите его с другом.';
   await env.DB.prepare('INSERT OR IGNORE INTO raffle(rid,uid,ts,boosts) VALUES(?,?,?,?)').bind(RID, me.id, Date.now(), await votes(env, ch.id, me.id) || 0).run(); return null;
 }
-/* Карточка «Позвать»: картинка, текст и кнопка в розыгрыш. Человек сам выбирает, кому её отправить */
+/* Карточка «Позвать»: гифка, текст и кнопка в розыгрыш. Человек сам выбирает, кому её отправить */
 export async function card(env, me) {
-  const { c } = await load(env), over = c.done || Date.now() >= c.end, pic = env.PUBLIC_URL + '/prem/share.jpg?1', day = new Date(c.end).toLocaleDateString('ru', { day: 'numeric', month: 'long', timeZone: 'Asia/Yekaterinburg' });
+  const { c } = await load(env), over = c.done || Date.now() >= c.end, at = env.PUBLIC_URL + '/prem/share', day = new Date(c.end).toLocaleDateString('ru', { day: 'numeric', month: 'long', timeZone: 'Asia/Yekaterinburg' });
   const caption = over ? `<b>Розыгрыш ${PRIZES} Telegram Premium</b> 🎁\n\nПосмотрите, кто выиграл.` : `<b>Розыгрыш Telegram Premium на ${MONTHS} месяца</b> 🎁\n\nСлучайно выберем ${PRIZES} победителей.\n\nЧтобы участвовать:\n1. Подписаться на канал\n2. Зажечь огонёк с другом 🔥\n3. Нажать «Участвовать»\n\nГолос за канал добавит ещё ${VOTE} шанса. Итоги ${day}.`;
-  const r = await tg(env, 'savePreparedInlineMessage', { user_id: me.id, allow_user_chats: true, allow_group_chats: true, allow_channel_chats: true, result: { type: 'photo', id: 'raffle', photo_url: pic, thumbnail_url: pic, photo_width: 1280, photo_height: 960, caption, parse_mode: 'HTML', reply_markup: { inline_keyboard: [[{ text: over ? 'Смотреть итоги' : '🎁 Участвовать', url: appUrl(await botInfo(env), 'premium') }]] } } });
+  const save = async file => tg(env, 'savePreparedInlineMessage', { user_id: me.id, allow_user_chats: true, allow_group_chats: true, allow_channel_chats: true, result: { ...file, id: 'raffle', caption, parse_mode: 'HTML', reply_markup: { inline_keyboard: [[{ text: over ? 'Смотреть итоги' : '🎁 Участвовать', url: appUrl(await botInfo(env), 'premium') }]] } } });
+  /* Гифку Telegram не принял — отправим её первый кадр картинкой */
+  let r = await save({ type: 'mpeg4_gif', mpeg4_url: at + '.mp4?2', mpeg4_width: 720, mpeg4_height: 720, mpeg4_duration: 5, thumbnail_url: at + '-s.jpg?2', thumbnail_mime_type: 'image/jpeg' }); if (!r.ok) r = await save({ type: 'photo', photo_url: at + '.jpg?2', thumbnail_url: at + '-s.jpg?2', photo_width: 720, photo_height: 720 });
   return r.ok ? { id: r.result.id } : null;
 }
 /* Владелец меняет время итогов. now — подвести их сейчас */
