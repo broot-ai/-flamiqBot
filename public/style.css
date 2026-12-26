@@ -331,3 +331,4 @@ a.btn{text-decoration:none;box-sizing:border-box}
 .rec>div{display:flex;flex-direction:column;gap:2px;padding:12px 14px}.rec>div+div{border-top:.5px solid var(--line)}.rec span{color:#c7c7cc;font-size:15px}.rec .no{flex-direction:row;justify-content:space-between;align-items:center}.rec .no span{color:#ff6b61;font-weight:700}
 /* Кнопка, закреплённая внизу шторки */
 .pinb{position:sticky;bottom:calc(-24px - var(--safe));z-index:3;margin:14px -20px calc(-24px - var(--safe));padding:22px 20px calc(16px + var(--safe));background:linear-gradient(rgba(28,28,30,0),var(--ash) 34%)}.pinb .btn{border-radius:30px;margin:0;box-shadow:0 6px 22px rgba(0,0,0,.45)}
+.rst{margin:12px 0 4px;text-align:left}.rst .dim{display:block;margin-top:2px}

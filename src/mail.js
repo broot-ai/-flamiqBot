@@ -6,9 +6,10 @@ const PLACES = Object.fromEntries(KEYS.map(k => [k, placeQuery(k)]));
 /* Кому пишем. Кто получал письмо за последние 20 часов, в категорию не попадает: иначе человек из двух категорий получит два подряд */
 const ANY = 'EXISTS(SELECT 1 FROM flames f WHERE f.a=users.id OR f.b=users.id)', LIT = "EXISTS(SELECT 1 FROM flames f WHERE (f.a=users.id OR f.b=users.id) AND f.status='active' AND f.streak>0)";
 const SEG = { never: `NOT ${ANY}`, lost: `${ANY} AND NOT ${LIT}`, lit: LIT, noub: `${LIT} AND ub_on=0 AND NOT EXISTS(SELECT 1 FROM biz WHERE uid=users.id AND enabled=1)` };
+/* «+» в конце: писать и тем, кому уже писали за последние 20 часов. Так решает владелец переключателем */
 export function who(seg, now = Date.now()) {
-  seg = String(seg || 'all'); if (seg === 'all') return BASE; const a = /^away:(\d{1,2})$/.exec(seg), w = a ? `COALESCE(seen,created)<${now - Math.max(1, +a[1]) * 864e5}` : Object.hasOwn(SEG, seg) ? SEG[seg] : null;
-  return w && `${BASE} AND mailed<${now - REST} AND ${w}`;
+  seg = String(seg || 'all'); const any = seg.endsWith('+'); if (any) seg = seg.slice(0, -1); if (seg === 'all') return BASE; const a = /^away:(\d{1,2})$/.exec(seg), w = a ? `COALESCE(seen,created)<${now - Math.max(1, +a[1]) * 864e5}` : Object.hasOwn(SEG, seg) ? SEG[seg] : null;
+  return w && `${BASE}${any ? '' : ` AND mailed<${now - REST}`} AND ${w}`;
 }
 /* {имя}, {друг}, {серия}: у каждого свои */
 const NAMES = /\{(имя|друг|серия)\}/;
@@ -54,7 +55,7 @@ export async function draft(env, uid, x) {
   const id = rid(12); await env.DB.batch([env.DB.prepare("DELETE FROM mailings WHERE uid=? AND status='draft'").bind(uid), env.DB.prepare('INSERT INTO mailings(id,uid,method,body,title,created) VALUES(?,?,?,?,?,?)').bind(id, uid, pic ? 'sendPhoto' : 'sendMessage', JSON.stringify(body), m.title, Date.now())]);
   return { id };
 }
-export const mailState = async env => ({ people: (await env.DB.prepare(`SELECT COUNT(*) n FROM users WHERE ${BASE}`).first()).n, segs: await env.DB.prepare('SELECT ' + ['all', 'never', 'lost', 'lit', 'noub', 'away:2', 'away:3', 'away:7', 'away:14'].map(k => `COALESCE(SUM(${who(k)}),0) "${k}"`).join() + ', COALESCE(SUM(nomail),0) quit FROM users').first(), list: (await env.DB.prepare("SELECT id, title, seg, status, total, sent, failed, created FROM mailings WHERE status<>'draft' ORDER BY created DESC LIMIT 5").all()).results });
+export const mailState = async env => ({ people: (await env.DB.prepare(`SELECT COUNT(*) n FROM users WHERE ${BASE}`).first()).n, segs: await env.DB.prepare('SELECT ' + ['all', 'never', 'lost', 'lit', 'noub', 'away:2', 'away:3', 'away:7', 'away:14'].flatMap(k => k === 'all' ? k : [k, k + '+']).map(k => `COALESCE(SUM(${who(k)}),0) "${k}"`).join() + ', COALESCE(SUM(nomail),0) quit FROM users').first(), list: (await env.DB.prepare("SELECT id, title, seg, status, total, sent, failed, created FROM mailings WHERE status<>'draft' ORDER BY created DESC LIMIT 5").all()).results });
 export async function start(env, uid, id, seg) {
   const w = who(seg); if (!w) return { error: 'Выберите, кому отправить.' }; if (!await env.DB.prepare(`SELECT 1 FROM users WHERE ${w} LIMIT 1`).first()) return { error: 'В этой категории сейчас некому писать.' };
   if (await env.DB.prepare("SELECT 1 FROM mailings WHERE status='sending'").first()) return { error: 'Дождитесь конца прошлой рассылки.' };

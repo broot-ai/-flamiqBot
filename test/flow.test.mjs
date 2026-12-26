@@ -537,3 +537,10 @@ test('именная ссылка: ?startapp=zhama считает новых з�
 test('страница с кодом совпадает с кодом', async () => {
   const { page } = await import('../scripts/code.mjs'), { readFileSync } = await import('node:fs'); assert.equal(readFileSync(new URL('../public/code.html', import.meta.url), 'utf8'), page(), 'запустите node scripts/code.mjs');
 });
+
+test('рассылка: кому писали сегодня, пропускаем; с «+» пишем и им, каждому один раз', async () => {
+  at('2026-12-26T10:00:00Z'); const t = mk(); await t.pair(); for (const i of [1, 2, 3]) await t.api(i, 'me'); const raw = t.env.DB.raw; raw.prepare('UPDATE users SET mailed=? WHERE id=3').run(clock - 36e5);
+  const g = (await t.api(1, 'admin/mail')).segs; assert.deepEqual([g.never, g['never+']], [0, 1]); const d = await t.api(1, 'admin/mail/test', { text: 'Привет', btns: [] }); assert.ok(d.id, JSON.stringify(d));
+  assert.match((await t.api(1, 'admin/mail/send', { id: d.id, seg: 'never' })).error, /некому/); assert.match((await t.api(1, 'admin/mail/send', { id: d.id, seg: 'zzz+' })).error, /Выберите/); t.calls.length = 0; await t.api(1, 'admin/mail/send', { id: d.id, seg: 'never+' }); for (let i = 0; i < 3; i++) { clock += 6e4; await E.cron(t.env); await (await import('../src/mail.js')).step(t.env); }
+  assert.deepEqual(t.calls.filter(([m, b]) => m === 'sendMessage' && b.text === 'Привет').map(([, b]) => b.chat_id), [3]);
+});
