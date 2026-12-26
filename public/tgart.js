@@ -1,0 +1,21 @@
+/* Рисунки для оформления «Telegram»: список чатов, переписка, уведомление и профиль — как на экране iPhone.
+   Всё нарисовано своими фигурами, фото и имена берутся ваши */
+export function art({ esc, face, bot, mark }) {
+  const TT = '<svg class="rtk" viewBox="0 0 19 12" aria-hidden="true"><path d="m1.200 6.400 3.600 3.900L12.400 1.600M8.600 9.300l1 1L17.300 1.600" fill="none" stroke="currentColor" stroke-width="1.500" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  const dot = (l, k) => `<span class="av rav c${k}"><i>${l}</i></span>`;
+  /* Строка списка чатов: o — кружок, b — имя, s — последнее сообщение */
+  const row = (o, b, s, t, x = '', on = '') => `<div class="rrow${on}">${o}<div class="rt"><div class="rl1"><b>${b}</b>${x === 'v' ? TT : ''}<time>${t}</time></div><div class="rl2"><span>${s}</span>${x && x !== 'v' ? (x === 'pin' ? '<svg class="rpin" viewBox="0 0 24 24" aria-hidden="true"><path d="m14.500 3 6.500 6.500-2 .8-3.500 3.500-.8 5-4.200-4.200L5 20l-1-1 5.400-5.500L5.200 9.300l5-.8L13.700 5Z" fill="currentColor"/></svg>' : `<em>${x}</em>`) : ''}</div></div></div>`;
+  const tabs = l => `<div class="rtabs">${l.map((x, i) => `<span${i === 1 ? ' class="on"' : ''}>${x}</span>`).join('')}</div>`;
+  const list = (rows, top = '') => `<div class="rs" aria-hidden="true"><div class="rtop"><span>Изм.</span><b>Чаты</b><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.800" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4H7a3 3 0 0 0-3 3v10a3 3 0 0 0 3 3h10a3 3 0 0 0 3-3v-5M9 15l.6-3L18.300 3.300l2.400 2.400L12 14.400Z"/></svg></div>${top}${rows}</div>`;
+  const mama = row(dot('М', 2), 'Мама', 'Ты поел?', '14:20', '2'), work = row(dot('Р', 3), 'Работа', 'Марат: завтра в 10:00', '13:47', '18');
+  /* Пузырь: side '' — чужой, 'o' — мой */
+  const msg = (side, html, t = '14:05') => `<div class="rb ${side}">${html}<span class="rtm">${t}${side ? TT : ''}</span></div>`;
+  const note = t => `<div class="rsv">${t}</div>`;
+  const talk = (name, body, sub = 'в сети') => `<div class="rs rch" aria-hidden="true"><div class="rwall"></div><div class="rhd"><span class="rgl"><svg viewBox="0 0 12 20" fill="none" stroke="currentColor" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round"><path d="m10 2-8 8 8 8"/></svg></span><span class="rgl rnm"><b>${esc(name)}</b><small>${sub}</small></span>${name === 'Серийчик' ? bot : face('peer')}</div><div class="rms">${body}</div><div class="rin"><span class="rgl"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.800" stroke-linecap="round"><path d="m19 11.500-7.300 7.300a4.500 4.500 0 0 1-6.400-6.400l8-8a3 3 0 0 1 4.300 4.300l-8 8a1.500 1.500 0 0 1-2.200-2.200l7-7"/></svg></span><span class="rgl rfl">Сообщение</span><span class="rgl"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.800" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.500 11.500a6.500 6.500 0 0 0 13 0M12 18v3"/></svg></span></div></div>`;
+  /* Экран блокировки с уведомлением */
+  const push = (title, text, time = '9:41', btn = '') => `<div class="rs rlk" aria-hidden="true"><div class="rday">воскресенье, 27 декабря</div><div class="rclk">${time}</div><div class="rnt">${bot}<div class="rt"><div class="rl1"><b>${title}</b><time>сейчас</time></div><span>${text}</span></div></div>${btn ? `<div class="rnb">${btn}</div>` : ''}</div>`;
+  const ico = { m: 'M12 4c5 0 8.500 3.100 8.500 7s-3.500 7-8.500 7c-.9 0-1.800-.1-2.600-.3L5 20l1-3.500C4.400 15.200 3.500 13.300 3.500 11 3.500 7.100 7 4 12 4Z', p: 'M7 3.500 10 8 8 10c1 2.500 3.500 5 6 6l2-2 4.500 3c-.5 2.500-2 3.700-4 3.500C10 20 4 14 3.500 7.500c-.2-2 1-3.500 3.500-4Z', v: 'M3 7.500h12v9H3ZM16.500 10.500 21 8v8l-4.500-2.500Z' };
+  const prof = (who, name, body) => `<div class="rs rpf" aria-hidden="true"><div class="rph"><div class="rwall"></div>${face(who)}<b>${name}</b><small>в сети</small><div class="ract">${[['m', 'чат'], ['p', 'звонок'], ['v', 'видео']].map(([k, t]) => `<span><svg viewBox="0 0 24 24" fill="currentColor"><path d="${ico[k]}"/></svg>${t}</span>`).join('')}</div></div>${body}</div>`;
+  const cell = (k, v) => `<div class="rcl"><small>${k}</small><span>${v}</span></div>`;
+  return { row, list, tabs, mama, work, dot, msg, note, talk, push, prof, cell };
+}

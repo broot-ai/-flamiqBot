@@ -62,10 +62,22 @@ async function drawClose() {
 }
 const share = () => { hap(); tg?.openTelegramLink ? tg.openTelegramLink(S.share) : window.open(S.share); };
 let shut = null;
-const XB = '<span class="shx"><button data-a="close" aria-label="Закрыть"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.900" stroke-linecap="round" aria-hidden="true"><path d="M2.500 2.500l11 11M13.500 2.500l-11 11"/></svg></button></span>';
-function sheet(html) { shut = null; const s = $('#sheet'); s.classList.remove('lg'); s.innerHTML = '<div role="dialog" aria-modal="true">' + XB + html + '</div>'; s.hidden = false; back(); }
+/* Прокручивается карточка внутри синей шторки или вся тёмная шторка */
+const sheetBox = () => $('#sheet .pcard') || $('#sheet > div');
+/* Оформление «Telegram»: любая шторка собрана как вход — синяя рамка с дорожкой, карточка, кнопки под ней */
+function dress(same) {
+  const s = $('#sheet'), d = $('#sheet > div'), all = [...d.children], foot = [], z = all.at(-1);
+  if (z?.matches('p') && all.at(-2)?.matches('.btn,.link.wide')) { let b = all.length - 2; while (b > 0 && all[b - 1].matches('.btn,.link.wide')) b--; all[b].before(z); all.splice(b, 0, all.pop()); } /* пояснение остаётся в карточке, кнопки уходят под неё */
+  while (all.length > 1 && foot.length < 3 && all.at(-1).matches('.btn,.link,.two,.pinb,.foot') && !all.at(-1).matches('.link:not(.wide)')) foot.unshift(all.pop());
+  /* Крестик уже есть, поэтому лишнее «Понятно» рядом с главной кнопкой не нужно */
+  if (foot.length > 1) { const i = foot.findIndex(e => e.dataset.a === 'close' && /^(Понятно|Закрыть)$/.test(e.textContent.trim())); if (i > -1) foot.splice(i, 1)[0].remove(); }
+  const w = document.createElement('div'), c = document.createElement('div'), u = document.createElement('div'); w.className = 'lgw'; c.className = 'pcard'; u.className = 'lgu pfoot';
+  foot.forEach(e => e.remove()); c.append(...d.childNodes); u.append(...foot); w.append(document.createElement('canvas'), c); d.innerHTML = LG.X; d.append(w); if (foot.length) d.append(u);
+  s.classList.add('lg', 'pop'); s.classList.toggle('same', same); LG.track(w);
+}
+function sheet(html, plain) { shut = null; const s = $('#sheet'), same = !s.hidden && s.classList.contains('lg'); s.classList.remove('lg', 'pop', 'same'); s.innerHTML = '<div role="dialog" aria-modal="true">' + html + '</div>'; s.hidden = false; back(); if (!plain && LOOK.get() === 'tg') dress(same); }
 /* Синяя шторка входа. Между её шагами она не выезжает заново */
-function login(card, under, cls = '') { const s = $('#sheet'), same = !s.hidden && s.classList.contains('lg'); sheet(LG.frame(card, under)); s.classList.add('lg'); s.classList.toggle('same', same); if (cls) $('#sheet .lgc').classList.add(cls); LG.track($('#sheet .lgw')); }
+function login(card, under, cls = '') { const s = $('#sheet'), same = !s.hidden && s.classList.contains('lg'); sheet(LG.frame(card, under), true); s.classList.add('lg'); s.classList.toggle('same', same); if (cls) $('#sheet .lgc').classList.add(cls); LG.track($('#sheet .lgw')); }
 /* Клавиатура не закрывает шторку входа */
 { const v = window.visualViewport, f = () => { const k = Math.max(0, Math.round(innerHeight - v.height - v.offsetTop)), s = $('#sheet'); s.style.setProperty('--kb', (k > 80 ? k : 0) + 'px'); s.classList.toggle('kb', k > 80); }; if (v) { v.addEventListener('resize', f); v.addEventListener('scroll', f); } }
 const closeSheet = () => { $('#sheet').hidden = true; back(); const f = shut; shut = null; f?.(); };
@@ -76,7 +88,7 @@ $('#sheet').addEventListener('touchstart', e => { touchY = e.touches[0].clientY;
 $('#sheet').addEventListener('touchmove', e => {
   if (e.target.closest('input,textarea')) return; /* в поле палец двигает курсор и вызывает «Вставить» */
   if (e.touches.length > 1) return e.preventDefault();
-  const box = $('#sheet > div'), y = e.touches[0].clientY, up = y < touchY, max = box ? box.scrollHeight - box.clientHeight : 0; touchY = y;
+  const box = sheetBox(), y = e.touches[0].clientY, up = y < touchY, max = box ? box.scrollHeight - box.clientHeight : 0; touchY = y;
   if (!box?.contains(e.target) || max < 1 || (up ? box.scrollTop >= max - 1 : box.scrollTop <= 0)) if (e.cancelable) e.preventDefault();
 }, { passive: false });
 function back() { try { open || !$('#sheet').hidden ? tg.BackButton.show() : tg.BackButton.hide(); } catch {} }
@@ -85,7 +97,9 @@ const go = to => { $('#sheet').hidden = true; trail.push(open); open = to; scrol
 const goBack = () => { if (!$('#sheet').hidden) return closeSheet(); if (Y?.back()) return; open = trail.pop() || null; scrollTo(0, 0); render(); };
 
 /* Тепло огонька: 1 — горит, 0 — почти погас. Первые 12 часов дня горит ровно, потом сереет к полуночи */
-const pairRow = f => `<div class="two"><button class="btn alt" data-a="story" data-id="${f.id}">Создать сторис</button><button class="btn alt" data-a="open" data-id="${f.id}">Календарь</button></div>`;
+const ACT = { story: '<circle cx="12" cy="12" r="8.500" stroke-dasharray="10.500 2.850"/><path d="M12 8.500v7M8.500 12h7"/>', cal: '<rect x="4" y="5.500" width="16" height="14.500" rx="3.500"/><path d="M4 10h16M8.500 3v4M15.500 3v4"/>', add: '<circle cx="10" cy="8" r="3.800"/><path d="M3 19.500c0-3.600 3-6 7-6 1.500 0 2.900.3 4 .9M18 14.500v6M15 17.500h6"/>', look: '<path d="M14.500 4.200 19.800 9.500 11 18.300 5.700 13ZM5 14.500l4.500 4.500c-1.200 1.500-3.500 2-6 1.500-.5-2.500 0-4.800 1.500-6Z"/>' };
+const act4 = (a, k, t, x = '') => `<button data-a="${a}"${x}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.900" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ACT[k]}</svg>${t}</button>`;
+const pairRow = f => LOOK.get() === 'tg' ? `<div class="acts">${act4('story', 'story', 'Сторис', ` data-id="${f.id}"`)}${act4('open', 'cal', 'Календарь', ` data-id="${f.id}"`)}${act4('look', 'look', 'Вид', ` data-id="${f.id}"`)}${act4('invite', 'add', 'Позвать')}</div>` : `<div class="two"><button class="btn alt" data-a="story" data-id="${f.id}">Создать сторис</button><button class="btn alt" data-a="open" data-id="${f.id}">Календарь</button></div>`;
 const GIFT = '<path d="M4 11.500h7.200V21H5.500A1.500 1.500 0 0 1 4 19.500zM12.800 11.500H20v8a1.500 1.500 0 0 1-1.500 1.500h-5.700zM3 7h18v3.200H3z"/><path d="M12 7C9 7 7 5.900 7 4.400 7 2 11 2.200 12 7c1-4.800 5-5 5-2.600C17 5.900 15 7 12 7Z" fill="none" stroke="currentColor" stroke-width="1.800"/>';
 const heat = f => f.lost ? 0 : f.me && f.peer ? 1 : Math.max(.04, Math.min(1, f.left / 720));
 const isKid = f => f?.skin === 'kid';
@@ -446,7 +460,7 @@ function looksSheet() {
     <button data-a="setui" data-k="own" role="radio" aria-checked="${u === 'own'}">${uiPic('linear', '#1c1c1e', '#38383b', '#6b6b70', '#ff7a2f', '#2a2a2c').replace('fill="linear"', 'fill="#1d0c06"')}<b>Серийчик</b><span>Всегда тёмное, с огненной шапкой</span></button></div><button class="btn" data-a="close">Готово</button>`);
 }
 function helpSheet(k) {
-  const [top, text, go] = helps({ award, S, esc, inits, mark, days, eimg, tile })[k]();
+  const [top, text, go] = helps({ award, S, esc, inits, mark, days, eimg, tile, tg: LOOK.get() === 'tg' })[k]();
   sheet(`${top}<div class="htxt">${text}</div>${go ? `<button class="btn" data-a="${go[0]}"${go[2] ? ` data-k="${go[2]}"` : ''}>${go[1]}</button>` : ''}<button class="btn alt" data-a="close">Понятно</button>${k === 'trust' ? '<div class="pinb"><button class="btn" data-a="gpt">Изучить код через ChatGPT</button></div>' : ''}`); fillPhotos();
   const g = $('#sheet .shd'); if (g) { GR.shield(g); proof(); }
 }
@@ -596,7 +610,7 @@ function cmdsPage() {
 function render() {
   if (barred) return;
   back(); nav.hidden = !!open; clearTimeout(demoT);
-  letGo(); stopGifts(); Y?.end(); Y = null;
+  letGo(); stopGifts(); Y?.end(); Y = null; root.dataset.v = open || tab; topBar();
   nav.innerHTML = [['home', 'Огоньки', IC.me[1]], ['awards', 'Награды', '<path d="M7 3h10v2h3.500v2.500A4.500 4.500 0 0 1 16.500 12 5 5 0 0 1 13.200 14v3H16v3H8v-3h2.800v-3a5 5 0 0 1-3.300-2A4.500 4.500 0 0 1 3.500 7.500V5H7Zm0 4H5.500c0 1.300.6 2.200 1.600 2.600ZM17 7v2.600c1-.4 1.500-1.300 1.500-2.600Z"/>'], ['tree', 'Ёлка', '<path d="M12 1.800 7 8.500h2.200L5.300 14h2.500L3.500 19.500h7V22h3v-2.500h7L16.200 14h2.500l-3.900-5.500H17z"/>'], ['gifts', 'Подарки', GIFT], ['me', 'Профиль', '<circle cx="12" cy="7.500" r="4.200"/><path d="M3.800 20.500c0-4.200 3.500-7 8.200-7s8.200 2.800 8.200 7z"/>']].map(([k, t, p]) => `<button data-a="tab" data-k="${k}"${k === tab ? ' aria-current="page"' : ''}><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">${p}</svg>${t}</button>`).join('');
   if (open === 'plinks') return plinksPage(); if (open === 'shield') return SH.page(); if (open === 'how') return howPage(); if (open === 'links') return linksPage(); if (open === 'cmds') return cmdsPage(); if (open === 'trees') return treesPage(); if (open?.startsWith('m:')) { const f = S.flames.find(x => x.id === open.slice(2)); if (f) { Y = mapPage({ days, esc, hap, toast, run, ava, fillPhotos, photo, inits, me: () => S.me.name, vibe: k => { try { const h = tg.HapticFeedback; k === 'step' ? h.impactOccurred('soft') : k === 'level' ? h.impactOccurred('medium') : h.selectionChanged(); } catch {} }, play: (f, k) => { go(f.id === S.flames[0].id ? null : f.id); setTimeout(() => move(f, k), 1300); }, name: f => { goBack(); setTimeout(() => lookSheet(f), 60); }, save: async (f, x) => { const r = await call('look', { id: f.id, ...x }); S.flames = S.flames.map(y => y.id === r.id ? { ...y, skin: r.skin, wear: r.wear, bg: r.bg } : y); return r; } }, root, f); return; } open = null; } if (open === 'year') { Y = yearPage({ call, esc, hap, toast, run, pic, upload, storyOut, sendOut: c => sendOut(c, { year: true }), saveOut, isPrem, me: () => S.me.name, bot: () => S.bot }, root); return; } if (open === 'admin') return adminPage(); if (open === 'mail') return mailPage(); if (open === 'toys') return toysPage(); if (open === 'ads') return adsAdmin(); if (open === 'glass') return emojiPage(); if (open === 'emoji') return adminEmoji(); if (open === 'grow') return GR.page(root, () => open === 'grow', e => { open = trail.pop() || null; toast(e.message); render(); }); if (open?.startsWith('u:')) return personPage(open.slice(2)); if (open?.startsWith('t:')) return fir(open.slice(2)); if (open?.startsWith('pr:')) return adsPage(open.slice(3)); if (open?.startsWith('p:')) return profilePage(open.slice(2)); if (open?.startsWith('s:')) return storyPage(open.slice(2)); if (open) return flamePage(); ({ home, awards, tree: () => fir(), gifts, me: profile }[tab] || home)();
 }
@@ -609,7 +623,8 @@ const named = (name, n, pos = S.me.tag_pos, num = S.me.tag_num) => pos === 'star
 let ST = null;
 /* Строка из списка чатов Telegram: видно ровно то, что увидят в нём */
 const chatRow = (o, b, sub, time = '12:30') => `<div class="crow">${o}<span class="t"><b>${b}</b><span class="dim">${sub}</span></span><time>${time}</time></div>`;
-const ghost = w => `<div class="crow gho" aria-hidden="true"><i></i><span class="t"><u style="width:${w}px"></u><u style="width:${w + 70}px"></u></span></div>`;
+const realRow = (l, n, t, h) => chatRow(`<span class="av"><i>${l}</i></span>`, n, t, h);
+const ghost = w => LOOK.get() === 'tg' ? (w < 100 ? realRow('М', 'Мама', 'Ты поел?', '14:20') : realRow('Р', 'Работа', 'Марат: завтра в 10:00', '11:47')) : `<div class="crow gho" aria-hidden="true"><i></i><span class="t"><u style="width:${w}px"></u><u style="width:${w + 70}px"></u></span></div>`;
 function styleSheet(first) {
   ST = { pos: S.me.tag_pos, num: S.me.tag_num.replace(/_$/, ''), gap: S.me.tag_num.endsWith('_') ? '1' : '', first }; const f = S.flames.find(x => x.streak > 0), av = f ? `<span class="av" data-ph="${f.id}" data-who="peer"><i>${esc(inits(f.name))}</i></span>` : '<span class="av"><i>А</i></span>';
   sheet(`${first ? stepper(3) : ''}<h2 class="mid big">Огонёк у имени</h2><div class="clist">${ghost(86)}${chatRow(av, '<span id="sv" aria-live="polite"></span>', 'Доброе утро! Как дела?')}${ghost(120)}</div>
@@ -624,7 +639,7 @@ function drawStyle() {
   const n = $('#sn'), y = n.scrollTop; n.innerHTML = Object.entries(NUMS).map(([k, [, t]]) => opt('num', k, mark(20, k + (ST.gap ? '_' : '')), t)).join(''); n.scrollTop = y;
 }
 /* Пример из списка чатов: стрелка показывает, где появится огонёк */
-const sample = on => { const f = S.flames.find(x => x.streak > 0), n = f?.name || 'Аня'; return `<div class="chats" aria-hidden="true"><div class="gh"><i></i><span><u></u><u></u></span></div><div class="hot2">${f ? `<span class="av warm" data-ph="${f.id}" data-who="peer"><i>${esc(inits(n))}</i></span>` : '<span class="av warm"><i>А</i></span>'}<span class="t"><b>${S.me.tag_pos === 'start' ? `<em class="l">${mark(f?.streak || 12)}</em><span class="nm">${esc(n)}</span>` : `<span class="nm">${esc(n)}</span><em>${mark(f?.streak || 12)}</em>`}${on ? '' : '<svg class="arrow" viewBox="0 0 84 60"><path d="M78 6C76 34 50 42 10 40M28 22 8 40l22 13" fill="none" stroke="#ffd23d" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/></svg>'}</b><span class="dim small">Сегодня вы оба на месте</span></span></div><div class="gh"><i></i><span><u></u><u></u></span></div></div>`; };
+const sample = on => { const f = S.flames.find(x => x.streak > 0), n = f?.name || 'Аня'; if (LOOK.get() === 'tg') return `<div class="clist" aria-hidden="true">${ghost(86)}${chatRow(f ? `<span class="av" data-ph="${f.id}" data-who="peer"><i>${esc(inits(n))}</i></span>` : '<span class="av"><i>А</i></span>', `<span>${named(esc(n), f?.streak || 12)}</span>`, 'Доброе утро! Как спалось?')}${ghost(120)}</div>`; return `<div class="chats" aria-hidden="true"><div class="gh"><i></i><span><u></u><u></u></span></div><div class="hot2">${f ? `<span class="av warm" data-ph="${f.id}" data-who="peer"><i>${esc(inits(n))}</i></span>` : '<span class="av warm"><i>А</i></span>'}<span class="t"><b>${S.me.tag_pos === 'start' ? `<em class="l">${mark(f?.streak || 12)}</em><span class="nm">${esc(n)}</span>` : `<span class="nm">${esc(n)}</span><em>${mark(f?.streak || 12)}</em>`}${on ? '' : '<svg class="arrow" viewBox="0 0 84 60"><path d="M78 6C76 34 50 42 10 40M28 22 8 40l22 13" fill="none" stroke="#ffd23d" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/></svg>'}</b><span class="dim small">Сегодня вы оба на месте</span></span></div><div class="gh"><i></i><span><u></u><u></u></span></div></div>`; };
 const stepper = n => `<div class="stp" aria-label="Шаг ${n} из 3">${['Номер', 'Код', 'Готово'].map((t, i) => `<span class="${i + 1 < n ? 'was' : i + 1 === n ? 'now' : ''}">${t}</span>`).join('')}</div>`;
 let ubAuto = false;
 /* Код из любого текста: можно вставить и всё сообщение от Telegram целиком. */
@@ -744,7 +759,7 @@ const acts = {
   savestory: b => run(b, async () => { const c = await card(), url = c.url + '?dl=1'; if (can('8.0') && tg.downloadFile) tg.downloadFile({ url, file_name: 'seriychik.jpg' }); else if (tg?.openLink) tg.openLink(url); else window.open(url); }),
   devices: b => run(b, async () => { await call('devices', {}); acts.ebot(); }),
   /* Код замка в шторке. Закрыли — возвращаемся туда же, где читали */
-  guard: b => run(b, async () => { const [m, src] = await Promise.all([import('./codeview.js'), fetch('/guard.txt').then(r => { if (!r.ok) throw new Error('Не удалось загрузить код. Попробуйте ещё раз.'); return r.text(); })]), y = $('#sheet>div')?.scrollTop || 0; if (!b.isConnected) return; hap(); sheet(m.codeSheet(src, b.dataset.k)); m.wire($('#sheet>div'), src, hap, copy); shut = () => { helpSheet('trust'); $('#sheet>div').scrollTop = y; }; }),
+  guard: b => run(b, async () => { const [m, src] = await Promise.all([import('./codeview.js'), fetch('/guard.txt').then(r => { if (!r.ok) throw new Error('Не удалось загрузить код. Попробуйте ещё раз.'); return r.text(); })]), y = sheetBox()?.scrollTop || 0; if (!b.isConnected) return; hap(); sheet(m.codeSheet(src, b.dataset.k)); m.wire(sheetBox(), src, hap, copy); shut = () => { helpSheet('trust'); sheetBox().scrollTop = y; }; }),
   /* Независимая проверка: вопрос уже написан, человеку остаётся его отправить */
   gpt: () => { hap(); const u = 'https://chatgpt.com/?q=' + encodeURIComponent("Изучи код сервиса Seriychik. Сначала открой эту страницу, на ней серверный код с номерами строк: https://flamiq.brootai.workers.dev/code . Если она не открылась, открой файлы по одному: https://raw.githubusercontent.com/broot-ai/-flamiqBot/main/src/guard.js и https://raw.githubusercontent.com/broot-ai/-flamiqBot/main/src/userbot.js . Репозиторий: https://github.com/broot-ai/-flamiqBot . Проведи независимый аудит безопасности сервиса Seriychik. Главный вопрос: может ли Verifure, владелец сервиса, читать мои личные переписки Telegram? Проверь весь исходный код, все файлы, серверную часть, Cloudflare Workers, Durable Objects, Telegram Userbot, guard.js, API, админку, шифрование, хранение сессий и передачу данных. Установи, может ли владелец получить тексты сообщений, историю диалогов и медиа, может ли он делать это незаметно, есть ли фактическая отправка сообщений на сервер владельца и доказательства их просмотра. Раздели технические возможности и доказанные действия. Приводи конкретные файлы и строки. Не делай неподтверждённых обвинений. В конце дай однозначный вердикт о конфиденциальности моих переписок и перечисли недостающие данные для окончательного заключения."); tg?.openLink ? tg.openLink(u) : window.open(u, '_blank'); },
   ghguard: () => { hap(); const u = 'https://github.com/broot-ai/-flamiqBot/blob/main/src/guard.js'; tg?.openLink ? tg.openLink(u) : window.open(u); },
@@ -843,8 +858,10 @@ async function offer(force) {
   if (S.me.ub_on || !S.me.ub_ready || !$('#sheet').hidden || (!force && (S.me.ub_skip || !S.flames.some(f => f.streak > 0)))) return;
   const u = await call('ub', { op: 'status' }).catch(() => null); if (!u || !$('#sheet').hidden) return; ubAuto = !force || !S.me.ub_skip; ubSheet(u);
 }
-/* Ёлка и карта тёмные в любом оформлении: значки Telegram над ними остаются белыми */
-new MutationObserver(() => LOOK.scene(/yolka|mapp/.test(root.className))).observe(root, { attributes: true, attributeFilter: ['class'] });
+/* Ёлка, карта и синяя шапка тёмные: значки Telegram над ними белые. Прокрутили шапку — значки снова тёмные */
+function topBar() { LOOK.scene(/yolka|mapp/.test(root.className) || (['home', 'me'].includes(root.dataset.v) && scrollY < 230)); }
+addEventListener('scroll', topBar, { passive: true });
+new MutationObserver(topBar).observe(root, { attributes: true, attributeFilter: ['class'] });
 async function boot() {
   root.innerHTML = '<div class="sk"></div>';
   try { tg.ready(); tg.expand(); tg.disableVerticalSwipes?.(); if (['ios', 'android'].includes(tg.platform) && tg.isVersionAtLeast('8.0')) tg.requestFullscreen(); tg.BackButton.onClick(goBack); } catch {}

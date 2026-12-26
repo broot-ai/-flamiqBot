@@ -372,15 +372,14 @@ main>h1.mid:has(+.dvtop){font-size:19px;margin:0 0 6px}main h2.red:not(.mid){col
 /* Тёмная шторка входа: оформление «Серийчик» */
 html:not(.tg) #sheet.lg>div{--trk:255,255,255,.2;background:var(--ash);box-shadow:inset 0 0 0 .5px rgba(255,255,255,.12)}
 html:not(.tg) .lgx{background:rgba(255,255,255,.1);box-shadow:inset 0 0 0 .5px rgba(255,255,255,.14)}
-html:not(.tg) .lgc{background:#2c2c2e;color:#fff}html:not(.tg) #sheet .lgc h2,html:not(.tg) .lgc p b,html:not(.tg) .lgr,html:not(.tg) .lgs b,html:not(.tg) .lgc ul b{color:#fff}
-html:not(.tg) .lgc p,html:not(.tg) .lgs small,html:not(.tg) .lgc ul li{color:#a1a1a8}html:not(.tg) #sheet .lgc p.lge{color:#ff6961}
-html:not(.tg) .lgn i{background:#3a3a3d;color:#fff;box-shadow:inset 0 0 0 0 var(--blue)}html:not(.tg) .lgn i.cur{background:#1c1c1e;box-shadow:inset 0 0 0 2px var(--blue)}
-html:not(.tg) .lgn.busy i{animation-name:lgwait2}@keyframes lgwait2{50%{background:#33507e}}
-html:not(.tg) .lgn.bad i{background:#4a2526;color:#ff8f88;box-shadow:inset 0 0 0 2px #ff453a}html:not(.tg) .lgn.good i{background:#1d4a2b;color:#8be3a4;box-shadow:inset 0 0 0 2px #34c759}
-html:not(.tg) .lgp{background:var(--tint);color:var(--sky)}html:not(.tg) .lgu p{color:var(--smoke)}html:not(.tg) .lgb{background:var(--blue);color:#fff}html:not(.tg) .lgl button,html:not(.tg) .lgd summary{color:var(--sky)}
-html:not(.tg) .lgc .fld input{background:#3a3a3d;color:#fff}html:not(.tg) .lgc .fld input:focus{background:#1c1c1e}html:not(.tg) .lgc .fld input::placeholder{color:#8e8e93}
-html:not(.tg) .lgr,html:not(.tg) .lgc ul li{border-top-color:rgba(255,255,255,.12)}html:not(.tg) .lgs{background:#3a3a3d}html:not(.tg) .lgr>i{color:#77777d}
-html:not(.tg) .lgq canvas{padding:10px;background:#fff;border-radius:20px!important}
+html:not(.lite) .lgc{background:#2c2c2e;color:#fff}html:not(.lite) #sheet .lgc h2,html:not(.lite) .lgc p b,html:not(.lite) .lgr,html:not(.lite) .lgs b,html:not(.lite) .lgc ul b{color:#fff}
+html:not(.lite) .lgc p,html:not(.lite) .lgs small,html:not(.lite) .lgc ul li{color:#a1a1a8}html:not(.lite) #sheet .lgc p.lge{color:#ff6961}
+html:not(.lite) .lgn i{background:#3a3a3d;color:#fff;box-shadow:inset 0 0 0 0 var(--blue)}html:not(.lite) .lgn i.cur{background:#1c1c1e;box-shadow:inset 0 0 0 2px var(--blue)}
+html:not(.lite) .lgn.busy i{animation-name:lgwait2}@keyframes lgwait2{50%{background:#33507e}}
+html:not(.lite) .lgn.bad i{background:#4a2526;color:#ff8f88;box-shadow:inset 0 0 0 2px #ff453a}html:not(.lite) .lgn.good i{background:#1d4a2b;color:#8be3a4;box-shadow:inset 0 0 0 2px #34c759}
+html:not(.lite) .lgp{background:var(--tint);color:var(--sky)}html:not(.tg) .lgu p{color:var(--smoke)}html:not(.tg) .lgb{background:var(--blue);color:#fff}html:not(.tg) .lgl button,html:not(.tg) .lgd summary{color:var(--sky)}
+html:not(.lite) .lgc .fld input{background:#3a3a3d;color:#fff}html:not(.lite) .lgc .fld input:focus{background:#1c1c1e}html:not(.lite) .lgc .fld input::placeholder{color:#8e8e93}
+html:not(.lite) .lgr,html:not(.lite) .lgc ul li{border-top-color:rgba(255,255,255,.12)}html:not(.lite) .lgs{background:#3a3a3d}html:not(.lite) .lgr>i{color:#77777d}
+html:not(.lite) .lgq canvas{padding:10px;background:#fff;border-radius:20px!important}
 /* Выбор оформления */
 .uis{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:0 0 14px}.uis button{text-align:center;font-size:15px;color:var(--bone)}.uis svg{display:block;width:100%;height:auto;border-radius:26px;margin-bottom:8px}.uis [aria-checked=true] svg{box-shadow:0 0 0 2.5px var(--ash),0 0 0 5px var(--blue)}.uis b{display:block;font-weight:600}.uis span{display:block;color:var(--smoke);font-size:14px}
-.shx{display:none}

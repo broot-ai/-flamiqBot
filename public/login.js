@@ -10,7 +10,7 @@ let pulse = 0, mood = '';
 /* Волна света по дорожке: на каждую цифру и на ответ Telegram */
 export const beat = m => { pulse = performance.now(); mood = m || ''; };
 export function track(box) {
-  const c = box.querySelector('canvas'), card = box.querySelector('.lgc'), g = c.getContext('2d'), GAP = 17; const ink = getComputedStyle(box).getPropertyValue('--trk').trim() || '10,52,160,.42'; let W = 0, H = 0, L = 0, n = 0, T = [], R = 0, w = 0, h = 0, last = 0, off = 0, flip = 0; pulse = 0;
+  const c = box.querySelector('canvas'), card = box.querySelector('.lgc,.pcard'), g = c.getContext('2d'), GAP = 17; const ink = getComputedStyle(box).getPropertyValue('--trk').trim() || '10,52,160,.42'; let W = 0, H = 0, L = 0, n = 0, T = [], R = 0, w = 0, h = 0, last = 0, off = 0, flip = 0; pulse = 0;
   const size = () => {
     const d = Math.min(3, devicePixelRatio || 1); W = box.clientWidth; H = box.clientHeight; c.width = W * d; c.height = H * d; g.setTransform(d, 0, 0, d, 0, 0);
     w = card.offsetWidth + GAP * 2; h = card.offsetHeight + GAP * 2; R = 30 + GAP; L = 2 * (w + h) - 8 * R + 2 * Math.PI * R; n = Math.round(L / 9.6 / 5) * 5; while (T.length < n) T.push(T.length % 5 === 4 ? ' ' : rnd()); T.length = n; if (calm) draw(0);

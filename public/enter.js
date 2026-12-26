@@ -7,7 +7,7 @@ if (!new URLSearchParams(location.search).has('home') && window.Telegram?.WebApp
   const paint = () => {
     const t = ui === 'tg', day = t && w?.colorScheme === 'light', c = scene || !day ? '#000000' : '#efeff4';
     el.classList.toggle('tg', t); el.classList.toggle('lite', day); el.classList.toggle('nite', t && !day);
-    try { w.setHeaderColor(c); w.setBackgroundColor(day ? '#efeff4' : '#000000'); w.setBottomBarColor?.(c); } catch {}
+    try { w.setHeaderColor(c); w.setBackgroundColor(day ? '#efeff4' : '#000000'); w.setBottomBarColor?.(day ? '#efeff4' : '#000000'); } catch {}
   };
   window.LOOK = { get: () => ui, set: x => { ui = x === 'own' ? 'own' : 'tg'; try { localStorage.setItem('ui', ui); } catch {} paint(); }, scene: x => { if (scene !== x) { scene = x; paint(); } } };
   try { w.onEvent('themeChanged', paint); } catch {} paint();
