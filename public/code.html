@@ -1,0 +1,1182 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Код Seriychik</title>
+<style>body{margin:0 auto;max-width:1000px;padding:24px 16px 60px;background:#101114;color:#dfe2e8;font:17px/1.5 system-ui,sans-serif}a{color:#74b9ff}pre{background:#1a1c21;border-radius:16px;padding:14px;font:12px/1.55 ui-monospace,Menlo,Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere}h2{margin-top:40px}</style></head><body>
+<h1>Код Seriychik</h1>
+<p>Серверный код Telegram-бота @SeriychikApp. Здесь файлы, которые работают с аккаунтом и сообщениями, целиком и с номерами строк. Остальные файлы по ссылкам ниже. Репозиторий: <a href="https://github.com/broot-ai/-flamiqBot">github.com/broot-ai/-flamiqBot</a>.</p>
+<h2>Как это устроено</h2>
+<ul>
+<li>Вход в аккаунт работает на сервере Cloudflare, у каждого человека свой Durable Object. Сеанс хранится зашифрованным (AES-GCM), ключ получается из секрета BOT_TOKEN. Секрет есть у владельца.</li>
+<li>Telegram отдаёт сообщения на сервер вместе с текстом. Все запросы идут через guard() в src/guard.js: он пропускает только запросы из списков ALLOWED и READ, а wipe() стирает текст и вложения из ответа до того, как его получит остальной код.</li>
+<li>Базу описывают миграции в конце страницы.</li>
+<li>Чего код доказать не может: владелец сервера технически способен его изменить, а совпадение этой страницы с работающим сервером снаружи не проверить.</li>
+</ul>
+<h2>Файлы на этой странице</h2><ul><li><a href="#src/guard.js">src/guard.js</a>: Замок и ластик: какие запросы к Telegram разрешены, что стирается из ответа</li><li><a href="#src/userbot.js">src/userbot.js</a>: Вход в аккаунт, сеанс, шифрование, проверка чатов</li><li><a href="#src/year.js">src/year.js</a>: «Итоги года» и список близких</li><li><a href="#src/commands.js">src/commands.js</a>: Команды с точкой</li><li><a href="#src/points.js">src/points.js</a>: Счётчики сообщений по видам</li><li><a href="#src/engine.js">src/engine.js</a>: Огоньки и запись отметок в базу</li><li><a href="#src/admin.js">src/admin.js</a>: Админка: что видит владелец</li><li><a href="#src/live.js">src/live.js</a>: Описание профиля, поздравления, эмодзи-статус</li><li><a href="#migrations">migrations</a>: таблицы базы данных</li></ul>
+<h2>Остальные файлы</h2><ul><li><a href="https://raw.githubusercontent.com/broot-ai/-flamiqBot/main/src/ads.js">src/ads.js</a></li><li><a href="https://raw.githubusercontent.com/broot-ai/-flamiqBot/main/src/api.js">src/api.js</a></li><li><a href="https://raw.githubusercontent.com/broot-ai/-flamiqBot/main/src/bot.js">src/bot.js</a></li><li><a href="https://raw.githubusercontent.com/broot-ai/-flamiqBot/main/src/bubble.js">src/bubble.js</a></li><li><a href="https://raw.githubusercontent.com/broot-ai/-flamiqBot/main/src/channel.js">src/channel.js</a></li><li><a href="https://raw.githubusercontent.com/broot-ai/-flamiqBot/main/src/emoji.js">src/emoji.js</a></li><li><a href="https://raw.githubusercontent.com/broot-ai/-flamiqBot/main/src/gifts.js">src/gifts.js</a></li><li><a href="https://raw.githubusercontent.com/broot-ai/-flamiqBot/main/src/grow.js">src/grow.js</a></li><li><a href="https://raw.githubusercontent.com/broot-ai/-flamiqBot/main/src/index.js">src/index.js</a></li><li><a href="https://raw.githubusercontent.com/broot-ai/-flamiqBot/main/src/kids.js">src/kids.js</a></li><li><a href="https://raw.githubusercontent.com/broot-ai/-flamiqBot/main/src/look.js">src/look.js</a></li><li><a href="https://raw.githubusercontent.com/broot-ai/-flamiqBot/main/src/mail.js">src/mail.js</a></li><li><a href="https://raw.githubusercontent.com/broot-ai/-flamiqBot/main/src/msgs.js">src/msgs.js</a></li><li><a href="https://raw.githubusercontent.com/broot-ai/-flamiqBot/main/src/promo.js">src/promo.js</a></li><li><a href="https://raw.githubusercontent.com/broot-ai/-flamiqBot/main/src/shop.js">src/shop.js</a></li><li><a href="https://raw.githubusercontent.com/broot-ai/-flamiqBot/main/src/sock.js">src/sock.js</a></li><li><a href="https://raw.githubusercontent.com/broot-ai/-flamiqBot/main/src/stickers.js">src/stickers.js</a></li><li><a href="https://raw.githubusercontent.com/broot-ai/-flamiqBot/main/src/storied.js">src/storied.js</a></li><li><a href="https://raw.githubusercontent.com/broot-ai/-flamiqBot/main/src/tg.js">src/tg.js</a></li><li><a href="https://raw.githubusercontent.com/broot-ai/-flamiqBot/main/src/tree.js">src/tree.js</a></li><li><a href="https://raw.githubusercontent.com/broot-ai/-flamiqBot/main/src/widths.js">src/widths.js</a></li><li><a href="https://raw.githubusercontent.com/broot-ai/-flamiqBot/main/wrangler.jsonc">wrangler.jsonc</a></li><li><a href="https://raw.githubusercontent.com/broot-ai/-flamiqBot/main/test/flow.test.mjs">test/flow.test.mjs</a></li></ul>
+<h2 id="src/guard.js">src/guard.js</h2>
+<p>Замок и ластик: какие запросы к Telegram разрешены, что стирается из ответа. <a href="https://raw.githubusercontent.com/broot-ai/-flamiqBot/main/src/guard.js">Этот же файл на GitHub</a></p>
+<pre>1: /* ЗАМОК СЕРИЙЧИКА
+2:    Через этот файл проходит каждый запрос Серийчика к Telegram от имени вошедшего человека.
+3:    Делать и смотреть можно только то, что перечислено ниже. Текст сообщений стирается на входе.
+4:    Всё остальное не отправляется вовсе: подписаться на канал, вступить в группу, написать кому-то сейчас,
+5:    переслать, удалить чат, отметить прочитанным, сменить пароль, потратить звёзды, закрыть чужие сеансы. */
+6: export const ALLOWED = {
+7:   /* вход и выход */
+8:   'auth.SendCode': 1, 'auth.ResendCode': 1, 'auth.SignIn': 1, 'auth.CheckPassword': 1, 'auth.ExportLoginToken': 1, 'auth.ImportLoginToken': 1,
+9:   'auth.ExportAuthorization': 1, 'auth.ImportAuthorization': 1, /* служебное: переход на другой сервер Telegram */
+10:   'auth.LogOut': 1, /* завершает только сеанс Серийчика */
+11:   'account.ChangeAuthorizationSettings': r =&gt; String(r.hash ?? 0) === '0', /* выключить звонки и секретные чаты у своего сеанса */
+12:   /* огонёк у имён: имя контакта в вашей телефонной книге Telegram */
+13:   'contacts.AddContact': 1,
+14:   /* только если человек сам включил: огонёк у своего имени и в описании */
+15:   'account.UpdateProfile': 1,
+16:   /* только если человек сам включил: закрепить бота, папка «Огоньки» */
+17:   'messages.ToggleDialogPin': 1, 'messages.UpdateDialogFilter': 1,
+18:   /* только если человек сам написал текст: поздравление в «Отложенные» на полночь и его отмена */
+19:   'messages.SendMessage': r =&gt; r.scheduleDate &gt; Date.now() / 1000, 'messages.DeleteScheduledMessages': 1,
+20:   /* команда вроде .огонь превращается в ответ: правится сообщение, которое человек написал сам */
+21:   'messages.EditMessage': 1
+22: };
+23: /* Что можно смотреть. Эти запросы ничего не меняют */
+24: export const READ = {
+25:   /* сообщения: только чаты с огоньком. Другие чаты открываются на время, когда человек сам смотрит «Итоги года» или кого позвать */
+26:   'messages.GetHistory': (r, chat) =&gt; chat(Number(r.peer?.userId)),
+27:   'messages.GetDialogs': 1, /* список чатов, без текста */
+28:   /* имена контактов и кто есть кто */
+29:   'contacts.GetContacts': 1, 'contacts.GetTopPeers': 1, 'contacts.ResolveUsername': 1, 'users.GetUsers': 1, 'users.GetFullUser': 1,
+30:   /* только аватарки: фото, видео и голосовые из чатов скачать нельзя */
+31:   'upload.GetFile': r =&gt; r.location?.className === 'InputPeerPhotoFileLocation',
+32:   /* папки, свой сеанс, проверка пароля при входе и служебное */
+33:   'messages.GetDialogFilters': 1, 'account.GetAuthorizations': 1, 'account.GetPassword': 1, 'help.GetConfig': 1, 'updates.GetState': 1
+34: };
+35: export function may(r, chat = () =&gt; false) {
+36:   const n = String(r?.className || ''), a = Object.hasOwn(ALLOWED, n) ? ALLOWED[n] : Object.hasOwn(READ, n) &amp;&amp; READ[n];
+37:   return typeof a === 'function' ? !!a(r, chat) : !!a;
+38: }
+39: /* ЛАСТИК. Срабатывает раньше, чем ответ Telegram увидит остальная программа.
+40:    Остаётся только ваша собственная команда: одно слово с точкой, например .огонь */
+41: const DOT = /^\s*\.[а-яё]{2,20}\s*$/i, KIND = /^DocumentAttribute(Audio|Video)$/;
+42: export function erase(m) {
+43:   if (!m || typeof m !== 'object') return m;
+44:   if (typeof m.message === 'string' &amp;&amp; !(m.out &amp;&amp; DOT.test(m.message))) m.message = '';
+45:   for (const k of ['entities', 'replyMarkup', 'replyTo', 'factcheck']) if (m[k]) m[k] = undefined;
+46:   if (m.media) { /* от вложения остаётся только вид: фото, голосовое, кружок */
+47:     const l = m.media.document?.attributes;
+48:     m.media = { className: m.media.className, ...(l &amp;&amp; { document: { attributes: l.filter(x =&gt; KIND.test(x.className)).map(x =&gt; ({ className: x.className, voice: !!x.voice, roundMessage: !!x.roundMessage })) } }) };
+49:   }
+50:   return m;
+51: }
+52: export function wipe(r) {
+53:   if (Array.isArray(r?.messages)) r.messages.forEach(erase);
+54:   if (Array.isArray(r?.updates)) r.updates.forEach(u =&gt; erase(u?.message));
+55:   if (r?.message &amp;&amp; typeof r.message === 'object') erase(r.message);
+56:   return r;
+57: }
+58: /* Ставится сразу после создания подключения, до первого запроса. chat отвечает, открыт ли этот чат */
+59: export function guard(c, blocked = () =&gt; {}, chat) {
+60:   for (const k of ['invoke', 'invokeWithSender']) {
+61:     const go = c[k]; if (typeof go !== 'function') continue;
+62:     c[k] = async function (r, ...a) { if (may(r, chat)) return wipe(await go.call(c, r, ...a)); const n = String(r?.className); blocked(n); throw new Error('Серийчику это запрещено: ' + n); };
+63:   }
+64:   const on = c.addEventHandler; if (typeof on === 'function') c.addEventHandler = (f, ...a) =&gt; on.call(c, e =&gt; f(wipe(e)), ...a);
+65:   return c;
+66: }
+67: /* То же для «Серия растёт сама»: там сообщения приходят боту */
+68: export function eraseBot(m, own) {
+69:   if (!(own &amp;&amp; DOT.test(m.text || ''))) delete m.text;
+70:   for (const k of ['caption', 'entities', 'caption_entities', 'reply_to_message', 'external_reply', 'quote', 'reply_markup', 'link_preview_options', 'rich_message']) delete m[k];
+71:   return m;
+72: }</pre>
+<h2 id="src/userbot.js">src/userbot.js</h2>
+<p>Вход в аккаунт, сеанс, шифрование, проверка чатов. <a href="https://raw.githubusercontent.com/broot-ai/-flamiqBot/main/src/userbot.js">Этот же файл на GitHub</a></p>
+<pre>1: import { hmac, say, once } from './tg.js';
+2: import { act } from './points.js';
+3: import * as E from './engine.js';
+4: import * as Y from './year.js';
+5: import { bioLine } from './live.js';
+6: import { yearDone } from './msgs.js';
+7: import { appUrl, botInfo } from './bot.js';
+8: import { claim, parse, run } from './commands.js';
+9: import { socketClass } from './sock.js';
+10: import { guard } from './guard.js';
+11: import bigInt from 'big-integer';
+12: 
+13: /* Владелец на постоянной связи (работают команды в чате), остальные — короткими заходами раз в 15 минут:
+14:    постоянное соединение стоит около 4 $ в месяц за человека, заходы — в десятки раз меньше */
+15: const BEAT = 45e3, SYNC = 10 * 6e4, VISIT = 15 * 6e4;
+16: const sleep = ms =&gt; new Promise(r =&gt; setTimeout(r, ms));
+17: export const isOwner = (env, uid) =&gt; String(uid) === String(env.ADMIN_ID);
+18: /* Администратор видит админку. Оплаты, ключи входа и подключение канала остаются у владельца */
+19: export const isAdmin = (env, uid) =&gt; isOwner(env, uid) || String(env.ADMINS || '').split(',').some(x =&gt; x.trim() &amp;&amp; x.trim() === String(uid));
+20: /* api_id и api_hash приложения: владелец вводит один раз, дальше они общие для всех */
+21: const boxKey = async env =&gt; crypto.subtle.importKey('raw', await hmac(env.BOT_TOKEN, 'flamiq-userbot-v1'), 'AES-GCM', false, ['encrypt', 'decrypt']);
+22: const b64 = u =&gt; { let s = ''; for (let i = 0; i &lt; u.length; i += 8192) s += String.fromCharCode(...u.subarray(i, i + 8192)); return btoa(s); }, unb64 = s =&gt; Uint8Array.from(atob(s), c =&gt; c.charCodeAt(0));
+23: export async function saveApi(env, api) {
+24:   const iv = crypto.getRandomValues(new Uint8Array(12)), d = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await boxKey(env), new TextEncoder().encode(JSON.stringify(api))));
+25:   await env.DB.prepare("INSERT INTO meta(k,v) VALUES('api',?1) ON CONFLICT(k) DO UPDATE SET v=?1").bind(b64(iv) + '.' + b64(d)).run();
+26: }
+27: export async function getApi(env) {
+28:   const r = await env.DB.prepare("SELECT v FROM meta WHERE k='api'").first(); if (!r) return null;
+29:   try { const [iv, d] = r.v.split('.').map(unb64); return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, await boxKey(env), d))); } catch { return null; }
+30: }
+31: export const ubCall = async (env, uid, op, data = {}) =&gt; (await env.USERBOT.get(env.USERBOT.idFromName(String(uid))).fetch('https://ub/', { method: 'POST', body: JSON.stringify({ uid, op, ...data }) })).json();
+32: 
+33: export async function loadLib() {
+34:   const [{ TelegramClient, Api }, { StringSession }, { NewMessage }, { computeCheck }, { Logger, LogLevel }] = await Promise.all([import('telegram'), import('telegram/sessions/StringSession.js'), import('telegram/events/index.js'), import('telegram/Password.js'), import('telegram/extensions/Logger.js')]);
+35:   return { TelegramClient, Api, StringSession, NewMessage, computeCheck, logger: new Logger(LogLevel.NONE), Socket: await socketClass() };
+36: }
+37: const ERR = {
+38:   API_ID_INVALID: 'Неверный api_id или api_hash. Проверьте их на my.telegram.org.', PHONE_NUMBER_INVALID: 'Неверный номер. Введите его с кодом страны, например +7…', PHONE_NUMBER_BANNED: 'Этот номер заблокирован в Telegram.',
+39:   PHONE_NUMBER_FLOOD: 'Слишком много попыток входа. Подождите сутки.', PHONE_CODE_INVALID: 'Код не подошёл. Проверьте цифры.', PHONE_CODE_EMPTY: 'Введите код.', PHONE_CODE_EXPIRED: 'Код устарел. Начните вход заново.', PASSWORD_HASH_INVALID: 'Пароль не подошёл.', PHONE_NUMBER_UNOCCUPIED: 'На этот номер нет аккаунта Telegram.'
+40: };
+41: ERR.SEND_CODE_UNAVAILABLE = 'Telegram больше не шлёт код на этот номер. Войдите по QR-коду или попробуйте через сутки.'; ERR.AUTH_TOKEN_EXPIRED = 'QR-код устарел. Откройте вход заново.';
+42: /* Куда ушёл код: Telegram решает сам, выбрать способ приложение не может */
+43: const viaOf = t =&gt; { const k = String(t?.className || ''); return /App$/.test(k) ? 'app' : /SetUpEmail/.test(k) ? 'setup' : /Email/.test(k) ? 'email' : /Fragment/.test(k) ? 'fragment' : /Missed/.test(k) ? 'missed' : /Call/.test(k) ? 'call' : 'sms'; };
+44: const human = e =&gt; { const m = String(e?.errorMessage || e?.message || e); return ERR[m] || (e?.seconds ? `Telegram просит подождать ${Math.ceil(e.seconds / 60)} мин.` : 'Telegram ответил ошибкой: ' + m.slice(0, 120)); };
+45: const DEAD = /AUTH_KEY|SESSION_REVOKED|SESSION_EXPIRED|USER_DEACTIVATED/;
+46: 
+47: /* Один объект на аккаунт: держит соединение с Telegram и просыпается раз в 45 секунд */
+48: export class Userbot {
+49:   constructor(state, env) { this.st = state.storage; this.env = env.BOT_TOKEN ? Object.create(env, { BOT_TOKEN: { value: env.BOT_TOKEN.trim() } }) : env; this.lib = null; this.peers = new Map(); this.seen = new Set(); this.lastSync = 0; this.load = loadLib; this.pause = 3000; }
+50: 
+51:   /* Сессия лежит только в зашифрованном виде (AES-GCM, ключ выводится из токена бота) */
+52:   async key() { return this._k ||= await boxKey(this.env); }
+53:   live() { return isOwner(this.env, this.d.uid); }
+54:   /* Соединение закрывается, как только им никто не пользуется */
+55:   async using(f) { this.busy = (this.busy || 0) + 1; try { return await f(); } finally { if (!--this.busy &amp;&amp; !this.qr &amp;&amp; !(this.live() &amp;&amp; this.d.stage === 'on')) await this.drop(); } }
+56:   async save() { await this.seal('box', this.d); }
+57:   async seal(k, v) {
+58:     const iv = crypto.getRandomValues(new Uint8Array(12));
+59:     await this.st.put(k, { iv, data: new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await this.key(), new TextEncoder().encode(JSON.stringify(v)))) });
+60:   }
+61:   async unseal(k) { const b = await this.st.get(k); if (!b) return null; try { return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b.iv }, await this.key(), b.data))); } catch { return null; } }
+62:   async open() {
+63:     if (this.d) return this.d;
+64:     const b = await this.st.get('box'); this.d = { stage: 'none' };
+65:     if (b) try { this.d = JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b.iv }, await this.key(), b.data))); } catch { this.d.error = 'Токен бота сменился, войдите заново.'; }
+66:     return this.d;
+67:   }
+68:   view() { const d = this.d; return { next: d.next || null, stage: d.stage, phone: d.phone ? d.phone.slice(0, 2) + ' ••• ' + d.phone.slice(-2) : null, via: d.via || (d.viaApp ? 'app' : 'sms'), len: d.len || 0, seen: d.seen || null, tagged: d.tagged || 0, skipped: d.skipped || [], pinned: d.pinned || null, live: this.live(), error: d.error || null }; }
+69: 
+70:   async fetch(req) {
+71:     const b = await req.json();
+72:     /* Команды идут строго по очереди */
+73:     const run = async () =&gt; {
+74:       await this.open(); this.d.uid = b.uid;
+75:       try {
+76:         const r = b.op === 'status' ? null : b.op === 'year' ? await this.opYear(b) : b.op === 'yearpic' ? { pic: (await this.unseal(b.k === 'c' ? 'cpics' : 'ypics'))?.[b.i] || null } : b.op === 'wake' ? await this.opWake() : await this.using(() =&gt; this[{ close: 'opClose', qr: 'opQr', resend: 'opResend', start: 'opStart', code: 'opCode', password: 'opPassword', sync: 'opSync', add: 'opAdd', restyle: 'opRestyle', wake: 'opWake', name: 'opName', logout: 'opLogout', pin: 'opPin', bio: 'opBio', folder: 'opFolder', greet: 'opGreet', ungreet: 'opUngreet' }[b.op]](b));
+77:         return Response.json({ ...this.view(), ...r });
+78:       } catch (e) { console.warn('userbot', b.op, e?.errorMessage || e?.message); return Response.json({ ...this.view(), fail: human(e) }); }
+79:     };
+80:     if (['name', 'status', 'wake', 'year', 'yearpic'].includes(b.op)) return run();
+81:     const p = (this.q || Promise.resolve()).then(run); this.q = p.catch(() =&gt; {}); return p;
+82:   }
+83: 
+84:   async client() {
+85:     if (this.c?.connected) return this.c;
+86:     if (this.opening) return this.opening;
+87:     return this.opening = (async () =&gt; {
+88:       const L = this.lib ||= await this.load();
+89:       try { this.c?.destroy?.().catch(() =&gt; {}); } catch {}
+90:       const c = new L.TelegramClient(new L.StringSession(this.d.session || ''), this.d.apiId, this.d.apiHash, { networkSocket: L.Socket, useWSS: false, connectionRetries: 3, requestRetries: 3, timeout: 15, autoReconnect: true, floodSleepThreshold: 20, deviceModel: 'Seriychik', systemVersion: 'Cloudflare', appVersion: '1.0', langCode: 'ru', systemLangCode: 'ru', baseLogger: L.logger });
+91:       guard(c, n =&gt; { console.warn('userbot guard', n); this.tick('guard:' + n); }, id =&gt; this.peers.has(id) || !!this.yearIds?.has(id) || !!this.closeIds?.has(id));
+92:       if (!await c.connect()) throw new Error('Нет соединения с Telegram');
+93:       this.c = c;
+94:       if (this.d.stage === 'on' &amp;&amp; this.live()) { c.addEventHandler(e =&gt; this.onMessage(e.message).catch(x =&gt; console.warn('userbot msg', x?.message)), new L.NewMessage({})); await c.getMe(); }
+95:       return c;
+96:     })().finally(() =&gt; { this.opening = null; });
+97:   }
+98:   async drop() { const c = this.c; this.c = null; try { await c?.destroy(); } catch {} }
+99: 
+100:   /* ---- вход ---- */
+101:   /* Сколько раз в час можно начинать вход */
+102:   async gate(uid, k, max) {
+103:     if (this.live()) return null; const n = (await this.env.DB.prepare('SELECT COUNT(*) n FROM users WHERE ub_on=1').first()).n; if (n &gt;= Number(this.env.UB_LIMIT || 100)) return 'Все места заняты. Попробуйте позже.';
+104:     const h = Math.floor(Date.now() / 36e5); for (let i = 0; i &lt; max; i++) if (await once(this.env, uid, `${k}:${h}:${i}`)) return null; return k === 'login' ? 'Слишком много попыток. Попробуйте через час или войдите по QR-коду.' : 'Слишком много попыток. Попробуйте через час.';
+105:   }
+106:   /* Счётчики без имён и номеров: каким путём Telegram отправил код и дошёл ли человек до конца */
+107:   async tick(k) { await this.env.DB.prepare('INSERT INTO meta(k,v) VALUES(?1,1) ON CONFLICT(k) DO UPDATE SET v=CAST(v AS INTEGER)+1').bind('ub:' + k).run().catch(() =&gt; {}); }
+108:   /* Код не пришёл: просим следующий способ, если Telegram его предложил, иначе запрашиваем заново */
+109:   async opResend(b) {
+110:     if (this.d.stage !== 'code') return { fail: 'Начните вход заново.' }; const left = 60 - Math.floor((Date.now() - (this.d.sent || 0)) / 1000); if (left &gt; 0) return { fail: `Подождите ещё ${left} с. Код может прийти с задержкой.` };
+111:     const no = await this.gate(b.uid, 'resend', 4); if (no) return { fail: no }; const c = await this.client(), { Api } = this.lib; await this.tick('resend');
+112:     const r = await c.invoke(this.d.next ? new Api.auth.ResendCode({ phoneNumber: this.d.phone, phoneCodeHash: this.d.hash }) : new Api.auth.SendCode({ phoneNumber: this.d.phone, apiId: this.d.apiId, apiHash: this.d.apiHash, settings: new Api.CodeSettings({}) }));
+113:     if (!r.phoneCodeHash) return { fail: ERR.SEND_CODE_UNAVAILABLE }; await this.sent(c, r); return { again: true };
+114:   }
+115:   async sent(c, r) {
+116:     const via = viaOf(r.type), next = r.nextType ? viaOf({ className: r.nextType.className.replace('CodeType', 'SentCodeType') }) : null; await this.tick(`sent:${via}:${next || 'нет'}`);
+117:     Object.assign(this.d, { stage: 'code', hash: r.phoneCodeHash, via, next, sent: Date.now(), len: Number(r.type?.length) || 0, session: c.session.save() }); await this.save(); await this.st.setAlarm(Date.now() + 15 * 6e4);
+118:   }
+119:   /* Вход по QR-коду: кода не нужно, человек подтверждает вход в самом Telegram. Приложение спрашивает раз в 3 секунды */
+120:   async opQr(b) {
+121:     if (this.d.stage === 'on' || (this.d.stage === 'password' &amp;&amp; !b.fresh)) return;
+122:     const pin = b.pin === true;
+123:     if (!this.qr) {
+124:       const api = await getApi(this.env); if (!api) return { fail: 'Вход пока не открыт: владелец ещё не настроил его.' }; const no = await this.gate(b.uid, 'qr', 10); if (no) return { fail: no };
+125:       await this.drop(); this.d = { uid: b.uid, stage: 'none', apiId: api.apiId, apiHash: api.apiHash, byQr: true, pin }; const c = await this.client(), q = this.qr = { exp: 0 }; await this.tick('qr'); c.addEventHandler(u =&gt; { if (u?.className === 'UpdateLoginToken') q.hit = true; });
+126:     }
+127:     await this.st.setAlarm(Date.now() + 9e4); const q = this.qr;
+128:     if (q.hit || q.exp &lt; Date.now() + 3000) {
+129:       q.hit = false; const { Api } = this.lib; let r;
+130:       try {
+131:         const c = await this.client(); r = await c.invoke(new Api.auth.ExportLoginToken({ apiId: this.d.apiId, apiHash: this.d.apiHash, exceptIds: [] }));
+132:         if (r.className === 'auth.LoginTokenMigrateTo') { await c._switchDC(r.dcId); r = await c.invoke(new Api.auth.ImportLoginToken({ token: r.token })); }
+133:       } catch (e) {
+134:         if (e?.errorMessage === 'SESSION_PASSWORD_NEEDED') { this.qr = null; this.d.stage = 'password'; this.d.session = this.c.session.save(); await this.save(); await this.st.setAlarm(Date.now() + 15 * 6e4); return; }
+135:         this.qr = null; throw e;
+136:       }
+137:       if (r.className === 'auth.LoginTokenSuccess') { this.qr = null; return this.signedIn(); }
+138:       q.url = 'tg://login?token=' + b64(new Uint8Array(r.token)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); q.exp = r.expires * 1000;
+139:     }
+140:     return { stage: 'qr', url: q.url };
+141:   }
+142:   async opStart(b) {
+143:     if (this.d.stage === 'on') return;
+144:     const phone = '+' + String(b.phone || '').replace(/\D/g, ''), own = this.live() &amp;&amp; b.api_id;
+145:     const api = own ? { apiId: Number(b.api_id), apiHash: String(b.api_hash || '').trim() } : await getApi(this.env);
+146:     if (!api) return { fail: 'Вход пока не открыт: владелец ещё не настроил его.' };
+147:     const { apiId, apiHash } = api;
+148:     if (!Number.isInteger(apiId) || apiId &lt;= 0 || !/^[a-f0-9]{32}$/i.test(apiHash)) return { fail: ERR.API_ID_INVALID };
+149:     if (phone.length &lt; 9) return { fail: ERR.PHONE_NUMBER_INVALID };
+150:     const no = await this.gate(b.uid, 'login', 3); if (no) return { fail: no }; this.qr = null;
+151:     await this.drop(); this.d = { uid: b.uid, stage: 'none', apiId, apiHash, phone, pin: b.pin === true };
+152:     const c = await this.client(), { Api } = this.lib, ask = () =&gt; c.invoke(new Api.auth.SendCode({ phoneNumber: phone, apiId, apiHash, settings: new Api.CodeSettings({}) }));
+153:     const r = await ask().catch(e =&gt; { if (e?.errorMessage === 'AUTH_RESTART') return ask(); throw e; });
+154:     if (!r.phoneCodeHash) return { fail: 'Telegram не прислал код. Попробуйте позже.' };
+155:     if (own) await saveApi(this.env, { apiId, apiHash }); /* Telegram принял ключи — открываем вход всем */
+156:     if (viaOf(r.type) === 'setup') { await this.tick('sent:setup'); return { fail: 'Telegram просит сначала добавить почту для входа и код не отправил. Войдите по QR-коду.' }; }
+157:     /* Длину кода Telegram сообщает сам: бывает 5 и 6 цифр */
+158:     await this.sent(c, r);
+159:   }
+160:   async opCode(b) {
+161:     if (this.d.stage !== 'code') return { fail: 'Начните вход заново.' };
+162:     const c = await this.client(), { Api } = this.lib;
+163:     try {
+164:       const r = await c.invoke(new Api.auth.SignIn({ phoneNumber: this.d.phone, phoneCodeHash: this.d.hash, phoneCode: String(b.code || '').replace(/\D/g, '') }));
+165:       if (!r.user) return { fail: ERR.PHONE_NUMBER_UNOCCUPIED };
+166:     } catch (e) { if (e?.errorMessage !== 'SESSION_PASSWORD_NEEDED') throw e; this.d.stage = 'password'; this.d.session = c.session.save(); await this.save(); return; }
+167:     return this.signedIn();
+168:   }
+169:   async opPassword(b) {
+170:     if (this.d.stage !== 'password') return { fail: 'Начните вход заново.' };
+171:     const c = await this.client(), { Api, computeCheck } = this.lib;
+172:     await c.invoke(new Api.auth.CheckPassword({ password: await computeCheck(await c.invoke(new Api.account.GetPassword()), String(b.password || '')) }));
+173:     return this.signedIn();
+174:   }
+175:   async signedIn() {
+176:     const c = this.c, { Api } = this.lib, me = await c.getMe();
+177:     if (Number(me.id) !== this.d.uid) { await c.invoke(new Api.auth.LogOut()).catch(() =&gt; {}); await this.wipe(); await this.tick('чужой'); const own = (await E.getUser(this.env, this.d.uid))?.first_name; return { fail: `Это другой аккаунт. Вход подтвердил «${String(me.firstName || 'без имени').slice(0, 40)}», а нужен «${own || 'тот, из которого открыли бота'}». Ничего не подключено, лишний вход закрыт.` }; }
+178:     await this.tick('ok:' + (this.d.byQr ? 'qr' : this.d.via || 'код')); this.d = { uid: this.d.uid, stage: 'on', apiId: this.d.apiId, apiHash: this.d.apiHash, phone: this.d.phone, session: c.session.save(), seen: Date.now(), ...(this.d.pin &amp;&amp; { pin: true }) }; await this.save();
+179:     await this.env.DB.prepare('UPDATE users SET ub_on=1 WHERE id=?').bind(this.d.uid).run();
+180:     await this.drop(); this.lastSync = 0; await this.st.setAlarm(Date.now() + 500);
+181:   }
+182:   async wipe(error) { this.qr = null; await this.drop(); this.y = null; const uid = this.d.uid; this.d = { uid, stage: 'none', error }; await this.st.deleteAll(); await this.st.deleteAlarm(); await this.env.DB.prepare('UPDATE users SET ub_on=0 WHERE id=?').bind(uid).run(); }
+183:   async opLogout() {
+184:     if (this.d.stage === 'on') try { const c = await this.client(); await this.tagAll(c, true); await this.extras(c, true); const m = await E.getUser(this.env, this.d.uid); if (m?.show_name &amp;&amp; !await E.bizOf(this.env, this.d.uid)) { await this.opName({ tag: '' }); await this.env.DB.prepare('UPDATE users SET show_name=0, name_tag=NULL WHERE id=?').bind(this.d.uid).run(); } await c.invoke(new this.lib.Api.auth.LogOut()); } catch (e) { console.warn('userbot logout', e?.message); }
+185:     await this.wipe();
+186:   }
+187: 
+188:   /* ---- работа ---- */
+189:   async alarm() {
+190:     await this.open(); if (this.qr) { this.qr = null; await this.drop(); }
+191:     if (this.d.stage !== 'on') { if (this.d.stage !== 'none') await this.wipe(); return; } /* незаконченный вход стираем через 15 минут */
+192:     await this.st.setAlarm(Date.now() + (this.live() ? BEAT : VISIT + Math.random() * 6e4));
+193:     await this.shareApi(); await this.note('старт');
+194:     let t; const stop = new Promise((_, no) =&gt; { t = setTimeout(() =&gt; no(new Error('Проверка зависла')), 4 * 6e4); });
+195:     await this.using(() =&gt; Promise.race([this.work(), stop])).catch(async e =&gt; { await this.note('сбой: ' + e.message); await this.drop(); }).finally(() =&gt; clearTimeout(t));
+196:   }
+197:   /* Служебная отметка о ходе проверки: без имён, номеров и ключей */
+198:   async note(s) { if (this.live()) await this.env.DB.prepare("INSERT INTO meta(k,v) VALUES('ubnote',?1) ON CONFLICT(k) DO UPDATE SET v=?1").bind(new Date().toISOString() + ' ' + s.slice(0, 200)).run(); }
+199:   async report(s) { if (this.live()) await this.env.DB.prepare("INSERT INTO meta(k,v) VALUES('ubsync',?1) ON CONFLICT(k) DO UPDATE SET v=?1").bind(new Date().toISOString() + ' ' + s).run(); }
+200:   async shareApi() { if (this.live() &amp;&amp; this.d.apiId &amp;&amp; !await getApi(this.env)) await saveApi(this.env, { apiId: this.d.apiId, apiHash: this.d.apiHash }); }
+201:   /* Планировщик будит тех, кто давно не проверялся */
+202:   async opWake() { if (this.d.stage === 'on') { const a = await this.st.getAlarm(); if (!a || a &lt; Date.now() - 6e4) await this.st.setAlarm(Date.now() + 500); await this.shareApi(); await this.note('разбужен, будильник ' + (a ? Math.round((a - Date.now()) / 1000) + ' с' : 'не стоял')); } }
+203:   async work() {
+204:     try {
+205:       const c = await this.client(); await this.note('связь есть, v2'); await this.loadPeers(); if (this.d.quiet !== 'ok' &amp;&amp; (this.d.quiet | 0) &lt; 5) await this.quietSelf(c); if (this.d.pin) { delete this.d.pin; await this.save(); await this.pinBot(c); } if (await this.yearRun(c)) return;
+206:       if (!this.live() || Date.now() - this.lastSync &gt; SYNC) { this.lastSync = Date.now(); await this.warm(c); await this.count(c); await this.totals(c); await this.note('сообщения проверены'); await this.tagAll(c); await this.extras(c); await this.env.DB.prepare('UPDATE users SET ub_seen=? WHERE id=?').bind(Date.now(), this.d.uid).run(); await this.report('имён ' + this.d.tagged + (this.miss ? ', счётчик: ' + this.miss : '')); this.miss = null; this.d.seen = Date.now(); delete this.d.error; this.d.session = c.session.save(); await this.save(); }
+207:     } catch (e) {
+208:       const m = String(e?.errorMessage || e?.message);
+209:       console.warn('userbot alarm', m); await this.note('ошибка: ' + m);
+210:       if (DEAD.test(m)) { const uid = this.d.uid; await this.wipe('Telegram завершил сеанс. Войдите заново.'); await say(this.env, uid, 'Огонёк у имён друзей выключился: Telegram завершил сеанс. Включить снова можно в профиле.'); }
+211:       else { this.d.error = human(e); await this.drop(); this.lastSync = Date.now() - SYNC + 2 * 6e4; }
+212:     }
+213:   }
+214:   /* ---- итоги года: считаем порциями в фоне, место сохраняем, чтобы продолжить после перерыва ---- */
+215:   async opYear(b) {
+216:     this.y ??= await this.unseal('year') || {}; const y = Y.season(); this.asked = Date.now(); if (this.d.stage !== 'on') return { year: { state: 'none' } };
+217:     if (b.go &amp;&amp; y &amp;&amp; !this.y.job &amp;&amp; !(this.y.data?.year === y &amp;&amp; Date.now() - this.y.data.ts &lt; 36e5)) { this.y = { data: this.y.data, job: { y, tz: b.tz, i: 0, cur: 0, st: Y.blank() } }; await this.seal('year', this.y); await this.st.setAlarm(Date.now() + 100); }
+218:     const j = this.y.job, pct = !j ? 100 : !j.q ? 2 : Math.min(99, Math.round((j.i + (j.part || 0)) / j.q.length * 96) + 3);
+219:     /* Работа встала из-за перезапуска: будим */
+220:     if (j) { const a = await this.st.getAlarm(); if (!this.yearing &amp;&amp; (!a || a &gt; Date.now() + 9e4)) await this.st.setAlarm(Date.now() + 100); }
+221:     const { top, ...d } = this.y.data || {}; return { year: { state: j ? 'run' : this.y.data?.year === y ? 'done' : 'none', pct, wait: j?.wait &gt; Date.now(), error: this.y.error || null, ...(top &amp;&amp; this.y.data.year === y &amp;&amp; { data: { ...d, top: top.map(({ id, ...t }) =&gt; t) } }) } };
+222:   }
+223:   /* true — ещё не закончили, обычную проверку откладываем */
+224:   async yearRun(c) {
+225:     this.y ??= await this.unseal('year') || {}; const j = this.y.job; if (!j) return false; if (j.wait &gt; Date.now()) { await this.st.setAlarm(j.wait + 500); return true; }
+226:     const { Api } = this.lib, from = Y.start(j.y), span = Math.max(1, Date.now() / 864e5 - from); this.yearing = true; let n = 0;
+227:     try {
+228:       if (!j.q) { j.q = await Y.people(c, Api, this.d.uid, this.peers.keys()); await this.note('итоги: чатов ' + j.q.length); await this.seal('year', this.y); }
+229:       this.yearIds = new Set(j.q.map(x =&gt; x.id)); /* замок открывает эти чаты, пока идёт подсчёт */
+230:       while (j.i &lt; j.q.length &amp;&amp; n &lt; Y.STEP) {
+231:         const x = j.q[j.i]; let l; n++;
+232:         try { l = await c.getMessages(Y.peerOf(Api, x), { limit: 100, offsetId: j.cur }); } catch (e) { const m = String(e?.errorMessage || e?.message); if (DEAD.test(m) || /FLOOD|connect|timeout|соедин/i.test(m)) throw e; l = []; }
+233:         let more = l.length &gt; 0; for (const m of l) if (m.date &amp;&amp; !Y.add(j.st, x, m, j.y, j.tz)) { more = false; break; }
+234:         const last = l[l.length - 1]; if (more &amp;&amp; (!last.id || last.id === j.cur)) more = false;
+235:         if (more &amp;&amp; x.n &gt;= Y.PER_CHAT) { more = false; const e = await Y.exact(c, Api, x, j.y); if (e) x.n = e; else x.plus = true; }
+236:         if (more) { j.cur = last.id; j.part = Math.min(.95, (Date.now() / 1000 - (last.date || 0)) / 86400 / span); } else { j.i++; j.cur = 0; j.part = 0; }
+237:         if (n % 8 === 0) await this.seal('year', this.y); await sleep(this.pause / 6);
+238:       }
+239:       if (j.i &lt; j.q.length) { await this.seal('year', this.y); await this.note(`итоги: чат ${j.i + 1} из ${j.q.length}`); await this.st.setAlarm(Date.now() + 300); return true; }
+240:       const data = Y.finish(j.y, j.st, j.q); await this.yearPics(c, data.top.map(t =&gt; j.q.find(x =&gt; x.id === t.id)));
+241:       this.y = { data }; await this.seal('year', this.y); await this.note('итоги готовы, чатов ' + data.chats);
+242:       /* Пишем, только если человек закрыл приложение и сам не увидит */
+243:       if (data.n &amp;&amp; Date.now() - (this.asked || 0) &gt; 9e3) await say(this.env, this.d.uid, yearDone(j.y, appUrl(await botInfo(this.env), 'ry_' + await E.slugOf(this.env, await E.getUser(this.env, this.d.uid))))).catch(() =&gt; {});
+244:       return false;
+245:     } catch (e) {
+246:       const m = String(e?.errorMessage || e?.message); if (DEAD.test(m)) throw e;
+247:       await this.note('итоги, сбой: ' + m);
+248:       if ((j.fail = (j.fail || 0) + 1) &gt; 8) { this.y = { data: this.y.data, error: 'Telegram не отдал историю. Попробуйте позже.' }; await this.seal('year', this.y); return false; }
+249:       j.wait = Date.now() + Math.min(600, Math.max(8, Number(e?.seconds) + 2 || 8)) * 1000; await this.seal('year', this.y); await this.drop(); await this.st.setAlarm(j.wait + 500); return true;
+250:     } finally { this.yearing = false; this.yearIds = null; }
+251:   }
+252:   async yearPics(c, l, key = 'ypics') {
+253:     const out = []; for (const x of l) { let t; try { const b = await Promise.race([c.downloadProfilePhoto(key === 'cpics' ? x : await c.getEntity(Y.peerOf(this.lib.Api, x)), { isBig: key !== 'cpics' }), new Promise(r =&gt; { t = setTimeout(r, 12e3); })]); out.push(b?.length &gt; 200 &amp;&amp; b.length &lt; 25e4 ? b64(b) : null); } catch { out.push(null); } finally { clearTimeout(t); } }
+254:     await this.seal(key, out);
+255:   }
+256:   /* Список близких считаем раз в полдня. Лежит зашифрованным, видит его только сам человек */
+257:   async opClose(b) {
+258:     if (this.d.stage !== 'on') return { close: null }; let r = await this.unseal('close');
+259:     if (!r || Date.now() - r.ts &gt; 432e5) { const c = await this.client(), l = await Y.close(c, this.lib.Api, this.d.uid, b.tz, this.pause / 20, ids =&gt; { this.closeIds = new Set(ids); }).finally(() =&gt; { this.closeIds = null; }); r = { ts: Date.now(), l }; await this.yearPics(c, await Promise.all(l.map(x =&gt; c.getEntity(x.id).catch(() =&gt; null))), 'cpics'); await this.seal('close', r); }
+260:     await this.loadPeers(); return { close: { ts: r.ts, l: r.l.map(({ id, ...x }, i) =&gt; ({ i, ...x, has: this.peers.has(id) })).filter(x =&gt; !x.has).slice(0, 5) } };
+261:   }
+262:   /* В «Устройствах» у нашего сеанса выключаем приём звонков и секретных чатов: Серийчику они не нужны.
+263:      hash 0 — только этот самый сеанс, другие устройства человека не трогаем. Не вышло — ещё до четырёх раз */
+264:   async quietSelf(c) {
+265:     const { Api } = this.lib;
+266:     try {
+267:       await c.invoke(new Api.account.ChangeAuthorizationSettings({ hash: 0, encryptedRequestsDisabled: true, callRequestsDisabled: true }));
+268:       const me = (await c.invoke(new Api.account.GetAuthorizations())).authorizations.find(a =&gt; a.current);
+269:       if (!me?.callRequestsDisabled || !me?.encryptedRequestsDisabled) throw new Error('не применилось'); this.d.quiet = 'ok';
+270:     } catch (e) { const m = String(e?.errorMessage || e?.message); if (DEAD.test(m)) throw e; console.warn('userbot quiet', m); this.d.quiet = (this.d.quiet | 0) + 1; await this.tick('quiet:' + m.slice(0, 40)); }
+271:     if (this.d.quiet === 'ok') await this.tick('quiet:ok'); await this.save();
+272:   }
+273:   /* Закрепляет чат с ботом вверху списка. Только если человек оставил переключатель при входе или сам нажал кнопку.
+274:      Чужие закрепления не трогаем: кончились места — так и говорим */
+275:   async pinBot(c) {
+276:     const { Api } = this.lib;
+277:     try {
+278:       const bot = JSON.parse((await this.env.DB.prepare("SELECT v FROM meta WHERE k='bot'").first())?.v || '{}').username; if (!bot) throw new Error('нет имени бота');
+279:       await c.invoke(new Api.messages.ToggleDialogPin({ pinned: true, peer: new Api.InputDialogPeer({ peer: await c.getInputEntity(bot) }) })); this.d.pinned = 'ok';
+280:     } catch (e) { const m = String(e?.errorMessage || e?.message); if (DEAD.test(m)) throw e; console.warn('userbot pin', m); this.d.pinned = m === 'PINNED_DIALOGS_TOO_MUCH' ? 'full' : 'fail'; }
+281:     await this.tick('pin:' + this.d.pinned); await this.save();
+282:   }
+283:   /* ---- папка, описание, поздравление ---- */
+284:   async extras(c, off) {
+285:     const me = await E.getUser(this.env, this.d.uid);
+286:     for (const f of [() =&gt; this.folderSync(c, !off &amp;&amp; !!me?.folder), () =&gt; this.bioSync(c, off)]) try { await f(); } catch (e) { const m = String(e?.errorMessage || e?.message); if (DEAD.test(m)) throw e; console.warn('userbot extras', m); }
+287:     if (off) await this.env.DB.batch(['UPDATE users SET folder=0, greet_at=NULL, greet_n=0 WHERE id=?', 'DELETE FROM bios WHERE uid=?'].map(s =&gt; this.env.DB.prepare(s).bind(this.d.uid)));
+288:   }
+289:   lit() { return [...this.peers].filter(([, f]) =&gt; f.streak &gt; 0 &amp;&amp; f.last_day &gt;= E.local(Date.now(), f.tz).day - 2); }
+290:   /* Папка «Огоньки»: наши в ней только друзья с живой серией. Чаты, которые человек добавил сам, не трогаем.
+291:      Удалил папку в Telegram — не создаём заново, а выключаем */
+292:   async folderSync(c, on, fresh) {
+293:     const d = this.d, { Api } = this.lib; if (!on &amp;&amp; !d.folder) return; await this.loadPeers();
+294:     const ids = on ? this.lit().map(([id]) =&gt; id).sort((x, y) =&gt; x - y) : [], sig = ids.join(); if (on &amp;&amp; !fresh &amp;&amp; d.folder?.sig === sig) return;
+295:     const r = await c.invoke(new Api.messages.GetDialogFilters()), all = (r.filters || r || []); let cur = d.folder &amp;&amp; all.find(x =&gt; x.id === d.folder.id &amp;&amp; x.className === 'DialogFilter');
+296:     /* После повторного входа узнаём свою прежнюю папку, чтобы не завести вторую */
+297:     if (!cur &amp;&amp; !d.folder &amp;&amp; on) { cur = all.find(x =&gt; x.className === 'DialogFilter' &amp;&amp; (x.title?.text ?? x.title) === 'Огоньки 🔥'); if (cur) d.folder = { id: cur.id, mine: ids }; }
+298:     if (d.folder &amp;&amp; !cur) { d.folder = null; if (!fresh) { if (on) await this.env.DB.prepare('UPDATE users SET folder=0 WHERE id=?').bind(d.uid).run(); await this.save(); return; } }
+299:     const pid = p =&gt; Number(p.userId || 0), mine = new Set(d.folder?.mine || []), foreign = p =&gt; !mine.has(pid(p));
+300:     const rest = cur ? cur.includePeers.filter(foreign) : [], pins = cur ? cur.pinnedPeers.filter(p =&gt; foreign(p) || ids.includes(pid(p))) : [], have = new Set([...rest, ...pins].map(pid)), add = [], got = [];
+301:     for (const id of ids) { if (have.has(id)) { if (mine.has(id)) got.push(id); continue; } try { add.push(await c.getInputEntity(id)); got.push(id); } catch (e) { console.warn('userbot folder', e?.message); } }
+302:     const id = cur ? cur.id : [...Array(254)].map((_, i) =&gt; i + 2).find(i =&gt; !all.some(x =&gt; x.id === i));
+303:     if (!rest.length &amp;&amp; !pins.length &amp;&amp; !add.length) { if (cur) await c.invoke(new Api.messages.UpdateDialogFilter({ id })); d.folder = null; await this.save(); return { empty: true }; }
+304:     const f = cur || new Api.DialogFilter({ id, title: new Api.TextWithEntities({ text: 'Огоньки 🔥', entities: [] }), pinnedPeers: [], includePeers: [], excludePeers: [] }); f.includePeers = [...rest, ...add]; f.pinnedPeers = pins;
+305:     await c.invoke(new Api.messages.UpdateDialogFilter({ id, filter: f })); d.folder = on ? { id, sig, mine: got } : null; await this.save();
+306:   }
+307:   async opFolder(b) {
+308:     if (this.d.stage !== 'on') return { fail: 'Сначала войдите.' }; const c = await this.client(), on = !!(await E.getUser(this.env, this.d.uid))?.folder; await this.warm(c);
+309:     try { return await this.folderSync(c, on, b.fresh); } catch (e) { const m = String(e?.errorMessage || e?.message); if (/TOO_MUCH|TOO_MANY/.test(m)) return { fail: 'В Telegram закончились места для папок. Удалите одну и попробуйте ещё раз.' }; throw e; }
+310:   }
+311:   /* Огонёк в описании: меняем только свой кусок. Убрал его человек руками — считаем, что выключил */
+312:   async bioSync(c, off) {
+313:     const d = this.d, { Api } = this.lib, r = off ? null : await this.env.DB.prepare("SELECT b.label, b.ts, f.streak, f.last_day, f.tz FROM bios b JOIN flames f ON f.id=b.flame AND f.status='active' WHERE b.uid=? AND b.ok=1").bind(d.uid).first();
+314:     const line = r &amp;&amp; r.streak &gt; 0 &amp;&amp; r.last_day &gt;= E.local(Date.now(), r.tz).day - 2 ? bioLine(r.streak, r.label) : '', old = d.bio || ''; if (line === old) return;
+315:     const about = (await c.invoke(new Api.users.GetFullUser({ id: 'me' }))).fullUser?.about || '';
+316:     if (old &amp;&amp; !about.includes(old)) { d.bio = null; if (r) await this.env.DB.prepare('DELETE FROM bios WHERE uid=? AND ts=?').bind(d.uid, r.ts).run(); await this.save(); return { gone: true }; }
+317:     const base = old ? about.replace(about.includes(' · ' + old) ? ' · ' + old : old, '').trim() : about.replace(/(^|\s*·\s*)🔥 \d+ (день|дня|дней) с [^·]{1,24}$/u, '').trim(), next = line ? (base ? base + ' · ' : '') + line : base, max = (await c.getMe())?.premium ? 140 : 70;
+318:     const over = line ? next.length - max : 0; if (over &gt; 0) { if (old) { await c.invoke(new Api.account.UpdateProfile({ about: base })); d.bio = null; await this.save(); } return { over }; }
+319:     await c.invoke(new Api.account.UpdateProfile({ about: next })); d.bio = line || null; await this.save();
+320:   }
+321:   async opBio() {
+322:     if (this.d.stage !== 'on') return { fail: 'Сначала войдите.' }; const r = await this.bioSync(await this.client());
+323:     if (r?.over) { await say(this.env, this.d.uid, `Огонёк не поместился в описание: сократите его на ${r.over} ${r.over % 10 === 1 &amp;&amp; r.over % 100 !== 11 ? 'символ' : r.over % 10 &gt; 1 &amp;&amp; r.over % 10 &lt; 5 &amp;&amp; (r.over % 100 &lt; 12 || r.over % 100 &gt; 14) ? 'символа' : 'символов'}. Потом он встанет сам.`); } return {};
+324:   }
+325:   /* Поздравление кладём в «Отложенные» самого Telegram: он и отправит. Текст у себя не храним, только номера сообщений */
+326:   async opGreet(b) {
+327:     if (this.d.stage !== 'on') return { fail: 'Сначала войдите.' }; if (this.d.greet?.at &gt; Date.now()) return { fail: 'Поздравление уже запланировано. Сначала отмените его.' };
+328:     const c = await this.client(); await this.warm(c); const l = [], missed = []; let stop = null;
+329:     for (const x of b.list) {
+330:       try { const m = await c.sendMessage(await c.getInputEntity(x.peer), { message: b.text.replaceAll('{имя}', () =&gt; x.name), schedule: Math.floor(b.at / 1000), parseMode: false, linkPreview: false }); l.push([x.peer, m?.id || 0]); this.d.greet = { at: b.at, l }; await this.save(); }
+331:       catch (e) { if (DEAD.test(String(e?.errorMessage))) throw e; console.warn('userbot greet', e?.errorMessage || e?.message); missed.push(x.name); if (e?.seconds || /FLOOD/.test(String(e?.errorMessage))) { stop = human(e); break; } }
+332:       await sleep(this.pause / 6);
+333:     }
+334:     return l.length ? { sent: l.length, missed: missed.slice(0, 10) } : { fail: stop || 'Не нашли чаты с этими друзьями. Напишите им и попробуйте ещё раз.' };
+335:   }
+336:   async opUngreet() {
+337:     if (this.d.stage !== 'on') return { fail: 'Сначала войдите.' }; const g = this.d.greet; if (!g) return {}; const c = await this.client(), { Api } = this.lib, left = []; await this.warm(c);
+338:     if (g.at &gt; Date.now()) for (const [peer, id] of g.l) { try { if (!id) throw new Error('нет номера'); await c.invoke(new Api.messages.DeleteScheduledMessages({ peer: await c.getInputEntity(peer), id: [id] })); } catch (e) { const m = String(e?.errorMessage || e?.message); if (DEAD.test(m)) throw e; if (!/MESSAGE_ID_INVALID/.test(m)) left.push([peer, id]); } await sleep(this.pause / 10); }
+339:     this.d.greet = left.length ? { at: g.at, l: left } : null; await this.save(); if (left.length) return { fail: `Не удалось отменить: ${left.length}. Удалите их в Telegram: чат с другом, «Отложенные сообщения».` };
+340:   }
+341:   async opPin() {
+342:     if (this.d.stage !== 'on') return { fail: 'Сначала войдите.' }; await this.pinBot(await this.client());
+343:     if (this.d.pinned !== 'ok') return { fail: this.d.pinned === 'full' ? 'В Telegram закончились места для закреплённых чатов. Открепите один и попробуйте ещё раз.' : 'Закрепить не получилось. Попробуйте позже.' };
+344:   }
+345:   async opSync() { if (this.d.stage !== 'on') return { fail: 'Сначала войдите.' }; const c = await this.client(); await this.loadPeers(); await this.warm(c); await this.count(c); await this.totals(c); await this.tagAll(c); this.lastSync = this.d.seen = Date.now(); await this.save(); }
+346:   /* После входа библиотека ещё не знает чатов: без этого друзья не из контактов не находятся */
+347:   async warm(c) { if (this.warmed === c) return; try { await c.getDialogs({ limit: 200 }); this.warmed = c; } catch (e) { if (DEAD.test(String(e?.errorMessage))) throw e; } }
+348:   /* Друзей с огоньком добавляем в контакты только по просьбе человека: иначе Telegram не даёт подписать имя */
+349:   /* Новый вид огонька разойдётся по контактам сразу, не дожидаясь очередной проверки */
+350:   async opRestyle() { if (this.d.stage === 'on') { this.lastSync = 0; await this.st.setAlarm(Date.now() + 300); } }
+351:   async opAdd() {
+352:     if (this.d.stage !== 'on') return { fail: 'Сначала войдите.' };
+353:     const c = await this.client(); await this.loadPeers(); await this.warm(c); const { Api } = this.lib, r = await c.invoke(new Api.contacts.GetContacts({ hash: bigInt.zero })), have = new Set((r.users || []).map(u =&gt; Number(u.id))); let n = 0;
+354:     for (const peer of this.peers.keys()) if (!have.has(peer) &amp;&amp; n &lt; 10) try { const u = await c.getEntity(peer); await c.invoke(new Api.contacts.AddContact({ id: u, firstName: u.firstName || 'Друг', lastName: u.lastName || '', phone: '', addPhonePrivacyException: false })); n++; await sleep(this.pause / 3); } catch (e) { console.warn('userbot add', e?.errorMessage || e?.message); }
+355:     await this.tagAll(c); await this.save(); if (!n) return { fail: 'Не нашли чат с другом. Напишите ему и попробуйте ещё раз.' };
+356:   }
+357:   async loadPeers() {
+358:     const l = (await this.env.DB.prepare("SELECT * FROM flames WHERE (a=?1 OR b=?1) AND status='active'").bind(this.d.uid).all()).results;
+359:     this.peers = new Map(l.map(f =&gt; [E.other(f, this.d.uid), f])); if (this.seen.size &gt; 500) this.seen.clear();
+360:   }
+361:   /* Засчитывает только факт: кто и когда. Текст никуда не пишется */
+362:   async mark(peer, out, date) {
+363:     const f = this.peers.get(peer); if (!f) return;
+364:     const k = peer + (out ? '&gt;' : '&lt;') + E.local(date * 1000, f.tz).day; if (this.seen.has(k)) return;
+365:     const r = await E.mark(this.env, f, out ? this.d.uid : peer, date * 1000, 'userbot'); this.seen.add(k);
+366:     if (r.completed) { await this.loadPeers(); this.lastSync = Math.min(this.lastSync, Date.now() - SYNC + 5000); }
+367:   }
+368:   async onMessage(m) {
+369:     const peer = m.peerId?.userId &amp;&amp; Number(m.peerId.userId);
+370:     if (m.out &amp;&amp; peer &amp;&amp; parse(m.message)) await this.command(m, peer);
+371:     if (peer &amp;&amp; !m.offline &amp;&amp; !m.viaBusinessBotId) await this.mark(peer, !!m.out, m.date);
+372:   }
+373:   async command(m, peer) {
+374:     /* Если подключён и Business Mode, отвечает он: у него есть кнопки */
+375:     const b = await E.bizOf(this.env, this.d.uid); if (b &amp;&amp; JSON.parse(b.rights || '{}').can_reply) return;
+376:     if (!await claim(this.env, this.d.uid, peer, m.date, m.message)) return;
+377:     const r = await run(this.env, this.d.uid, peer, m.message, m.date);
+378:     if (r) await this.c.editMessage(m.peerId, { message: m.id, text: `${r.text}
+379: 
+380: ${r.label}: ${r.url}`, linkPreview: false });
+381:   }
+382:   /* Задания: считаем только вид сообщения. Помним последний номер, чтобы не посчитать дважды */
+383:   async tally(peer, f, l) {
+384:     const cur = this.d.cur ||= {}, last = cur[peer] || 0, today = E.local(Date.now(), f.tz).day, sum = { me: {}, peer: {} }, at = {};
+385:     for (const m of l) {
+386:       if (!m.date || m.id &lt;= last || m.offline || m.viaBusinessBotId || E.local(m.date * 1000, f.tz).day !== today) continue;
+387:       const w = m.out ? 'me' : 'peer', d = m.media?.document, a = d?.attributes || [], has = (n, t) =&gt; a.some(x =&gt; x.className === n &amp;&amp; (!t || t(x)));
+388:       const k = m.fwdFrom ? null : has('DocumentAttributeVideo', x =&gt; x.roundMessage) ? 'circle' : has('DocumentAttributeAudio') ? (has('DocumentAttributeAudio', x =&gt; x.voice) ? 'voice' : 'song') : m.media?.className === 'MessageMediaPhoto' ? 'photo' : null;
+389:       sum[w].msg = (sum[w].msg || 0) + 1; if (k) sum[w][k] = (sum[w][k] || 0) + 1;
+390:       const min = E.local(m.date * 1000, f.tz).min; if (min &gt;= 300 &amp;&amp; min &lt; 600) at[w] = m.date; /* для «Доброго утра» */
+391:     }
+392:     const top = Math.max(last, ...l.map(m =&gt; m.id || 0)); if (top &gt; last) { cur[peer] = top; await this.save(); }
+393:     for (const w of ['me', 'peer']) if (sum[w].msg) await act(this.env, f, w === 'me' ? this.d.uid : peer, sum[w], at[w] ? at[w] * 1000 : Date.now(), 'u' + this.d.uid);
+394:   }
+395:   /* Сколько всего сообщений в чате и когда было первое: Telegram отдаёт это сам, тексты не читаем */
+396:   async totals(c) {
+397:     for (const [peer, f] of this.peers) {
+398:       try {
+399:         const e = await c.getInputEntity(peer), l = await c.getMessages(e, { limit: 100 }); await this.tally(peer, f, l); let since = f.tg_since;
+400:         if (!since) since = ((await c.getMessages(e, { limit: 1, reverse: true }))[0]?.date || 0) * 1000 || null;
+401:         if (l.total &amp;&amp; (l.total !== f.tg_total || since !== f.tg_since)) await this.env.DB.prepare('UPDATE flames SET tg_total=?, tg_since=? WHERE id=?').bind(l.total, since, f.id).run();
+402:       } catch (x) { if (DEAD.test(String(x?.errorMessage))) throw x; this.miss = String(x?.errorMessage || x?.message).slice(0, 80); }
+403:       await sleep(this.pause / 6);
+404:     }
+405:   }
+406:   /* Подстраховка: добираем сегодняшние сообщения, если соединение прерывалось */
+407:   async count(c) {
+408:     for (const [peer, f] of this.peers) {
+409:       const today = E.local(Date.now(), f.tz).day; if (f.last_day &gt;= today) continue;
+410:       try { for (const m of [...await c.getMessages(await c.getInputEntity(peer), { limit: 100 })].reverse()) if (m.date &amp;&amp; !m.offline &amp;&amp; !m.viaBusinessBotId &amp;&amp; E.local(m.date * 1000, f.tz).day &gt;= today - 1 &amp;&amp; E.local(m.date * 1000, f.tz).day &gt; f.last_day) await this.mark(peer, !!m.out, m.date); } catch (e) { if (DEAD.test(String(e?.errorMessage))) throw e; }
+411:       await sleep(this.pause / 6);
+412:     }
+413:   }
+414:   /* «Аня» -&gt; «Аня 🔥¹²» у контактов. Видит только владелец аккаунта */
+415:   async tagAll(c, clear) {
+416:     await this.loadPeers(); const { Api } = this.lib, r = await c.invoke(new Api.contacts.GetContacts({ hash: bigInt.zero })), have = new Set(), me = await E.getUser(this.env, this.d.uid), mine = this.d.mine ||= {}; let tagged = 0;
+417:     for (const u of r.users || []) {
+418:       const id = Number(u.id), f = this.peers.get(id); if (f) have.add(id);
+419:       /* Чужие подписи не трогаем: снимаем огонёк только там, где ставили его сами */
+420:       if (id === this.d.uid || (!f &amp;&amp; !mine[id])) continue;
+421:       const n = clear || !f ? 0 : f.last_day &gt;= E.local(Date.now(), f.tz).day - 1 ? f.streak : 0; if (n) tagged++;
+422:       const first = u.firstName || '', last = u.lastName || '', [nf, nl] = E.compose(first, last, n ? E.tagOf(n, me?.tag_num) : '', me?.tag_pos);
+423:       if (n) mine[id] = 1; else delete mine[id];
+424:       if (first === nf &amp;&amp; last === nl) continue;
+425:       await c.invoke(new Api.contacts.AddContact({ id: u, firstName: nf, lastName: nl, phone: u.phone || '', addPhonePrivacyException: false })); await sleep(this.pause);
+426:     }
+427:     const names = []; for (const id of this.peers.keys()) if (!have.has(id)) names.push((await E.getUser(this.env, id))?.first_name || 'Без имени');
+428:     this.d.tagged = tagged; this.d.skipped = names.slice(0, 10);
+429:   }
+430:   /* Огонёк рядом с собственным именем, если Business Mode не подключён */
+431:   async opName(b) {
+432:     if (this.d.stage !== 'on') return { fail: 'Сначала войдите.' };
+433:     const c = await this.client(), me = await c.getMe(), [nf, nl] = E.compose(me.firstName, me.lastName, b.tag || '', b.pos, 'Seriychik');
+434:     if (me.firstName !== nf || (me.lastName || '') !== nl) await c.invoke(new this.lib.Api.account.UpdateProfile({ firstName: nf, lastName: nl }));
+435:     return { done: true };
+436:   }
+437: }</pre>
+<h2 id="src/year.js">src/year.js</h2>
+<p>«Итоги года» и список близких. <a href="https://raw.githubusercontent.com/broot-ai/-flamiqBot/main/src/year.js">Этот же файл на GitHub</a></p>
+<pre>1: import * as E from './engine.js';
+2: import bigInt from 'big-integer';
+3: /* Итоги года. Из истории берём только дату, направление и вид сообщения. Тексты не читаем и никуда не пишем.
+4:    Готовый отчёт лежит зашифрованным рядом с сессией человека и отдаётся только ему */
+5: export const CHATS = 12, PER_CHAT = 12000, STEP = 90;
+6: /* Раздел открыт с 10 декабря по 31 января. В январе показываем прошедший год */
+7: export function season(now = Date.now()) { const d = new Date(now), m = d.getUTCMonth(), y = d.getUTCFullYear(); return m === 11 &amp;&amp; d.getUTCDate() &gt;= 10 ? y : m === 0 ? y - 1 : null; }
+8: export const start = y =&gt; Date.UTC(y, 0, 1) / 864e5;
+9: export const blank = () =&gt; ({ me: 0, voice: 0, circle: 0, photo: 0, h: Array(24).fill(0), heat: Array(366).fill(0) });
+10: export const chat = () =&gt; ({ n: 0, d: {} });
+11: export function kindOf(m) {
+12:   if (m.fwdFrom) return null; const a = m.media?.document?.attributes || [], has = (n, t) =&gt; a.some(x =&gt; x.className === n &amp;&amp; (!t || t(x)));
+13:   return has('DocumentAttributeVideo', x =&gt; x.roundMessage) ? 'circle' : has('DocumentAttributeAudio', x =&gt; x.voice) ? 'voice' : m.media?.className === 'MessageMediaPhoto' ? 'photo' : null;
+14: }
+15: /* false — сообщение уже из прошлого года, дальше можно не листать */
+16: export function add(st, c, m, y, tz) {
+17:   const t = E.local(m.date * 1000, tz), i = t.day - start(y); if (i &lt; 0) return false; if (i &gt;= 366 || new Date(t.day * 864e5).getUTCFullYear() !== y || m.action) return true;
+18:   const k = kindOf(m); c.n++; st.heat[i]++; if (k) st[k]++; if (m.out) { st.me++; st.h[Math.floor(t.min / 60)]++; } c.d[i] = (c.d[i] || 0) | (m.out ? 1 : 2); return true;
+19: }
+20: /* Дней подряд, когда написали оба */
+21: export function longest(d) { let b = 0, n = 0, p = -9; for (const i of Object.keys(d).map(Number).sort((a, b) =&gt; a - b)) { if (d[i] !== 3) continue; n = i === p + 1 ? n + 1 : 1; p = i; if (n &gt; b) b = n; } return b; }
+22: export function finish(y, st, list) {
+23:   const top = list.filter(c =&gt; c.n &gt; 0).sort((a, b) =&gt; b.n - a.n).map(c =&gt; ({ id: c.id, name: c.name, n: c.n, plus: !!c.plus, days: Object.keys(c.d).length, run: longest(c.d) })), r = top.reduce((a, c) =&gt; c.run &gt; (a?.run || 1) ? c : a, null);
+24:   let peak = 0; st.heat.forEach((v, i) =&gt; { if (v &gt; st.heat[peak]) peak = i; }); const seen = st.heat.reduce((a, v) =&gt; a + v, 0), n = top.reduce((a, c) =&gt; a + c.n, 0);
+25:   /* В очень длинных чатах просмотрена часть сообщений: свои и чужие делим в той же доле */
+26:   return { year: y, ts: Date.now(), n, me: seen ? Math.round(st.me / seen * n) : 0, plus: top.some(c =&gt; c.plus), part: n &gt; seen || top.some(c =&gt; c.plus), chats: top.length, days: st.heat.filter(Boolean).length, heat: st.heat, h: st.h, voice: st.voice, circle: st.circle, photo: st.photo, peak: { day: peak, n: st.heat[peak] }, run: r &amp;&amp; { n: r.run, name: r.name }, top: top.slice(0, 5) };
+27: }
+28: /* Кого считаем: самые частые собеседники по версии Telegram и друзья по огонькам */
+29: export async function people(c, Api, uid, flames) {
+30:   const out = new Map(), put = u =&gt; { const id = Number(u?.id); if (!id || id === uid || id === 777000 || u.bot || u.deleted || u.self || out.has(id) || !u.accessHash || out.size &gt;= CHATS) return; out.set(id, { id, h: String(u.accessHash), name: (E.compose(u.firstName, u.lastName, '')[0] || 'Друг').slice(0, 40), user: u.username || u.usernames?.find(x =&gt; x.active)?.username || null, ...chat() }); };
+31:   try { const r = await c.invoke(new Api.contacts.GetTopPeers({ correspondents: true, offset: 0, limit: 10, hash: bigInt.zero })), us = new Map((r.users || []).map(u =&gt; [Number(u.id), u])); for (const x of r.categories?.[0]?.peers || []) put(us.get(Number(x.peer?.userId))); } catch (e) { if (/AUTH|SESSION/.test(String(e?.errorMessage))) throw e; }
+32:   if (out.size &lt; 5) for (const x of await c.getDialogs({ limit: 60 })) if (x.isUser) put(x.entity);
+33:   for (const id of flames) if (!out.has(id) &amp;&amp; out.size &lt; CHATS) try { put(await c.getEntity(id)); } catch {}
+34:   return [...out.values()];
+35: }
+36: export const peerOf = (Api, x) =&gt; new Api.InputPeerUser({ userId: bigInt(x.id), accessHash: bigInt(x.h) });
+37: /* Точное число сообщений с начала года без перелистывания. Telegram отдаёт его не всегда */
+38: export async function exact(c, Api, x, y) { try { const r = await c.invoke(new Api.messages.GetHistory({ peer: peerOf(Api, x), offsetId: 0, offsetDate: Date.UTC(y, 0, 1) / 1000, addOffset: 0, limit: 1, maxId: 0, minId: 0, hash: bigInt.zero })); return r.offsetIdOffset &gt; x.n &amp;&amp; r.offsetIdOffset &lt;= r.count ? r.offsetIdOffset : null; } catch { return null; } }
+39: /* С кем человек и так общается каждый день: сколько из последних 14 дней писали оба. Берём только даты */
+40: export const SPAN = 14;
+41: export async function close(c, Api, uid, tz, pause, open = () =&gt; {}) {
+42:   const l = await people(c, Api, uid, []), today = E.local(Date.now(), tz).day, out = []; open(l.slice(0, 10).map(x =&gt; x.id));
+43:   for (const x of l.slice(0, 10)) {
+44:     const d = {}; let cur = 0, more = true, dense = false;
+45:     for (let k = 0; k &lt; 3 &amp;&amp; more; k++) { const m = await c.getMessages(peerOf(Api, x), { limit: 100, offsetId: cur }); for (const y of m) { if (!y.date || y.action) continue; const i = today - E.local(y.date * 1000, tz).day; if (i &gt;= SPAN) { more = false; break; } d[i] = (d[i] || 0) | (y.out ? 1 : 2); } if (m.length &lt; 100) more = false; cur = m.at(-1)?.id || 0; if (!cur) more = false; await new Promise(r =&gt; setTimeout(r, pause)); }
+46:     /* За 300 сообщений не дошли до конца срока: переписка очень плотная, считаем по просмотренным дням */
+47:     const seen = Object.keys(d).map(Number), both = seen.filter(i =&gt; d[i] === 3).length; if (more) dense = both &gt;= Math.max(1, Math.max(...seen));
+48:     if (dense || both &gt;= 3) out.push({ id: x.id, name: x.name, user: x.user, days: both, daily: dense || both &gt;= 11 });
+49:   }
+50:   return out.sort((a, b) =&gt; b.daily - a.daily || b.days - a.days).slice(0, 6);
+51: }
+52: /* То, что знает сам бот: доступно и тем, кто не вошёл в аккаунт */
+53: export async function own(env, me) {
+54:   const f = await env.DB.prepare("SELECT COUNT(*) n, MAX(best) b FROM flames WHERE (a=?1 OR b=?1) AND status='active' AND streak&gt;0").bind(me.id).first(), t = await env.DB.prepare("SELECT COUNT(*) n FROM gifts WHERE peer=? AND uid&lt;&gt;peer AND tree=1 AND status='sent' AND hidden=0").bind(me.id).first();
+55:   return { flames: f.n, best: f.b || 0, toys: t.n };
+56: }</pre>
+<h2 id="src/commands.js">src/commands.js</h2>
+<p>Команды с точкой. <a href="https://raw.githubusercontent.com/broot-ai/-flamiqBot/main/src/commands.js">Этот же файл на GitHub</a></p>
+<pre>1: import * as E from './engine.js';
+2: import { days, once } from './tg.js';
+3: import { botInfo, inviteUrl, appUrl, profileUrl } from './bot.js';
+4: 
+5: /* Команды через точку: работают в личных чатах у тех, кто подключил Business Mode или userbot */
+6: export const LIST = [['огонь', 'наша серия и кто сегодня писал'], ['стат', 'дни, сообщения, рекорд'], ['лёд', 'сколько осталось до заморозки'], ['зови', 'приглашение держать огонёк'], ['профиль', 'моя карточка Seriychik'], ['приложение', 'ссылка на приложение'], ['огоньки', 'сколько у меня огоньков'], ['награды', 'мои награды'], ['как', 'как это работает'], ['пинг', 'проверка связи'], ['команды', 'этот список']];
+7: const ALIAS = { лед: 'лёд', серия: 'огонь', статистика: 'стат', помощь: 'команды', ссылка: 'приложение', приложения: 'приложение' };
+8: export function parse(text) {
+9:   const m = /^\.([а-яё]+)$/i.exec(String(text || '').trim()); if (!m) return null;
+10:   const c = m[1].toLowerCase(), k = ALIAS[c] || c; return LIST.some(x =&gt; x[0] === k) ? k : null;
+11: }
+12: /* Если подключены оба режима, на одну команду отвечает только один */
+13: export const claim = (env, uid, peer, date, text) =&gt; once(env, uid, `cmd:${peer}:${date}:${parse(text)}`);
+14: export const msgs = n =&gt; { const a = n % 10, b = n % 100; return n.toLocaleString('ru-RU') + ' ' + (a === 1 &amp;&amp; b !== 11 ? 'сообщение' : a &gt; 1 &amp;&amp; a &lt; 5 &amp;&amp; (b &lt; 12 || b &gt; 14) ? 'сообщения' : 'сообщений'); };
+15: const left = m =&gt; (m &gt;= 60 ? Math.floor(m / 60) + ' ч ' : '') + m % 60 + ' мин';
+16: 
+17: export async function run(env, uid, peer, text, date) {
+18:   const cmd = parse(text), me = await E.getUser(env, uid), b = await botInfo(env); if (!cmd || !me) return null;
+19:   const open = { label: 'Открыть Seriychik', url: appUrl(b) }, invite = { label: '🔥 Зажечь огонёк', url: inviteUrl(b.username, me) };
+20:   let f = await E.pairFlame(env, uid, peer);
+21:   const none = { text: '🔥 Давай держать огонёк: пишем друг другу каждый день, и он растёт.', ...invite };
+22:   if (['огонь', 'стат', 'лёд'].includes(cmd)) {
+23:     if (!f) return none;
+24:     f = (await E.mark(env, f, uid, date * 1000, 'command')).flame;
+25:     const t = E.local(Date.now(), f.tz), done = f.last_day &gt;= t.day, was = (await env.DB.prepare('SELECT uid FROM activity WHERE flame=? AND day=?').bind(f.id, t.day).all()).results.map(x =&gt; x.uid);
+26:     if (cmd === 'огонь') return { text: f.streak ? `🔥 Наш огонёк горит ${days(f.streak)}\n${done ? 'Сегодня оба на месте.' : was.includes(peer) ? 'Ты уже здесь.' : `Жду твоё сообщение, осталось ${left(1440 - t.min)}.`}` : '🧊 Наш огонёк погас. Напиши мне, и лёд растает.', ...open };
+27:     if (cmd === 'лёд' &amp;&amp; !f.streak) return { text: '🧊 Мы уже во льду. Напиши мне, и лёд растает.', ...open };
+28:     if (cmd === 'лёд') return { text: done ? '🔥 Сегодня не замёрзнем: день засчитан.' : `🧊 До заморозки ${left(1440 - t.min)}. ${was.includes(peer) ? '' : 'Нужно твоё сообщение.'}`.trim(), ...open };
+29:     const s = await E.stats(env, f);
+30:     return { text: `📊 Мы и огонёк\n\n🔥 Серия: ${days(f.streak)}\n🏆 Рекорд: ${days(f.best)}${s.msgs ? '\n💬 ' + msgs(s.msgs) : ''}${s.days ? '\n📅 Общаемся ' + days(s.days) : ''}`, ...open };
+31:   }
+32:   if (cmd === 'зови') return f ? { text: `🔥 У нас уже есть огонёк: ${days(f.streak)}`, ...open } : none;
+33:   if (cmd === 'профиль') return { text: `👤 ${me.first_name} в Seriychik`, label: 'Открыть профиль', url: await profileUrl(env, me) };
+34:   if (cmd === 'приложение') return { text: '🔥 Seriychik — огонёк на двоих', ...open };
+35:   if (cmd === 'огоньки') { const r = await env.DB.prepare("SELECT COUNT(*) c, MAX(streak) m FROM flames WHERE (a=?1 OR b=?1) AND status='active' AND streak&gt;0").bind(uid).first(); return { text: r.c ? `🔥 Горит огоньков: ${r.c}\nСамый долгий: ${days(r.m)}` : '🔥 Пока ни одного огонька. Зажжём?', ...(r.c ? open : invite) }; }
+36:   if (cmd === 'награды') { const l = (await env.DB.prepare('SELECT n FROM awards WHERE uid=? ORDER BY n').bind(uid).all()).results; return { text: l.length ? `🏆 Мои награды: ${l.map(x =&gt; x.n).join(', ')} дней` : '🏆 Первая награда ждёт на 3 дне', ...open }; }
+37:   if (cmd === 'как') return { text: '🔥 Пишем друг другу каждый день, и огонёк горит. Замолчали — он сереет и гаснет, а наши профили замерзают 🧊', label: 'Посмотреть, как это работает', url: appUrl(b, 'how') };
+38:   if (cmd === 'пинг') return { text: '🔥 Seriychik на связи', ...open };
+39:   return { text: 'Команды Seriychik\n\n' + LIST.map(([k, d]) =&gt; `.${k} — ${d}`).join('\n'), ...open };
+40: }</pre>
+<h2 id="src/points.js">src/points.js</h2>
+<p>Счётчики сообщений по видам. <a href="https://raw.githubusercontent.com/broot-ai/-flamiqBot/main/src/points.js">Этот же файл на GitHub</a></p>
+<pre>1: import { say, app } from './tg.js';
+2: import * as E from './engine.js';
+3: import * as M from './msgs.js';
+4: /* Очки. Каждое начисление — строка с уникальным ключом, поэтому дважды за одно и то же не даём.
+5:    Очки не тратятся: набрали порог, и лёд с награды сходит. Второй путь к той же награде — серия без пропусков. */
+6: export const COST = { 3: 20, 7: 60, 14: 150, 30: 350, 50: 700, 100: 1400, 200: 2800, 365: 5000 };
+7: export const DAY = 5;
+8: /* kind — что считаем, need — сколько за день, p — очки, both — нужны оба в одном чате */
+9: export const TASKS = {
+10:   circle: { t: '5 кружочков', d: 'Отправьте друзьям с огоньком', kind: 'circle', need: 5, p: 3 },
+11:   duet: { t: 'Кружок на кружок', d: 'Отправьте друг другу хотя бы по одному', kind: 'circle', need: 2, p: 3, both: true },
+12:   voice: { t: '3 голосовых', d: 'Расскажите, как прошёл день', kind: 'voice', need: 3, p: 2 },
+13:   photo: { t: '3 фото', d: 'Покажите, что вокруг', kind: 'photo', need: 3, p: 2 },
+14:   song: { t: 'Песня для друга', d: 'Отправьте трек', kind: 'song', need: 1, p: 1 },
+15:   early: { t: 'Доброе утро', d: 'Напишите другу с 5 до 10 утра', kind: 'early', need: 1, p: 1 },
+16:   talk: { t: '50 сообщений за день', d: 'Вдвоём в одном чате', kind: 'msg', need: 50, p: 3, both: true }
+17: };
+18: /* Пересланное не считается: задание — отправить своё */
+19: export const kindOf = m =&gt; m.forward_origin ? null : m.video_note ? 'circle' : m.voice ? 'voice' : m.photo ? 'photo' : m.audio ? 'song' : null;
+20: 
+21: export async function give(env, uid, k, n) {
+22:   const r = await env.DB.prepare('INSERT OR IGNORE INTO points(uid,k,n,ts) VALUES(?,?,?,?)').bind(uid, k, n, Date.now()).run();
+23:   if (!r.meta.changes) return false;
+24:   const sum = await total(env, uid);
+25:   for (const [a, cost] of Object.entries(COST)) if (sum &gt;= cost) {
+26:     const w = await env.DB.prepare("INSERT OR IGNORE INTO awards(uid,n,flame,ts) VALUES(?,?,'',?)").bind(uid, Number(a), Date.now()).run();
+27:     if (w.meta.changes) { const me = await E.getUser(env, uid); if (me &amp;&amp; !me.blocked) await say(env, uid, M.melted((...x) =&gt; app(env, ...x), Number(a), sum)); }
+28:   }
+29:   return true;
+30: }
+31: export const total = async (env, uid) =&gt; (await env.DB.prepare('SELECT COALESCE(SUM(n),0) n FROM points WHERE uid=?').bind(uid).first()).n;
+32: 
+33: /* Несколько наблюдателей видят одно и то же сообщение, поэтому берём максимум, а по разным чатам складываем */
+34: const SEEN = 'SELECT flame, kind, MAX(n) n FROM acts WHERE uid=? AND day=? GROUP BY flame, kind';
+35: const seen = async (env, uid, day) =&gt; (await env.DB.prepare(SEEN).bind(uid, day).all()).results;
+36: /* День для заданий — по поясу огонька: так у двоих в одном чате он общий */
+37: export async function act(env, f, uid, kinds, ts, obs) {
+38:   const now = E.local(Date.now(), f.tz).day, t = E.local(ts, f.tz), peer = E.other(f, uid);
+39:   if (t.day !== now) return;
+40:   const add = { ...kinds }; if (t.min &gt;= 300 &amp;&amp; t.min &lt; 600) add.early = 1;
+41:   const l = Object.entries(add).filter(([, n]) =&gt; n &gt; 0); if (!l.length) return;
+42:   await env.DB.batch(l.map(([k, n]) =&gt; env.DB.prepare('INSERT INTO acts(uid,day,kind,flame,obs,n) VALUES(?1,?2,?3,?4,?5,?6) ON CONFLICT(uid,day,kind,flame,obs) DO UPDATE SET n=n+?6').bind(uid, now, k, f.id, obs, n)));
+43:   const mine = await seen(env, uid, now), his = add.circle || add.msg ? await seen(env, peer, now) : [];
+44:   const n = (l, k, fl) =&gt; l.filter(x =&gt; x.kind === k &amp;&amp; (!fl || x.flame === fl)).reduce((a, x) =&gt; a + x.n, 0);
+45:   for (const [id, q] of Object.entries(TASKS)) {
+46:     if (!add[q.kind]) continue; const k = `t:${id}:${now}`;
+47:     if (!q.both) { if (n(mine, q.kind) &gt;= q.need) await give(env, uid, k, q.p); continue; }
+48:     const a = n(mine, q.kind, f.id), b = n(his, q.kind, f.id);
+49:     if (a &amp;&amp; b &amp;&amp; (id === 'duet' || a + b &gt;= q.need)) for (const u of [uid, peer]) await give(env, u, k, q.p);
+50:   }
+51: }
+52: /* Для приложения и бота: сколько очков и что сделано сегодня */
+53: export async function board(env, me) {
+54:   const fl = (await env.DB.prepare("SELECT * FROM flames WHERE (a=?1 OR b=?1) AND status='active'").bind(me.id).all()).results;
+55:   const day = E.local(Date.now(), fl[0]?.tz || me.tz).day, mine = await seen(env, me.id, day);
+56:   const got = new Set((await env.DB.prepare('SELECT k FROM points WHERE uid=? AND k LIKE ?').bind(me.id, 't:%:' + day).all()).results.map(x =&gt; x.k));
+57:   const peers = new Map(); for (const f of fl) peers.set(f.id, mine.some(x =&gt; x.flame === f.id) || fl.length &lt;= 5 ? await seen(env, E.other(f, me.id), day) : []);
+58:   const c = (l, k, f) =&gt; l.filter(x =&gt; x.kind === k &amp;&amp; x.flame === f).reduce((a, x) =&gt; a + x.n, 0);
+59:   const tasks = Object.entries(TASKS).map(([id, q]) =&gt; {
+60:     let have = q.both ? Math.max(0, ...fl.map(f =&gt; { const a = c(mine, q.kind, f.id), b = c(peers.get(f.id), q.kind, f.id); return id === 'duet' ? Math.min(a, 1) + Math.min(b, 1) : a + b; })) : mine.filter(x =&gt; x.kind === q.kind).reduce((a, x) =&gt; a + x.n, 0);
+61:     const done = got.has(`t:${id}:${day}`); return { id, t: q.t, d: q.d, need: q.need, p: q.p, have: done ? q.need : Math.min(have, q.need), done };
+62:   });
+63:   return { total: await total(env, me.id), day: DAY, cost: COST, tasks };
+64: }</pre>
+<h2 id="src/engine.js">src/engine.js</h2>
+<p>Огоньки и запись отметок в базу. <a href="https://raw.githubusercontent.com/broot-ai/-flamiqBot/main/src/engine.js">Этот же файл на GitHub</a></p>
+<pre>1: import * as Grow from './grow.js';
+2: import { ANY, DEF, flameOf } from '../public/nums.js';
+3: import { rid, say, once, esc, days, app, tg } from './tg.js';
+4: import * as M from './msgs.js';
+5: import { give, DAY } from './points.js';
+6: import { giftCron } from './gifts.js';
+7: 
+8: export const MILESTONES = [3, 7, 14, 30, 50, 100, 200, 365];
+9: export const MAX_FREEZES = 2, MAX_FLAMES = 50;
+10: const LINK_LIFE = 30 * 864e5;
+11: 
+12: const fmts = new Map();
+13: export function validTz(tz) { try { new Intl.DateTimeFormat('en', { timeZone: tz }); return typeof tz === 'string' &amp;&amp; tz.length &lt; 64; } catch { return false; } }
+14: /* Номер календарного дня и минута суток в нужном часовом поясе */
+15: export function local(ts, tz) {
+16:   let f = fmts.get(tz);
+17:   if (!f) fmts.set(tz, f = new Intl.DateTimeFormat('en-US', { timeZone: tz, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric' }));
+18:   const p = {}; for (const x of f.formatToParts(ts)) p[x.type] = +x.value;
+19:   return { day: Date.UTC(p.year, p.month - 1, p.day) / 864e5, min: p.hour * 60 + p.minute };
+20: }
+21: 
+22: export const getUser = (env, id) =&gt; env.DB.prepare('SELECT * FROM users WHERE id=?').bind(id).first();
+23: export async function touchUser(env, u, alive) {
+24:   const now = Date.now();
+25:   await env.DB.prepare(`INSERT INTO users(id,first_name,username,link,link_exp,created,seen,tag_num) VALUES(?1,?2,?3,?4,?5,?6,?6,'${DEF}')
+26:     ON CONFLICT(id) DO UPDATE SET first_name=?2, username=?3, seen=?6${alive ? ', blocked=0' : ''}`)
+27:     .bind(u.id, (stripTag(u.first_name) || u.username || 'Без имени').slice(0, 64), u.username || null, rid(16), now + LINK_LIFE, now).run();
+28:   let me = await getUser(env, u.id);
+29:   if (me.link_exp &lt; now) me = await newLink(env, u.id);
+30:   return me;
+31: }
+32: export async function newLink(env, uid) {
+33:   await env.DB.prepare('UPDATE users SET link=?, link_exp=? WHERE id=?').bind(rid(16), Date.now() + LINK_LIFE, uid).run();
+34:   return getUser(env, uid);
+35: }
+36: export const byLink = (env, t) =&gt; /^[A-Za-z0-9]{16}$/.test(t || '') ? env.DB.prepare('SELECT * FROM users WHERE link=? AND link_exp&gt;?').bind(t, Date.now()).first() : null;
+37: 
+38: export const getFlame = (env, id) =&gt; env.DB.prepare('SELECT * FROM flames WHERE id=?').bind(id).first();
+39: export async function myFlame(env, id, uid) {
+40:   const f = await getFlame(env, id);
+41:   return f &amp;&amp; f.status === 'active' &amp;&amp; (f.a === uid || f.b === uid) ? f : null;
+42: }
+43: export const pairFlame = (env, x, y) =&gt; env.DB.prepare("SELECT * FROM flames WHERE a=? AND b=? AND status='active'").bind(Math.min(x, y), Math.max(x, y)).first();
+44: export const other = (f, uid) =&gt; f.a === uid ? f.b : f.a;
+45: 
+46: /* last_day — последний закрытый день: засчитанный, замороженный или потерянный.
+47:    Поэтому засчитать день D можно только из состояния last_day = D-1, и ровно один раз. */
+48: export async function settle(env, f, today) {
+49:   const miss = today - 1 - f.last_day;
+50:   if (miss &lt;= 0) return f;
+51:   const saved = f.streak &gt; 0 &amp;&amp; f.freezes &gt;= miss, lost = f.streak &gt; 0 &amp;&amp; !saved;
+52:   const r = await env.DB.prepare('UPDATE flames SET last_day=?, streak=?, freezes=? WHERE id=? AND last_day=?')
+53:     .bind(today - 1, saved ? f.streak : 0, saved ? f.freezes - miss : f.freezes, f.id, f.last_day).run();
+54:   if (r.meta.changes) {
+55:     const ins = env.DB.prepare('INSERT OR IGNORE INTO events(flame,day,kind,n,ts) VALUES(?,?,?,?,?)');
+56:     if (saved) await env.DB.batch(Array.from({ length: miss }, (_, i) =&gt; ins.bind(f.id, f.last_day + 1 + i, 'frozen', f.streak, Date.now())));
+57:     if (lost) await ins.bind(f.id, today - 1, 'lost', f.streak, Date.now()).run();
+58:     const A = (...x) =&gt; app(env, ...x);
+59:     if (saved || lost) for (const uid of [f.a, f.b]) {
+60:       const me = await getUser(env, uid), p = await getUser(env, other(f, uid));
+61:       if (me &amp;&amp; !me.blocked &amp;&amp; (me.notify || me.remind)) await say(env, uid, saved ? M.frozen(A, p?.first_name, f, f.freezes - miss) : M.lost(A, p?.first_name, f));
+62:       if (lost) await syncName(env, uid);
+63:     }
+64:   }
+65:   return advance(env, await getFlame(env, f.id), today);
+66: }
+67: 
+68: /* Первые 30 минут после полуночи вчерашний день ещё открыт: вечерние сообщения могут прийти с задержкой */
+69: export const GRACE = 30;
+70: export const due = (f, t) =&gt; f.last_day &lt; t.day - (t.min &lt; GRACE ? 2 : 1);
+71: /* Закрывает подряд все дни, где отметились оба */
+72: async function advance(env, f, today) {
+73:   for (let day = f.last_day + 1; day &lt;= today; day++) {
+74:     const up = await env.DB.prepare(`UPDATE flames SET streak=streak+1, best=MAX(best,streak+1), last_day=?1,
+75:         freezes=CASE WHEN (streak+1)%7=0 THEN MIN(${MAX_FREEZES},freezes+1) ELSE freezes END
+76:       WHERE id=?2 AND status='active' AND last_day=?1-1 AND (SELECT COUNT(*) FROM activity WHERE flame=?2 AND day=?1)=2`).bind(day, f.id).run();
+77:     if (!up.meta.changes) break;
+78:     f = await getFlame(env, f.id); await onDay(env, f, day);
+79:   }
+80:   return f;
+81: }
+82: /* Возвращает {ok, first, completed, flame}. Повторный вызов безопасен. */
+83: export async function mark(env, f, uid, ts, src) {
+84:   const t = local(Date.now(), f.tz), today = t.day, day = local(ts, f.tz).day;
+85:   if (day &gt; today || day &lt; today - 1) return { ok: false, flame: f };
+86:   f = due(f, t) ? await settle(env, f, today) : await getFlame(env, f.id);
+87:   if (!f || f.status !== 'active' || day &lt;= f.last_day) return { ok: day === today, first: false, completed: false, flame: f };
+88:   const ins = await env.DB.prepare('INSERT OR IGNORE INTO activity(flame,day,uid,src,ts) VALUES(?,?,?,?,?)').bind(f.id, day, uid, src, ts).run(), was = f.last_day;
+89:   f = await advance(env, f, today);
+90:   return { ok: true, first: ins.meta.changes === 1, completed: was &lt; day &amp;&amp; f.last_day &gt;= day, flame: f };
+91: }
+92: 
+93: async function onDay(env, f, day) {
+94:   await env.DB.prepare('INSERT OR IGNORE INTO events(flame,day,kind,n,ts) VALUES(?,?,?,?,?)').bind(f.id, day, 'day', f.streak, Date.now()).run();
+95:   if (day &lt; Grow.Y27 &amp;&amp; !f.y26) await env.DB.prepare('UPDATE flames SET y26=1 WHERE id=?').bind(f.id).run();
+96:   for (const uid of [f.a, f.b]) await give(env, uid, `d:${f.id}:${day}`, DAY);
+97:   if (MILESTONES.includes(f.streak)) {
+98:     const ins = env.DB.prepare('INSERT OR IGNORE INTO awards(uid,n,flame,ts) VALUES(?,?,?,?)');
+99:     await env.DB.batch([f.a, f.b].map(u =&gt; ins.bind(u, f.streak, f.id, Date.now())));
+100:     for (const uid of [f.a, f.b]) {
+101:       const me = await getUser(env, uid), p = await getUser(env, other(f, uid));
+102:       if (me &amp;&amp; !me.blocked &amp;&amp; await once(env, uid, `ms:${f.id}:${day}`))
+103:         await say(env, uid, M.award((...x) =&gt; app(env, ...x), p?.first_name, f));
+104:     }
+105:   }
+106:   for (const uid of [f.a, f.b]) await syncName(env, uid);
+107: }
+108: 
+109: /* Сообщения считают разные наблюдатели (Business одного, Business другого), поэтому за день берём максимум, а не сумму.
+110:    Если вошёл userbot, Telegram сам отдаёт точное число сообщений и дату первого */
+111: export const seenMsg = (env, f, day, obs) =&gt; env.DB.prepare('INSERT INTO counts(flame,day,obs,n) VALUES(?,?,?,1) ON CONFLICT(flame,day,obs) DO UPDATE SET n=n+1').bind(f.id, day, obs).run();
+112: /* «Проверьте на своём чате»: всё, что записано за последний день самого свежего огонька. Текста здесь нет, потому что его нет в базе */
+113: export async function proof(env, me) {
+114:   const l = await env.DB.prepare("SELECT v.flame, v.day FROM activity v JOIN flames f ON f.id=v.flame WHERE (f.a=?1 OR f.b=?1) AND f.status='active' ORDER BY v.day DESC, v.ts DESC LIMIT 1").bind(me.id).first(); if (!l) return { rows: [] };
+115:   const f = await getFlame(env, l.flame), peer = await getUser(env, other(f, me.id)), A = (await env.DB.prepare('SELECT uid, ts FROM activity WHERE flame=? AND day=?').bind(f.id, l.day).all()).results, K = (await env.DB.prepare('SELECT uid, kind, MAX(n) n FROM acts WHERE flame=? AND day=? GROUP BY uid, kind').bind(f.id, l.day).all()).results;
+116:   return { day: l.day, today: l.day === local(Date.now(), f.tz).day, rows: [me.id, peer?.id].filter(Boolean).map(id =&gt; ({ name: id === me.id ? null : peer.first_name || 'Друг', ts: A.find(x =&gt; x.uid === id)?.ts || null, n: Object.fromEntries(K.filter(x =&gt; x.uid === id &amp;&amp; x.kind !== 'early').map(x =&gt; [x.kind, x.n])) })) };
+117: }
+118: export async function stats(env, f) {
+119:   const c = await env.DB.prepare('SELECT SUM(m) n FROM (SELECT MAX(n) m FROM counts WHERE flame=? GROUP BY day)').bind(f.id).first();
+120:   return { msgs: f.tg_total || c?.n || 0, days: Math.max(1, Math.floor((Date.now() - (f.tg_since || f.created)) / 864e5) + 1), exact: !!f.tg_total };
+121: }
+122: export async function slugOf(env, u) {
+123:   if (u.slug) return u.slug; const s = rid(10);
+124:   await env.DB.prepare('UPDATE users SET slug=? WHERE id=? AND slug IS NULL').bind(s, u.id).run(); return (await getUser(env, u.id)).slug;
+125: }
+126: export const bySlug = (env, s) =&gt; /^[A-Za-z0-9]{10}$/.test(s || '') ? env.DB.prepare('SELECT * FROM users WHERE slug=?').bind(s).first() : null;
+127: 
+128: export async function accept(env, me, owner) {
+129:   if (owner.id === me.id) return { error: 'Это ваша собственная ссылка. Отправьте её другу.' };
+130:   const old = await pairFlame(env, me.id, owner.id);
+131:   if (old) return { flame: old, dup: true };
+132:   for (const id of [me.id, owner.id]) {
+133:     const c = await env.DB.prepare("SELECT COUNT(*) c FROM flames WHERE (a=?1 OR b=?1) AND status='active'").bind(id).first();
+134:     if (c.c &gt;= MAX_FLAMES) return { error: `Больше ${MAX_FLAMES} огоньков одновременно вести нельзя.` };
+135:   }
+136:   const fresh = await Grow.isNew(env, me);
+137:   const id = rid(12), now = Date.now(), today = local(now, owner.tz).day;
+138:   const r = await env.DB.prepare('INSERT OR IGNORE INTO flames(id,a,b,tz,last_day,created,inviter,fresh) VALUES(?,?,?,?,?,?,?,?)')
+139:     .bind(id, Math.min(me.id, owner.id), Math.max(me.id, owner.id), owner.tz, today - 1, now, owner.id, fresh ? 1 : 0).run();
+140:   let f = await pairFlame(env, me.id, owner.id);
+141:   if (!r.meta.changes) return { flame: f, dup: true };
+142:   /* Приглашение и согласие — взаимное действие, это первый день серии */
+143:   await mark(env, f, owner.id, now, 'start');
+144:   f = (await mark(env, f, me.id, now, 'start')).flame;
+145:   const got = fresh ? await Grow.reward(env, f.id, [me.id, owner.id]) : [];
+146:   await say(env, owner.id, M.lit((...x) =&gt; app(env, ...x), me.first_name, f, true, got.includes(owner.id)));
+147:   return { flame: f, gift: got.includes(me.id) };
+148: }
+149: export async function endFlame(env, f, uid) {
+150:   const r = await env.DB.prepare("UPDATE flames SET status='ended', ended=? WHERE id=? AND status='active'").bind(Date.now(), f.id).run();
+151:   if (!r.meta.changes) return;
+152:   await env.DB.prepare('DELETE FROM bios WHERE flame=?').bind(f.id).run();
+153:   const me = await getUser(env, uid), p = await getUser(env, other(f, uid));
+154:   if (p &amp;&amp; !p.blocked) await say(env, p.id, M.ended((...x) =&gt; app(env, ...x), me?.first_name, f));
+155:   await syncName(env, f.a); await syncName(env, f.b);
+156: }
+157: 
+158: /* ---- огонёк рядом с именем ---- */
+159: const DIG = ANY, TAIL = new RegExp(`\\s*🔥\\s?${DIG}\\s*$`, 'u'), HEAD = new RegExp(`^\\s*🔥\\s?${DIG}\\s*`, 'u');
+160: export const stripTag = s =&gt; String(s || '').replace(TAIL, '').replace(HEAD, '').trim();
+161: /* Вид огонька выбирает сам человек: место в имени и цифры */
+162: export const tagOf = flameOf;
+163: const cut = (s, n) =&gt; [...s].slice(0, n).join('');
+164: /* Чистые имя и фамилия + огонёк -&gt; [имя, фамилия] */
+165: export function compose(first, last, tag, pos, none = 'Друг') {
+166:   const f = stripTag(first) || none, l = stripTag(last);
+167:   if (!tag) return [f, l]; if (pos === 'start') return [tag + ' ' + cut(f, 52), l]; return [f, l ? cut(l, 52) + ' ' + tag : tag];
+168: }
+169: export const bizOf = (env, uid) =&gt; env.DB.prepare('SELECT * FROM biz WHERE uid=? AND enabled=1 ORDER BY updated DESC LIMIT 1').bind(uid).first();
+170: /* 'ok' | 'off' | 'noconn' | 'noright' | 'fail' */
+171: export async function syncName(env, uid, force) {
+172:   const me = await getUser(env, uid);
+173:   if (!me || (!me.show_name &amp;&amp; !me.name_tag &amp;&amp; !force)) return 'off';
+174:   const top = await env.DB.prepare("SELECT MAX(streak) n FROM flames WHERE (a=?1 OR b=?1) AND status='active'").bind(uid).first();
+175:   const tag = me.show_name &amp;&amp; top?.n &gt; 0 ? tagOf(top.n, me.tag_num) : '';
+176:   if ((me.name_tag || '') === tag &amp;&amp; !force) return 'ok';
+177:   const c = await bizOf(env, uid);
+178:   const viaUserbot = async () =&gt; {
+179:     const r = await (await import('./userbot.js')).ubCall(env, uid, 'name', { tag, pos: me.tag_pos });
+180:     if (!r.done) return 'fail';
+181:     await env.DB.prepare('UPDATE users SET name_tag=? WHERE id=?').bind(tag || null, uid).run(); return 'ok';
+182:   };
+183:   if (!c) return me.ub_on ? viaUserbot() : 'noconn';
+184:   const cur = await tg(env, 'getBusinessConnection', { business_connection_id: c.id });
+185:   if (!cur.ok) return 'fail';
+186:   if (!cur.result.rights?.can_edit_name) return me.ub_on ? viaUserbot() : 'noright';
+187:   const u = cur.result.user, first = u.first_name || '', last = u.last_name || '', [nf, nl] = compose(first, last, tag, me.tag_pos, 'Seriychik');
+188:   if (first !== nf || last !== nl) {
+189:     const r = await tg(env, 'setBusinessAccountName', { business_connection_id: c.id, first_name: nf, last_name: nl });
+190:     if (!r.ok) return 'fail';
+191:   }
+192:   await env.DB.prepare('UPDATE users SET name_tag=? WHERE id=?').bind(tag || null, uid).run();
+193:   return 'ok';
+194: }
+195: 
+196: /* Последний шанс: за 2 часа до полуночи огонька пишем тем, кто сегодня молчал. Не чаще раза в день, не ночью
+197:    и не следом за обычным напоминанием */
+198: const LAST = [1320, 1380];
+199: async function lastChance(env, now) {
+200:   const db = env.DB, per = new Map(), tzs = (await db.prepare("SELECT DISTINCT tz FROM flames WHERE status='active' AND streak&gt;0").all()).results;
+201:   for (const { tz } of tzs) {
+202:     const t = local(now, tz); if (t.min &lt; LAST[0] || t.min &gt;= LAST[1]) continue;
+203:     const rows = (await db.prepare(`SELECT f.id, f.streak, u.id uid, u.tz utz, p.id pid, p.first_name pname, p.username,
+204:       EXISTS(SELECT 1 FROM activity x WHERE x.flame=f.id AND x.day=?2 AND x.uid=p.id) peer,
+205:       (u.ub_on OR p.ub_on OR EXISTS(SELECT 1 FROM biz b WHERE b.uid IN (u.id,p.id) AND b.enabled=1)) auto
+206:       FROM flames f JOIN users u ON u.id IN (f.a,f.b) JOIN users p ON p.id=CASE WHEN f.a=u.id THEN f.b ELSE f.a END
+207:       WHERE f.status='active' AND f.streak&gt;0 AND f.tz=?1 AND f.last_day&lt;?2 AND u.remind=1 AND u.blocked=0
+208:       AND NOT EXISTS(SELECT 1 FROM activity x WHERE x.flame=f.id AND x.day=?2 AND x.uid=u.id)
+209:       AND NOT EXISTS(SELECT 1 FROM sent s WHERE s.uid=u.id AND (s.k='last:'||?2 OR (s.k LIKE 'rem:%' AND s.ts&gt;?3))) LIMIT 1000`).bind(tz, t.day, now - 54e5).all()).results;
+210:     for (const r of rows) { const h = local(now, r.utz).min / 60; if (h &gt;= 1 &amp;&amp; h &lt; 8) continue; const x = per.get(r.uid) || per.set(r.uid, { day: t.day, left: 1440 - t.min, l: [] }).get(r.uid); x.l.push({ id: r.id, pname: r.pname || 'Друг', username: r.username, streak: r.streak, both: !r.peer, auto: !!r.auto }); }
+211:   }
+212:   for (const [uid, x] of per) { if (!await once(env, uid, 'last:' + x.day)) continue; x.l.sort((a, b) =&gt; a.both - b.both || b.streak - a.streak); await say(env, uid, M.lastCall((...a) =&gt; app(env, ...a), x.l.slice(0, 6), Math.max(0, x.l.length - 6), x.left, x.day)); }
+213: }
+214: /* ---- по расписанию ---- */
+215: export async function cron(env) {
+216:   const now = Date.now(), db = env.DB;
+217:   const tzs = (await db.prepare("SELECT DISTINCT tz FROM flames WHERE status='active' AND streak&gt;0").all()).results;
+218:   for (const { tz } of tzs) {
+219:     const t = local(now, tz);
+220:     const due = (await db.prepare("SELECT * FROM flames WHERE status='active' AND tz=? AND last_day&lt;? AND streak&gt;0 LIMIT 200").bind(tz, t.day - (t.min &lt; GRACE ? 2 : 1)).all()).results;
+221:     for (const f of due) try { await settle(env, f, t.day); } catch (e) { console.error('settle', f.id, e.message); }
+222:   }
+223:   const utz = (await db.prepare('SELECT DISTINCT tz FROM users WHERE remind=1 AND blocked=0').all()).results;
+224:   for (const { tz } of utz) {
+225:     const h = Math.floor(local(now, tz).min / 60);
+226:     const rows = (await db.prepare(`SELECT f.*, u.id uid, p.first_name pname FROM users u JOIN flames f ON (f.a=u.id OR f.b=u.id) AND f.status='active' AND f.streak&gt;0
+227:       JOIN users p ON p.id=CASE WHEN f.a=u.id THEN f.b ELSE f.a END WHERE u.tz=? AND u.remind=1 AND u.blocked=0 AND u.remind_hour=? LIMIT 2000`).bind(tz, h).all()).results;
+228:     const per = new Map();
+229:     for (const r of rows) {
+230:       const t = local(now, r.tz);
+231:       if (r.last_day &gt;= t.day) continue;
+232:       if (await db.prepare('SELECT 1 x FROM activity WHERE flame=? AND day=? AND uid=?').bind(r.id, t.day, r.uid).first()) continue;
+233:       if (!per.has(r.uid)) per.set(r.uid, []);
+234:       per.get(r.uid).push({ ...r, left: 1440 - t.min, day: t.day });
+235:     }
+236:     for (const [uid, l] of per) {
+237:       if (!await once(env, uid, 'rem:' + local(now, tz).day)) continue;
+238:       l.sort((x, y) =&gt; y.streak - x.streak);
+239:       const top = l.slice(0, 8);
+240:       await say(env, uid, M.remind((...x) =&gt; app(env, ...x), top, Math.max(0, l.length - 8), l[0].left));
+241:     }
+242:   }
+243:   await lastChance(env, now).catch(e =&gt; console.error('last', e.message));
+244:   await (await import('./live.js')).liveCron(env).catch(e =&gt; console.error('live', e.message));
+245:   await giftCron(env).catch(e =&gt; console.error('gifts', e.message));
+246:   if (env.USERBOT) {
+247:     const late = (await db.prepare('SELECT id FROM users WHERE ub_on=1 AND COALESCE(ub_seen,0)&lt;? LIMIT 50').bind(now - 40 * 6e4).all()).results;
+248:     if (late.length) { const { ubCall } = await import('./userbot.js'); for (const u of late) await ubCall(env, u.id, 'wake').catch(e =&gt; console.warn('wake', e.message)); }
+249:   }
+250:   await db.batch([db.prepare('DELETE FROM updates WHERE ts&lt;?').bind(now - 3 * 864e5), db.prepare('DELETE FROM sent WHERE ts&lt;?').bind(now - 14 * 864e5), db.prepare('DELETE FROM acts WHERE day&lt;?').bind(Math.floor(now / 864e5) - 7), db.prepare('DELETE FROM cards WHERE ts&lt;?').bind(now - 7 * 864e5)]);
+251: }</pre>
+<h2 id="src/admin.js">src/admin.js</h2>
+<p>Админка: что видит владелец. <a href="https://raw.githubusercontent.com/broot-ai/-flamiqBot/main/src/admin.js">Этот же файл на GitHub</a></p>
+<pre>1: /* Админка владельца: люди и огоньки. Переписку, телефоны и сессии не показывает: их здесь нет */
+2: const PER = 30;
+3: const PAIR = `f.id, f.streak, f.best, f.status, f.created, f.last_day, f.ended, f.tz, a.id aid, a.first_name aname, a.username auser, a.ub_on aub, EXISTS(SELECT 1 FROM biz WHERE uid=a.id AND enabled=1) abz, b.id bid, b.first_name bname, b.username buser, b.ub_on bub, EXISTS(SELECT 1 FROM biz WHERE uid=b.id AND enabled=1) bbz
+4:   FROM flames f LEFT JOIN users a ON a.id=f.a LEFT JOIN users b ON b.id=f.b`;
+5: /* Поиск по username, имени или ID. SQLite не знает регистр кириллицы, поэтому проверяем варианты */
+6: function find(q, t) {
+7:   q = String(q || '').trim().replace(/^(https?:\/\/)?t\.me\//i, '').replace(/^@/, '').slice(0, 64); if (!q) return null;
+8:   const like = s =&gt; '%' + s.replace(/[\\%_]/g, '\\$&amp;') + '%', low = q.toLowerCase(), vars = [...new Set([q, low, low[0].toUpperCase() + low.slice(1), q.toUpperCase()])];
+9:   const sql = [`${t}.username LIKE ? ESCAPE '\\'`, ...vars.map(() =&gt; `${t}.first_name LIKE ? ESCAPE '\\'`)], val = [like(q), ...vars.map(like)];
+10:   if (/^\d{4,}$/.test(q)) { sql.push(`${t}.id = ?`); val.push(Number(q)); }
+11:   return { sql: '(' + sql.join(' OR ') + ')', val };
+12: }
+13: import { tg } from './tg.js';
+14: import { report } from './grow.js';
+15: export async function admin(env, path, q, json, bad) {
+16:   const db = env.DB, page = Math.max(0, Math.min(1000, Number(q.get('page')) || 0)), all = async (s, v = []) =&gt; (await db.prepare(s).bind(...v).all()).results;
+17:   if (path === 'stats') {
+18:     const d = Date.now() - 864e5, w = Date.now() - 7 * 864e5;
+19:     const s = await db.prepare(`SELECT (SELECT COUNT(*) FROM gifts WHERE status='sent' AND tree=0) gifts, (SELECT COUNT(*) FROM gifts WHERE status='sent' AND tree=1) toys, (SELECT COUNT(*) FROM users) users, (SELECT COUNT(*) FROM users WHERE created&gt;?1) fresh, (SELECT COUNT(*) FROM users WHERE seen&gt;?1) day, (SELECT COUNT(*) FROM users WHERE seen&gt;?2) week, (SELECT COUNT(*) FROM users WHERE blocked=1) blocked,
+20:       (SELECT COUNT(*) FROM flames WHERE status='active' AND streak&gt;0) burning, (SELECT COUNT(*) FROM flames WHERE status='active' AND streak=0) frozen, (SELECT COALESCE(MAX(streak),0) FROM flames WHERE status='active') longest, (SELECT COUNT(DISTINCT uid) FROM biz WHERE enabled=1) biz, (SELECT COUNT(*) FROM users WHERE ub_on=1) ub`).bind(d, w).first(), r = await tg(env, 'getMyStarBalance');
+21:     return json({ ...s, stars: r.ok ? r.result.amount ?? 0 : null });
+22:   }
+23:   if (path === 'grow') return json(await report(env));
+24:   if (path === 'users') {
+25:     const f = find(q.get('q'), 'u'), by = { new: 'u.created DESC', seen: 'COALESCE(u.seen,0) DESC', top: 'top DESC, u.created DESC' }[q.get('sort')] || 'u.created DESC';
+26:     const rows = await all(`SELECT u.id, u.first_name name, u.username, u.created, u.seen, u.blocked, u.ub_on, EXISTS(SELECT 1 FROM biz WHERE uid=u.id AND enabled=1) biz,
+27:       (SELECT COUNT(*) FROM flames WHERE (a=u.id OR b=u.id) AND status='active') flames, COALESCE((SELECT MAX(streak) FROM flames WHERE (a=u.id OR b=u.id) AND status='active'),0) top
+28:       FROM users u ${f ? 'WHERE ' + f.sql : ''} ORDER BY ${by}, u.id LIMIT ${PER + 1} OFFSET ${page * PER}`, f?.val);
+29:     return json({ rows: rows.slice(0, PER), more: rows.length &gt; PER });
+30:   }
+31:   if (path === 'flames') {
+32:     const a = find(q.get('q'), 'a'), b = find(q.get('q'), 'b');
+33:     const rows = await all(`SELECT ${PAIR} WHERE f.status='active' ${a ? `AND (${a.sql} OR ${b.sql})` : ''} ORDER BY f.streak DESC, f.created DESC, f.id LIMIT ${PER + 1} OFFSET ${page * PER}`, a ? [...a.val, ...b.val] : []);
+34:     return json({ rows: rows.slice(0, PER), more: rows.length &gt; PER });
+35:   }
+36:   if (path === 'user') {
+37:     const id = Number(q.get('id')), u = await db.prepare(`SELECT id, first_name name, username, tz, created, seen, blocked, ub_on, show_name, EXISTS(SELECT 1 FROM biz WHERE uid=users.id AND enabled=1) biz FROM users WHERE id=?`).bind(id).first();
+38:     if (!u) return bad('Человек не найден. Возможно, он удалил аккаунт.', 404);
+39:     return json({ ...u, awards: (await all('SELECT n FROM awards WHERE uid=? ORDER BY n', [id])).map(x =&gt; x.n), flames: await all(`SELECT ${PAIR} WHERE f.a=?1 OR f.b=?1 ORDER BY f.status='active' DESC, f.streak DESC, f.created DESC LIMIT 100`, [id]) });
+40:   }
+41:   return bad('Нет такого адреса.', 404);
+42: }</pre>
+<h2 id="src/live.js">src/live.js</h2>
+<p>Описание профиля, поздравления, эмодзи-статус. <a href="https://raw.githubusercontent.com/broot-ai/-flamiqBot/main/src/live.js">Этот же файл на GitHub</a></p>
+<pre>1: import { tg, say, once, emojis, app, days } from './tg.js';
+2: import * as E from './engine.js';
+3: import * as M from './msgs.js';
+4: /* То, что видно вне приложения: живой эмодзи-статус, папка, огонёк в описании, поздравление в полночь.
+5:    Всё выключено, пока человек не включит сам */
+6: 
+7: /* ---- живой эмодзи-статус: по самому долгому огоньку. Ставит бот с разрешения человека, вход в аккаунт не нужен ---- */
+8: export const EVENING = 1080; /* с 18:00 по времени огонька */
+9: export async function wantStatus(env, uid, now = Date.now()) {
+10:   const f = await env.DB.prepare("SELECT * FROM flames WHERE (a=?1 OR b=?1) AND status='active' ORDER BY streak DESC, created LIMIT 1").bind(uid).first(); if (!f) return '';
+11:   const t = E.local(now, f.tz); if (!f.streak || f.last_day &lt; t.day - 2) return 'ice';
+12:   return f.last_day &lt; t.day &amp;&amp; t.min &gt;= EVENING ? 'kidsad' : 'kid';
+13: }
+14: const putStatus = (env, uid, id) =&gt; tg(env, 'setUserEmojiStatus', { user_id: uid, emoji_status_custom_emoji_id: id });
+15: export async function syncStatus(env, u, first) {
+16:   const k = await wantStatus(env, u.id); if (!first &amp;&amp; k === (u.live_k ?? null)) return null;
+17:   const { pack } = await emojis(env), id = k ? pack.ids?.[k] : ''; if (id == null) return first ? 'Набор эмодзи ещё создаётся. Попробуйте через пару минут.' : null;
+18:   const r = await putStatus(env, u.id, id);
+19:   if (r.ok) { await env.DB.prepare('UPDATE users SET live=1, live_k=? WHERE id=?').bind(k, u.id).run(); return null; }
+20:   const d = String(r.description || ''), prem = /premium/i.test(d), no = prem || r.error_code === 403 || /permission|access|denied/i.test(d);
+21:   if (no || first) await env.DB.prepare('UPDATE users SET live=0, live_k=NULL WHERE id=?').bind(u.id).run();
+22:   const why = prem ? 'Для эмодзи-статуса нужен Telegram Premium.' : no ? 'Telegram не разрешает боту менять ваш статус. Включите ещё раз и нажмите «Разрешить».' : 'Telegram не поставил статус. Попробуйте позже.';
+23:   if (no &amp;&amp; !first) await say(env, u.id, 'Живой эмодзи-статус выключился. ' + why, [[app(env, 'Открыть профиль', '?tab=me')]]);
+24:   if (!no) console.warn('status', r.error_code, d); return why;
+25: }
+26: export async function setStatus(env, me, on) {
+27:   if (on) return syncStatus(env, me, true);
+28:   await env.DB.prepare('UPDATE users SET live=0, live_k=NULL WHERE id=?').bind(me.id).run(); if (me.live) await putStatus(env, me.id, ''); return null;
+29: }
+30: export async function liveCron(env) {
+31:   for (const u of (await env.DB.prepare('SELECT * FROM users WHERE live=1').all()).results) await syncStatus(env, u).catch(e =&gt; console.warn('status', e.message));
+32: }
+33: 
+34: /* ---- огонёк в описании: друг разрешает точный текст, отозвать можно в любой момент ---- */
+35: export const bioLine = (n, label) =&gt; `🔥 ${days(n)} с ${label}`;
+36: export const cleanLabel = s =&gt; String(s || '').replace(/[\p{C}·&lt;&gt;@/]/gu, ' ').replace(/\s+/g, ' ').trim();
+37: export const bioOf = (env, uid) =&gt; env.DB.prepare('SELECT * FROM bios WHERE uid=?').bind(uid).first();
+38: const nudge = async (env, uid) =&gt; { const u = await E.getUser(env, uid); if (u?.ub_on) await (await import('./userbot.js')).ubCall(env, uid, 'bio').catch(e =&gt; console.warn('bio', e.message)); };
+39: export async function askBio(env, me, fid, label) {
+40:   const f = await E.myFlame(env, String(fid || ''), me.id); if (!f || !f.streak) return 'Выберите друга, с которым горит огонёк.';
+41:   label = cleanLabel(label); if (!label || [...label].length &gt; 24) return 'Впишите имя друга, до 24 символов.'; const peer = E.other(f, me.id), day = Math.floor(Date.now() / 864e5);
+42:   let free = false; for (let i = 0; i &lt; 2 &amp;&amp; !free; i++) free = await once(env, me.id, `bio:${peer}:${day}:${i}`); if (!free) return 'Сегодня вы уже спрашивали дважды. Попробуйте завтра.';
+43:   const ts = Date.now(); await env.DB.prepare('INSERT INTO bios(uid,peer,flame,label,ok,ts) VALUES(?1,?2,?3,?4,0,?5) ON CONFLICT(uid) DO UPDATE SET peer=?2, flame=?3, label=?4, ok=0, ts=?5').bind(me.id, peer, f.id, label, ts).run();
+44:   await nudge(env, me.id); /* прежний текст, если был, убираем */
+45:   await say(env, peer, M.bioAsk((...x) =&gt; app(env, ...x), me.first_name, bioLine(f.streak, label), me.id, ts.toString(36))); return null;
+46: }
+47: /* Ответ друга. ts — отметка запроса: старая кнопка не разрешит новый текст */
+48: export async function answerBio(env, me, uid, ok, ts) {
+49:   const r = await env.DB.prepare('SELECT * FROM bios WHERE uid=? AND peer=?').bind(uid, me.id).first(); if (!r || (ts &amp;&amp; r.ts.toString(36) !== ts)) return null;
+50:   if (ok) await env.DB.prepare('UPDATE bios SET ok=1 WHERE uid=? AND ts=?').bind(uid, r.ts).run(); else await env.DB.prepare('DELETE FROM bios WHERE uid=? AND ts=?').bind(uid, r.ts).run();
+51:   if (!!r.ok !== ok || !ok) { await nudge(env, uid); if (ok || !r.ok) await say(env, uid, M.bioAnswer((...x) =&gt; app(env, ...x), me.first_name, ok)); } return r;
+52: }
+53: export async function dropBio(env, uid) { await env.DB.prepare('DELETE FROM bios WHERE uid=?').bind(uid).run(); await nudge(env, uid); }
+54: 
+55: /* ---- поздравление: полночь с 31 декабря на 1 января по часам отправителя ---- */
+56: export function newYear(tz, now = Date.now()) {
+57:   const d = new Date(E.local(now, tz).day * 864e5), g = Date.UTC(d.getUTCFullYear() + 1, 0, 1), t = E.local(g, tz), at = g - ((t.day * 1440 + t.min) * 6e4 - g);
+58:   return { at, open: d.getUTCMonth() === 11 &amp;&amp; at - now &gt; 3 * 6e4 };
+59: }
+60: export async function greet(env, me, text, ids) {
+61:   if (!me.ub_on) return 'Сначала войдите в аккаунт.'; const { at, open } = newYear(me.tz); if (!open) return 'Запланировать можно с 1 по 31 декабря.';
+62:   text = String(text || '').replace(/\r/g, '').trim(); if (!text) return 'Напишите поздравление.'; if (text.length &gt; 1000) return 'Слишком длинно: до 1000 символов.';
+63:   const list = []; for (const id of [...new Set(Array.isArray(ids) ? ids.map(String) : [])].slice(0, 30)) { const f = await E.myFlame(env, id, me.id); if (f) { const p = await E.getUser(env, E.other(f, me.id)); if (p) list.push({ peer: p.id, name: p.first_name || 'друг' }); } }
+64:   if (!list.length) return 'Выберите, кого поздравить.';
+65:   const r = await (await import('./userbot.js')).ubCall(env, me.id, 'greet', { text, list, at }); if (r.fail) return r.fail;
+66:   await env.DB.prepare('UPDATE users SET greet_at=?, greet_n=? WHERE id=?').bind(at, r.sent, me.id).run(); return { sent: r.sent, missed: r.missed };
+67: }
+68: export async function ungreet(env, me) {
+69:   const r = await (await import('./userbot.js')).ubCall(env, me.id, 'ungreet'); if (r.fail) return r.fail;
+70:   await env.DB.prepare('UPDATE users SET greet_at=NULL, greet_n=0 WHERE id=?').bind(me.id).run(); return null;
+71: }
+72: 
+73: /* Что показать в профиле */
+74: export async function extras(env, me) {
+75:   const b = await env.DB.prepare('SELECT b.*, u.first_name name FROM bios b JOIN users u ON u.id=b.peer WHERE b.uid=?').bind(me.id).first(), ny = newYear(me.tz);
+76:   const asks = (await env.DB.prepare('SELECT b.uid, b.label, b.ok, b.ts, u.first_name name, f.streak FROM bios b JOIN users u ON u.id=b.uid JOIN flames f ON f.id=b.flame WHERE b.peer=? ORDER BY b.ok, b.ts DESC').bind(me.id).all()).results;
+77:   return { live: !!me.live, folder: !!me.folder, bio: b &amp;&amp; { name: b.name, label: b.label, ok: !!b.ok, flame: b.flame }, asks: asks.map(a =&gt; ({ uid: a.uid, name: a.name, ok: !!a.ok, ts: a.ts.toString(36), line: bioLine(a.streak, a.label) })), greet: me.greet_at &gt; Date.now() ? { n: me.greet_n } : null, ny };
+78: }</pre>
+<h2 id="migrations">migrations</h2>
+<pre>-- migrations/0001_init.sql
+CREATE TABLE IF NOT EXISTS users (id INTEGER PRIMARY KEY, first_name TEXT NOT NULL DEFAULT '', username TEXT, tz TEXT NOT NULL DEFAULT 'Europe/Moscow', tz_set INTEGER NOT NULL DEFAULT 0, remind INTEGER NOT NULL DEFAULT 1, remind_hour INTEGER NOT NULL DEFAULT 20, notify INTEGER NOT NULL DEFAULT 1, show_name INTEGER NOT NULL DEFAULT 0, name_tag TEXT, link TEXT NOT NULL UNIQUE, link_exp INTEGER NOT NULL, ub_hash TEXT UNIQUE, ub_seen INTEGER, blocked INTEGER NOT NULL DEFAULT 0, created INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS flames (id TEXT PRIMARY KEY, a INTEGER NOT NULL, b INTEGER NOT NULL, tz TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'active', streak INTEGER NOT NULL DEFAULT 0, best INTEGER NOT NULL DEFAULT 0, last_day INTEGER NOT NULL, freezes INTEGER NOT NULL DEFAULT 1, created INTEGER NOT NULL, ended INTEGER, CHECK (a &lt; b));
+CREATE UNIQUE INDEX IF NOT EXISTS flames_pair ON flames(a, b) WHERE status = 'active';
+CREATE INDEX IF NOT EXISTS flames_b ON flames(b, status);
+CREATE INDEX IF NOT EXISTS flames_due ON flames(status, tz, last_day);
+CREATE TABLE IF NOT EXISTS activity (flame TEXT NOT NULL, day INTEGER NOT NULL, uid INTEGER NOT NULL, src TEXT NOT NULL, ts INTEGER NOT NULL, PRIMARY KEY (flame, day, uid)) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS events (flame TEXT NOT NULL, day INTEGER NOT NULL, kind TEXT NOT NULL, n INTEGER NOT NULL DEFAULT 0, ts INTEGER NOT NULL, PRIMARY KEY (flame, day, kind)) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS awards (uid INTEGER NOT NULL, n INTEGER NOT NULL, flame TEXT NOT NULL, ts INTEGER NOT NULL, PRIMARY KEY (uid, n)) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS biz (id TEXT PRIMARY KEY, uid INTEGER NOT NULL, enabled INTEGER NOT NULL, rights TEXT NOT NULL DEFAULT '{}', seen INTEGER, updated INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS biz_uid ON biz(uid);
+CREATE TABLE IF NOT EXISTS sent (uid INTEGER NOT NULL, k TEXT NOT NULL, ts INTEGER NOT NULL, PRIMARY KEY (uid, k)) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS updates (id INTEGER PRIMARY KEY, ts INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT NOT NULL) WITHOUT ROWID;
+
+-- migrations/0002_userbot.sql
+ALTER TABLE users ADD COLUMN ub_on INTEGER NOT NULL DEFAULT 0;
+
+-- migrations/0003_stories.sql
+ALTER TABLE users ADD COLUMN slug TEXT;
+CREATE UNIQUE INDEX IF NOT EXISTS users_slug ON users(slug);
+ALTER TABLE flames ADD COLUMN tg_total INTEGER;
+ALTER TABLE flames ADD COLUMN tg_since INTEGER;
+CREATE TABLE IF NOT EXISTS counts (flame TEXT NOT NULL, day INTEGER NOT NULL, obs TEXT NOT NULL, n INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (flame, day, obs)) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS cards (id TEXT PRIMARY KEY, uid INTEGER NOT NULL, data BLOB NOT NULL, ts INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS cards_ts ON cards(ts);
+
+-- migrations/0004_admin.sql
+ALTER TABLE users ADD COLUMN seen INTEGER;
+CREATE INDEX IF NOT EXISTS users_name ON users(username COLLATE NOCASE);
+
+-- migrations/0005_promo.sql
+ALTER TABLE users ADD COLUMN ub_skip INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE users ADD COLUMN promo INTEGER;
+
+-- migrations/0006_tag_style.sql
+ALTER TABLE users ADD COLUMN tag_pos TEXT NOT NULL DEFAULT 'end';
+ALTER TABLE users ADD COLUMN tag_num TEXT NOT NULL DEFAULT 'sup';
+
+-- migrations/0007_points.sql
+CREATE TABLE IF NOT EXISTS points (uid INTEGER NOT NULL, k TEXT NOT NULL, n INTEGER NOT NULL, ts INTEGER NOT NULL, PRIMARY KEY (uid, k)) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS acts (uid INTEGER NOT NULL, day INTEGER NOT NULL, kind TEXT NOT NULL, flame TEXT NOT NULL, obs TEXT NOT NULL, n INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (uid, day, kind, flame, obs)) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS acts_day ON acts(day);
+CREATE TABLE IF NOT EXISTS gifts (id TEXT PRIMARY KEY, uid INTEGER NOT NULL, peer INTEGER NOT NULL, flame TEXT NOT NULL, gift TEXT NOT NULL, stars INTEGER NOT NULL, text TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'new', charge TEXT UNIQUE, created INTEGER NOT NULL, updated INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS gifts_uid ON gifts(uid, created);
+CREATE INDEX IF NOT EXISTS gifts_status ON gifts(status, updated);
+CREATE TABLE IF NOT EXISTS gift_files (id TEXT PRIMARY KEY, type TEXT NOT NULL, data BLOB NOT NULL);
+INSERT OR IGNORE INTO points(uid,k,n,ts) SELECT f.a, 'd:' || e.flame || ':' || e.day, 5, e.ts FROM events e JOIN flames f ON f.id=e.flame WHERE e.kind='day';
+INSERT OR IGNORE INTO points(uid,k,n,ts) SELECT f.b, 'd:' || e.flame || ':' || e.day, 5, e.ts FROM events e JOIN flames f ON f.id=e.flame WHERE e.kind='day';
+INSERT OR IGNORE INTO awards(uid,n,flame,ts) SELECT uid, 3, '', unixepoch()*1000 FROM points GROUP BY uid HAVING SUM(n)&gt;=20;
+
+-- migrations/0008_tree.sql
+ALTER TABLE gifts ADD COLUMN tree INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE gifts ADD COLUMN anon INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE gifts ADD COLUMN hidden INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE gifts ADD COLUMN a REAL;
+ALTER TABLE gifts ADD COLUMN y REAL;
+ALTER TABLE gifts ADD COLUMN e TEXT;
+ALTER TABLE gifts ADD COLUMN kind TEXT;
+CREATE INDEX IF NOT EXISTS gifts_tree ON gifts(peer, tree, status, updated);
+
+-- migrations/0009_mail.sql
+CREATE TABLE mailings (id TEXT PRIMARY KEY, uid INTEGER NOT NULL, method TEXT NOT NULL, body TEXT NOT NULL, title TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'draft', total INTEGER NOT NULL DEFAULT 0, sent INTEGER NOT NULL DEFAULT 0, failed INTEGER NOT NULL DEFAULT 0, cursor INTEGER NOT NULL DEFAULT 0, lock INTEGER NOT NULL DEFAULT 0, created INTEGER NOT NULL, done INTEGER);
+CREATE INDEX mailings_status ON mailings(status);
+
+-- migrations/0010_shop.sql
+CREATE TABLE shop (id TEXT PRIMARY KEY, price INTEGER, off INTEGER NOT NULL DEFAULT 0, nft INTEGER NOT NULL DEFAULT 0, name TEXT, ready INTEGER NOT NULL DEFAULT 0, tries INTEGER NOT NULL DEFAULT 0, next INTEGER NOT NULL DEFAULT 0, created INTEGER NOT NULL);
+INSERT INTO shop(id,price,nft,name,created) VALUES ('SantaHat-7',100,1,'Шапка Санты',1),('SnowGlobe-7',100,1,'Снежный шар',2),('GingerCookie-7',100,1,'Печенье',3),('AstralShard-7',100,1,'Кристалл',4),('EternalRose-7',100,1,'Вечная роза',5),('DiamondRing-7',100,1,'Кольцо',6),('PreciousPeach-7',100,1,'Персик',7);
+
+-- migrations/0011_refs.sql
+CREATE TABLE refs (uid INTEGER PRIMARY KEY, by INTEGER NOT NULL, k TEXT NOT NULL DEFAULT '', ts INTEGER NOT NULL);
+CREATE INDEX refs_by ON refs(by);
+
+-- migrations/0012_look.sql
+-- Вид общего огонька: персонаж, цвет и имя. Один на двоих, менять может любой
+ALTER TABLE flames ADD COLUMN skin TEXT NOT NULL DEFAULT 'std';
+ALTER TABLE flames ADD COLUMN hue TEXT NOT NULL DEFAULT 'fire';
+ALTER TABLE flames ADD COLUMN title TEXT;
+
+-- migrations/0013_trees.sql
+ALTER TABLE users ADD COLUMN tree_pub INTEGER NOT NULL DEFAULT 0;
+CREATE INDEX IF NOT EXISTS users_tree_pub ON users(tree_pub) WHERE tree_pub=1;
+
+-- migrations/0014_map.sql
+-- Наряд и фон общего огонька. Открываются по лучшей серии пары
+ALTER TABLE flames ADD COLUMN wear TEXT;
+ALTER TABLE flames ADD COLUMN bg TEXT;
+
+-- migrations/0015_live.sql
+ALTER TABLE users ADD COLUMN live INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE users ADD COLUMN live_k TEXT;
+ALTER TABLE users ADD COLUMN folder INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE users ADD COLUMN greet_at INTEGER;
+ALTER TABLE users ADD COLUMN greet_n INTEGER NOT NULL DEFAULT 0;
+CREATE TABLE IF NOT EXISTS bios (uid INTEGER PRIMARY KEY, peer INTEGER NOT NULL, flame TEXT NOT NULL, label TEXT NOT NULL, ok INTEGER NOT NULL DEFAULT 0, ts INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS bios_peer ON bios(peer);
+
+-- migrations/0016_grow.sql
+ALTER TABLE flames ADD COLUMN y26 INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE flames ADD COLUMN inviter INTEGER;
+ALTER TABLE flames ADD COLUMN fresh INTEGER NOT NULL DEFAULT 0;
+UPDATE flames SET y26=1 WHERE best&gt;0;
+CREATE TABLE IF NOT EXISTS unlocks (uid INTEGER NOT NULL, k TEXT NOT NULL, flame TEXT NOT NULL, ts INTEGER NOT NULL, PRIMARY KEY (uid, k)) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS invsent (uid INTEGER NOT NULL, day INTEGER NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (uid, day)) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS invopen (uid INTEGER NOT NULL, peer INTEGER NOT NULL, ts INTEGER NOT NULL, PRIMARY KEY (uid, peer)) WITHOUT ROWID;
+
+-- migrations/0017_zov.sql
+ALTER TABLE users ADD COLUMN nomail INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE users ADD COLUMN mailed INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE mailings ADD COLUMN seg TEXT NOT NULL DEFAULT 'all';</pre>
+</body></html>

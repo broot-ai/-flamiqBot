@@ -533,3 +533,7 @@ test('именная ссылка: ?startapp=zhama считает новых з�
   await came(t.env, await U(2), 'zhama'); await came(t.env, await U(3), 'rt_Zhama'); await came(t.env, await U(4), 'trust'); await came(t.env, await U(1), 'zhama'); at('2026-12-26T10:30:00Z'); await came(t.env, await U(5), 'zhama');
   assert.deepEqual(raw.prepare('SELECT uid, by, k FROM refs ORDER BY uid').all().map(x => [Number(x.uid), Number(x.by), x.k]), [[2, 1, 'fire'], [3, 1, 'tree']]);
 });
+
+test('страница с кодом совпадает с кодом', async () => {
+  const { page } = await import('../scripts/code.mjs'), { readFileSync } = await import('node:fs'); assert.equal(readFileSync(new URL('../public/code.html', import.meta.url), 'utf8'), page(), 'запустите node scripts/code.mjs');
+});
