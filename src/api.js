@@ -268,7 +268,7 @@ export async function api(env, req, url, later = p => p) {
       return r.fail ? bad(r.fail) : json(r);
     }
     case 'shield': {
-      if (!me.ub_on) return json({ stage: 'none' }); if (!['view', 'on', 'check', 'kick', 'test', 'forgot', 'keep', 'nowin', 'auto', 'mine', 'window', 'friend', 'off'].includes(body.do)) return bad('Неизвестное действие.');
+      if (!me.ub_on) return json({ stage: 'none' }); if (!['view', 'on', 'check', 'kick', 'test', 'forgot', 'keep', 'nowin', 'auto', 'mine', 'window', 'friend', 'fk', 'off'].includes(body.do)) return bad('Неизвестное действие.');
       const r = await ubCall(env, me.id, 'shield', { do: body.do, pin: String(body.pin || '').slice(0, 12), id: body.id == null ? null : String(body.id).slice(0, 40), on: body.on === true, auto: body.auto === true, tz: me.tz }); return r.fail ? bad(r.fail) : json(r.shield || { stage: 'none' });
     }
     case 'delete': {
