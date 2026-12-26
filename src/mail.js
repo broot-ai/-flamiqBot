@@ -1,6 +1,7 @@
 /* Рассылка: картинка, текст и кнопки на выбор. Сначала письмо приходит самому владельцу, и всем уходит ровно оно */
 import { tg, say, esc, rid, buttons, paint, emojis, days } from './tg.js';
 import { KEYS, placeQuery } from '../public/places.js';
+import { GIFS } from '../public/zov.js';
 const PART = 40, LOCK = 12e4, REST = 20 * 36e5, BASE = 'blocked=0 AND notify=1 AND nomail=0';
 const PLACES = Object.fromEntries(KEYS.map(k => [k, placeQuery(k)]));
 /* Кому пишем. Кто получал письмо за последние 20 часов, в категорию не попадает: иначе человек из двух категорий получит два подряд */
@@ -47,12 +48,15 @@ async function photo(env, uid, body, bytes) {
 }
 /* Проба: письмо приходит владельцу и запоминается ровно в том виде, в каком дошло */
 export async function draft(env, uid, x) {
-  let pic = null; if (x.pic) { try { pic = Uint8Array.from(atob(String(x.pic).replace(/^data:image\/jpeg;base64,/, '')), c => c.charCodeAt(0)); } catch {} if (!pic?.length || pic.length > 5e6 || pic[0] !== 0xff || pic[1] !== 0xd8) return { error: 'Картинка не подошла. Выберите другую.' }; }
-  const m = build(env, (await emojis(env)).map, { ...x, pic }); if (m.error) return m;
-  let r, body; for (body of m.tries) { const mine = await fill(env, uid, body); r = pic ? await photo(env, uid, mine, pic) : await tg(env, 'sendMessage', { chat_id: uid, ...mine }); if (r.ok || r.error_code !== 400) break; }
+  /* Гифка только из своего набора, по названию */
+  const gif = Object.hasOwn(GIFS, String(x.gif || '')) ? env.PUBLIC_URL + GIFS[x.gif] : null;
+  let pic = null; if (x.pic && !gif) { try { pic = Uint8Array.from(atob(String(x.pic).replace(/^data:image\/jpeg;base64,/, '')), c => c.charCodeAt(0)); } catch {} if (!pic?.length || pic.length > 5e6 || pic[0] !== 0xff || pic[1] !== 0xd8) return { error: 'Картинка не подошла. Выберите другую.' }; }
+  const m = build(env, (await emojis(env)).map, { ...x, pic: pic || gif }); if (m.error) return m;
+  let r, body; for (body of m.tries) { const mine = await fill(env, uid, body); r = gif ? await tg(env, 'sendAnimation', { chat_id: uid, animation: gif, ...mine }) : pic ? await photo(env, uid, mine, pic) : await tg(env, 'sendMessage', { chat_id: uid, ...mine }); if (r.ok || r.error_code !== 400) break; }
   if (!r.ok) return { error: r.error_code === 403 ? 'Сначала откройте чат с ботом и нажмите «Запустить».' : 'Telegram не принял сообщение: ' + String(r.description || '').slice(0, 140) };
   if (pic) { const f = r.result.photo?.at(-1)?.file_id; if (!f) return { error: 'Telegram не сохранил картинку. Попробуйте ещё раз.' }; body = { photo: f, ...body }; }
-  const id = rid(12); await env.DB.batch([env.DB.prepare("DELETE FROM mailings WHERE uid=? AND status='draft'").bind(uid), env.DB.prepare('INSERT INTO mailings(id,uid,method,body,title,created) VALUES(?,?,?,?,?,?)').bind(id, uid, pic ? 'sendPhoto' : 'sendMessage', JSON.stringify(body), m.title, Date.now())]);
+  if (gif) { const f = (r.result.animation || r.result.document)?.file_id; if (!f) return { error: 'Telegram не сохранил гифку. Попробуйте ещё раз.' }; body = { animation: f, ...body }; }
+  const id = rid(12); await env.DB.batch([env.DB.prepare("DELETE FROM mailings WHERE uid=? AND status='draft'").bind(uid), env.DB.prepare('INSERT INTO mailings(id,uid,method,body,title,created) VALUES(?,?,?,?,?,?)').bind(id, uid, gif ? 'sendAnimation' : pic ? 'sendPhoto' : 'sendMessage', JSON.stringify(body), m.title, Date.now())]);
   return { id };
 }
 export const mailState = async env => ({ people: (await env.DB.prepare(`SELECT COUNT(*) n FROM users WHERE ${BASE}`).first()).n, segs: await env.DB.prepare('SELECT ' + ['all', 'never', 'lost', 'lit', 'noub', 'away:2', 'away:3', 'away:7', 'away:14'].flatMap(k => k === 'all' ? k : [k, k + '+']).map(k => `COALESCE(SUM(${who(k)}),0) "${k}"`).join() + ', COALESCE(SUM(nomail),0) quit FROM users').first(), list: (await env.DB.prepare("SELECT id, title, seg, status, total, sent, failed, created FROM mailings WHERE status<>'draft' ORDER BY created DESC LIMIT 5").all()).results });

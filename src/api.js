@@ -97,12 +97,12 @@ export async function api(env, req, url, later = p => p) {
   }
   /* Рассылка уходит всем от имени бота, поэтому она только у владельца */
   if (path.startsWith('admin/mail')) {
-    if (!isOwner(env, me.id)) return bad('Нет такого адреса.', 404); if (!post) return json(await Mail.mailState(env));
+    if (!isOwner(env, me.id)) return bad('Нет такого адреса.', 404); const state = async () => json({ ...await Mail.mailState(env), raffle: await Raffle.endsAt(env) }); if (!post) return state();
     const x = await read(8e6), op = path.slice(11); let r = {};
     if (op === 'test') { r = await Mail.draft(env, me.id, x); return r.error ? bad(r.error) : json(r); }
     if (op === 'send') { r = await Mail.start(env, me.id, x.id, x.seg); if (r.error) return bad(r.error); later(Mail.step(env).catch(e => console.warn('mail', e.message))); }
     else if (op === 'stop') await Mail.stop(env, x.id); else return bad('Нет такого адреса.', 404);
-    return json(await Mail.mailState(env));
+    return state();
   }
   if (path.startsWith('admin/')) return isAdmin(env, me.id) && !post ? admin(env, path.slice(6), url.searchParams, json, bad) : bad('Нет такого адреса.', 404);
   if (!post) {

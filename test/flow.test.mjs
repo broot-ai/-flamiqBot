@@ -650,3 +650,10 @@ test('канал: другой канал и журнал не вытесняю�
   const t = mk(); t.env.LOGS = '-1009'; const add = (id, title) => t.hook({ my_chat_member: { chat: { id, type: 'channel', title }, from: { id: 1 }, new_chat_member: { status: 'administrator' } } }), id = () => JSON.parse(t.env.DB.raw.prepare("SELECT v FROM meta WHERE k='channel'").get()?.v || '{}').id;
   await add(-1009, 'Логи'); assert.equal(id(), undefined); await add(-100, 'Основной'); assert.equal(id(), -100); await add(-200, 'Другой'); await add(-1009, 'Логи'); assert.equal(id(), -100);
 });
+test('пост розыгрыша: одинаковый в «Позвать» и в рассылке, гифка уходит всем по file_id, чужую ссылку вместо гифки не взять', async () => {
+  const { ZOV } = await import('../public/zov.js'), { step } = await import('../src/mail.js'); at('2026-12-26T10:00:00Z'); const ani = [], t = mk({ tg: { savePreparedInlineMessage: () => ({ ok: true, result: { id: 'p' } }), sendAnimation: b => { ani.push(b); return { ok: true, result: { animation: { file_id: 'GIF' } } }; } } }); await t.pair(); const z = ZOV.find(x => x.gif);
+  await t.api(1, 'raffle', { op: 'card' }); const card = t.calls.findLast(([m]) => m === 'savePreparedInlineMessage')[1].result; assert.equal((await t.api(1, 'admin/mail')).raffle, z.end);
+  const r = await t.api(1, 'admin/mail/test', { text: z.t, gif: z.gif, btns: z.b }); assert.equal(r.s, 200); assert.match(ani[0].animation, /share\.mp4\?\d+$/); assert.equal(ani[0].animation, card.mpeg4_url); assert.equal(ani.at(-1).caption.replace(/<\/?tg-emoji[^>]*>/g, ''), card.caption); assert.match(ani[0].reply_markup.inline_keyboard[0][0].web_app.url, /go=premium/);
+  await t.api(1, 'admin/mail/send', { id: r.id, seg: 'all' }); await new Promise(f => setTimeout(f, 300)); await step(t.env); assert.deepEqual(ani.slice(1).map(b => [b.chat_id, b.animation]), [[1, 'GIF'], [2, 'GIF']]);
+  const n = ani.length; await t.api(1, 'admin/mail/test', { text: 'Эй', gif: 'https://evil.example/x.mp4' }); assert.equal(ani.length, n); assert.equal((await t.api(2, 'admin/mail/test', { text: z.t, gif: 'raffle' })).s, 404);
+});

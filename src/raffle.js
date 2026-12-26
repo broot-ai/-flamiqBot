@@ -2,6 +2,8 @@ import { tg, say, esc, app } from './tg.js';
 import { meta, botInfo, appUrl } from './bot.js';
 import { channel } from './channel.js';
 import { isAdmin, isOwner } from './userbot.js';
+import { markup } from './mail.js';
+import { GIFS, raffleText, raffleDay } from '../public/zov.js';
 /* Розыгрыш Telegram Premium. Условия два: подписка на канал и хотя бы один горящий огонёк с другом. Каждый голос за канал добавляет шансы.
    Перед выбором победителей подписка, огонёк и голоса каждого проверяются заново. Организаторы не участвуют */
 export const RID = 'premium-2026', PRIZES = 3, MONTHS = 3, VOTE = 2;
@@ -49,14 +51,15 @@ export async function join(env, me) {
 }
 /* Карточка «Позвать»: гифка, текст и кнопка в розыгрыш. Человек сам выбирает, кому её отправить */
 export async function card(env, me) {
-  const { c } = await load(env), over = c.done || Date.now() >= c.end, at = env.PUBLIC_URL + '/prem/share', day = new Date(c.end).toLocaleDateString('ru', { day: 'numeric', month: 'long', timeZone: 'Asia/Yekaterinburg' });
-  const caption = over ? `<b>Розыгрыш ${PRIZES} Telegram Premium</b> 🎁\n\nПосмотрите, кто выиграл.` : `<b>Розыгрыш Telegram Premium на ${MONTHS} месяца</b> 🎁\n\nСлучайно выберем ${PRIZES} победителей.\n\nЧтобы участвовать:\n1. Подписаться на канал\n2. Зажечь огонёк с другом 🔥\n3. Нажать «Участвовать»\n\nГолос за канал добавит ещё ${VOTE} шанса. Итоги ${day}.`;
+  const { c } = await load(env), over = c.done || Date.now() >= c.end, at = env.PUBLIC_URL + '/prem/share';
+  const caption = over ? `<b>Розыгрыш ${PRIZES} Telegram Premium</b> 🎁\n\nПосмотрите, кто выиграл.` : markup(raffleText(raffleDay(c.end)));
   const save = async file => tg(env, 'savePreparedInlineMessage', { user_id: me.id, allow_user_chats: true, allow_group_chats: true, allow_channel_chats: true, result: { ...file, id: 'raffle', caption, parse_mode: 'HTML', reply_markup: { inline_keyboard: [[{ text: over ? 'Смотреть итоги' : '🎁 Участвовать', url: appUrl(await botInfo(env), 'premium') }]] } } });
   /* Гифку Telegram не принял — отправим её первый кадр картинкой */
-  let r = await save({ type: 'mpeg4_gif', mpeg4_url: at + '.mp4?4', mpeg4_width: 720, mpeg4_height: 720, mpeg4_duration: 6, thumbnail_url: at + '-s.jpg?4', thumbnail_mime_type: 'image/jpeg' }); if (!r.ok) r = await save({ type: 'photo', photo_url: at + '.jpg?4', thumbnail_url: at + '-s.jpg?4', photo_width: 720, photo_height: 720 });
+  let r = await save({ type: 'mpeg4_gif', mpeg4_url: env.PUBLIC_URL + GIFS.raffle, mpeg4_width: 720, mpeg4_height: 720, mpeg4_duration: 6, thumbnail_url: at + '-s.jpg?4', thumbnail_mime_type: 'image/jpeg' }); if (!r.ok) r = await save({ type: 'photo', photo_url: at + '.jpg?4', thumbnail_url: at + '-s.jpg?4', photo_width: 720, photo_height: 720 });
   return r.ok ? { id: r.result.id } : null;
 }
 /* Владелец меняет время итогов. now — подвести их сейчас */
+export const endsAt = async env => { const { c } = await load(env); return c.done || Date.now() >= c.end ? 0 : c.end; };
 export async function setEnd(env, end, now) {
   const { raw, c } = await load(env); if (c.done) return 'Итоги уже подведены.'; if (Date.now() >= c.end) return 'Победителей уже выбирают.';
   end = now ? Date.now() : Number(end); if (!now && (!Number.isFinite(end) || end < Date.now() + 10 * 6e4 || end > Date.now() + 90 * 864e5)) return 'Выберите время не раньше чем через 10 минут и не позже чем через 90 дней.';
