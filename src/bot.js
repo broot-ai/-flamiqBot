@@ -132,6 +132,11 @@ async function onCallback(env, q, later) {
     await answer('Спасибо!'); if (msg) await tg(env, 'deleteMessage', { chat_id: msg.chat.id, message_id: msg.message_id });
     return onMessage(env, { chat: { id: me.id, type: 'private' }, from: q.from, text: '/start ' + d.slice(4) });
   }
+  /* Защита аккаунта работает и без подписки */
+  if (d.startsWith('sk:') || d === 'sh:keep') {
+    const { ubCall } = await import('./userbot.js'), keep = d === 'sh:keep', r = await ubCall(env, me.id, 'shield', keep ? { do: 'keep' } : { do: 'kick', id: d.slice(3) }); if (r.fail) return answer(r.fail, true);
+    await edit(keep ? '<b>Защита остаётся включённой</b> 🛡' : '<b>Чужой вход закрыт</b> 🛡\n\nТеперь смените облачный пароль: Настройки, Конфиденциальность, Облачный пароль. Никому не говорите код входа, даже «поддержке».', [[app(env, 'Открыть защиту', '?go=shield')]]); return answer();
+  }
   if (d !== 'no') { const g = await gate(env, me.id); if (g) { await say(env, me.id, gateMsg(g, d.startsWith('ac:') ? 'i_' + d.slice(3) : '')); return answer(); } }
   if (d === 'nopromo') { await env.DB.prepare('UPDATE users SET ub_skip=1 WHERE id=?').bind(me.id).run(); if (msg) await tg(env, 'deleteMessage', { chat_id: msg.chat.id, message_id: msg.message_id }); return answer('Больше не предложим. Включить можно в профиле.'); }
   if (d.startsWith('em:') && String(me.id) === env.ADMIN_ID) {

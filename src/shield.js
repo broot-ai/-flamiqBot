@@ -1,0 +1,147 @@
+/* ЗАЩИТА АККАУНТА. Следит за списком устройств и за облачным паролем, предупреждает и закрывает чужой вход.
+   Включает её только сам человек. Сообщения и коды входа здесь не нужны и не запрашиваются.
+   u — объект Userbot этого человека, всё состояние лежит в его зашифрованной коробке u.d.sh */
+import bigInt from 'big-integer';
+import { app, esc, hex, hmac, say } from './tg.js';
+import * as E from './engine.js';
+export const CHECK = 2 * 6e4, DAY = 864e5, WINDOW = 10 * 6e4;
+const PASS = 10 * 6e4, FRIEND = 9e4, bad = fail => ({ fail }), str = (s, n = 40) => String(s || '').replace(/[\p{C}]/gu, ' ').trim().slice(0, n);
+const code = e => String(e?.errorMessage || e?.message || e), DEAD = /AUTH_KEY|SESSION_REVOKED|SESSION_EXPIRED|USER_DEACTIVATED/;
+const on = u => !!u.d.sh?.on, page = env => app(env, 'Открыть защиту', '?go=shield');
+const SETS_ROW = [{ text: 'Открыть «Устройства»', url: 'tg://settings/devices' }];
+
+/* ---- что знаем об устройствах ---- */
+const dev = a => ({ h: String(a.hash), n: str([a.appName, a.deviceModel].filter(Boolean).join(', ')) || 'Неизвестное устройство', p: str(a.country || a.region), t: (a.dateCreated || 0) * 1000, a: (a.dateActive || 0) * 1000, off: !a.officialApp, wait: !!a.passwordPending });
+async function devices(u, c) {
+  const r = await c.invoke(new u.lib.Api.account.GetAuthorizations()), l = r?.authorizations || [], me = l.find(a => a.current);
+  if (!me) throw new Error('Telegram не показал список устройств'); return { me: dev(me), l: l.filter(a => !a.current).map(dev), ttl: r.authorizationTtlDays || 0 };
+}
+/* Сам пароль узнать нельзя. Видно, включён ли он, есть ли почта и не меняли ли его: соль у пароля постоянная, пока он тот же */
+async function password(u, c) {
+  const r = await c.invoke(new u.lib.Api.account.GetPassword()), s = r?.currentAlgo?.salt1;
+  return { has: !!r?.hasPassword, mail: !!r?.hasRecovery, reset: (r?.pendingResetDate || 0) * 1000, s: s ? hex(await hmac(u.env.BOT_TOKEN, 'shield:' + hex(new Uint8Array(s)))).slice(0, 24) : null };
+}
+const log = (s, k, x = '') => { s.log = [{ t: Date.now(), k, x }, ...(s.log || [])].slice(0, 40); };
+/* Тревога должна дойти: не принял Telegram ссылку на настройки — шлём без неё */
+async function send(u, text, rows = []) {
+  const go = l => say(u.env, u.d.uid, text, l).catch(() => ({ ok: false })), r = await go(rows); if (r?.ok || r?.error_code === 403 || !rows.includes(SETS_ROW)) return r || {};
+  return go(rows.filter(x => x !== SETS_ROW));
+}
+
+/* ---- код защиты: его не знает тот, кто вошёл в аккаунт ---- */
+const pinOf = (u, p, salt) => hmac(u.env.BOT_TOKEN, `shield-pin:${u.d.uid}:${salt}:${p}`).then(hex);
+async function pinBad(u, p) {
+  const s = u.d.sh; if (s.lock > Date.now()) return `Слишком много попыток. Подождите ${Math.ceil((s.lock - Date.now()) / 6e4)} мин.`;
+  s.tries = (s.tries || 0) + 1; /* считаем до проверки: параллельные запросы не дадут лишних попыток */
+  if (/^\d{6}$/.test(String(p || '')) && await pinOf(u, p, s.salt) === s.pin) { s.tries = 0; return null; }
+  if (s.tries >= 5) { s.tries = 0; s.lock = Date.now() + 36e5; log(s, 'lock'); await u.save(); await send(u, '<b>Пять раз ввели неверный код защиты</b> 🛡\n\nМеню защиты закрыто на час. Если это были не вы, проверьте устройства.', [[page(u.env)], SETS_ROW]); return 'Код неверный. Меню защиты закрыто на час.'; }
+  await u.save(); return `Код неверный. Осталось попыток: ${5 - s.tries}.`;
+}
+
+/* ---- закрыть чужой вход. Замок в guard.js пропустит только этот номер сеанса и только сейчас ---- */
+async function kick(u, c, a, auto) {
+  if (a.st === 'out' || a.st === 'gone') return true; if (a.h === '0' || u.d.sh.known[a.h]) return false;
+  u.kicking = a.h;
+  try { await c.invoke(new u.lib.Api.account.ResetAuthorization({ hash: bigInt(a.h) })); a.st = 'out'; a.outAt = Date.now(); a.why = null; log(u.d.sh, auto ? 'auto' : 'kick', a.n); await u.tick(auto ? 'shield:auto' : 'shield:kick'); return true; }
+  catch (e) {
+    const m = code(e); if (DEAD.test(m)) throw e; if (/HASH_INVALID/.test(m)) { a.st = 'gone'; return true; }
+    const was = a.why; a.why = /FRESH_RESET/.test(m) ? 'fresh' : e?.seconds ? 'wait' : 'err'; if (!was) log(u.d.sh, 'fail', a.n); await u.tick('shield:fail:' + m.slice(0, 40)); return false;
+  } finally { u.kicking = null; }
+}
+const place = a => `<b>${esc(a.n)}</b>${a.p ? `\nСтрана: ${esc(a.p)}` : ''}${a.off ? '\nНеофициальное приложение' : ''}`;
+async function alarm(u, a) {
+  const s = u.d.sh, after = '\n\nТеперь смените облачный пароль: Настройки, Конфиденциальность, Облачный пароль. Никому не говорите код входа, даже «поддержке».';
+  if (a.st === 'out') return send(u, `<b>Чужой вход закрыт</b> 🛡\n\n${place(a)}\n\nВы разрешили выгонять неизвестные входы, и я выгнал его сразу.${after}\n\nЭто были вы? Откройте защиту, нажмите «Войти с нового устройства» и зайдите ещё раз.`, [[page(u.env)]]);
+  const no = a.why === 'fresh' ? '\n\nВыгнать его сам пока не могу: Telegram разрешает это через сутки после входа Серийчика. Закройте его в «Устройствах».' : a.why ? '\n\nВыгнать сразу не получилось, пробую ещё. Быстрее закрыть его в «Устройствах».' : '';
+  return send(u, `<b>${a.wait ? 'Кто-то ввёл код входа и подбирает пароль' : 'Новый вход в ваш Telegram'}</b> 🚨\n\n${place(a)}\n\n${a.wait ? 'Код у него уже есть, остался облачный пароль.' : 'Это вы?'} Если нет, нажмите «Это не я».${no}`, [[{ text: 'Это не я, выгнать', callback_data: 'sk:' + a.id, style: 'danger' }], [app(u.env, 'Это я', '?go=shield')], SETS_ROW]);
+}
+async function friendOf(u) { const f = u.d.sh.friend && await E.getFlame(u.env, u.d.sh.friend); return f?.status === 'active' && [f.a, f.b].includes(u.d.uid) ? E.getUser(u.env, E.other(f, u.d.uid)) : null; }
+async function tellFriend(u, text) {
+  const s = u.d.sh, f = await friendOf(u); if (!f) return; const day = Math.floor(Date.now() / DAY); if (s.fd !== day) { s.fd = day; s.fn = 0; } if (s.fn >= 3) return; s.fn++;
+  const me = await E.getUser(u.env, u.d.uid), r = await say(u.env, f.id, `<b>${esc(me?.first_name || 'Ваш друг')}: ${text}</b> 🚨\n\nПозвоните или скажите лично. В Telegram лучше не писать: там может отвечать чужой.\n\nВы получили это, потому что друг выбрал вас для таких случаев.`).catch(() => ({})); if (r.ok) log(s, 'friend', str(f.first_name));
+}
+
+/* ---- проверка: каждые две минуты и по кнопке ---- */
+export async function check(u, c, force) {
+  if (!on(u)) return; if (u.shing) return u.shing; const s = u.d.sh; if (!force && (Date.now() - (s.last || 0) < 4e4 || s.wait > Date.now())) return;
+  return u.shing = (async () => {
+    try { await look(u, c, force); delete s.err; } catch (e) { const m = code(e); if (DEAD.test(m)) throw e; console.warn('shield', m); s.err = Date.now(); if (e?.seconds) s.wait = Date.now() + (e.seconds + 5) * 1000; if (force) throw e; }
+    finally { if (u.d.sh === s) await u.save(); }
+  })().finally(() => { u.shing = null; });
+}
+async function look(u, c, force) {
+  const s = u.d.sh, { me, l, ttl } = await devices(u, c), now = Date.now(), have = new Set(l.map(a => a.h)); if (u.d.sh !== s) return;
+  s.born = me.t; s.ttl = ttl;
+  for (const h of Object.keys(s.known)) if (!have.has(h)) { log(s, 'left', s.known[h].n); delete s.known[h]; }
+  for (const a of s.alerts) if (a.st === 'open' && !have.has(a.h)) { a.st = 'gone'; log(s, 'gone', a.n); }
+  for (const x of l) {
+    if (s.known[x.h]) { Object.assign(s.known[x.h], { a: x.a, p: x.p }); continue; }
+    let a = s.alerts.find(y => y.h === x.h), fresh = !a || a.st === 'gone' || a.wait && !x.wait;
+    if (a?.st === 'out' && now - a.outAt < 3 * 6e4) continue; /* список у Telegram обновляется не сразу */
+    if (a?.st === 'out') fresh = true;
+    /* Человек сам предупредил, что сейчас войдёт: один вход, десять минут */
+    if (s.win > now && !x.wait && x.t >= s.winAt - 6e4) { s.win = 0; s.known[x.h] = x; if (a) a.st = 'mine'; log(s, 'mine', x.n); await send(u, `<b>Новое устройство добавлено</b> 🛡\n\n${place(x)}\n\nВы предупредили об этом входе, поэтому тревоги нет. Это не ваше устройство? Закройте его в «Устройствах».`, [SETS_ROW]); continue; }
+    if (!a) { a = { id: hex(crypto.getRandomValues(new Uint8Array(5))), at: now }; s.alerts = [a, ...s.alerts].slice(0, 20); log(s, 'new', x.n); await u.tick('shield:new'); }
+    Object.assign(a, { h: x.h, n: x.n, p: x.p, t: x.t, off: x.off, wait: x.wait, st: 'open' });
+    if (s.off) { s.off = 0; log(s, 'keep'); } /* чужой вход отменяет выключение без кода */
+    if (s.auto) { await kick(u, c, a, true); if (a.st === 'out') fresh = true; }
+    if (fresh && a.st !== 'gone') await alarm(u, a);
+  }
+  /* Тревога висит больше полутора минут, никто не ответил: зовём друга */
+  for (const a of s.alerts) if (a.st === 'open' && !a.fr && now - a.at > FRIEND) { a.fr = 1; await tellFriend(u, 'в Telegram вошли с неизвестного устройства'); }
+  if (force || now - (s.pwAt || 0) > PASS) {
+    const p = await password(u, c), was = s.pw; s.pw = p; s.pwAt = now;
+    if (was?.has && !p.has) { log(s, 'pwoff'); await send(u, '<b>Облачный пароль выключили</b> 🚨\n\nТеперь для входа хватит одного кода. Если это не вы, включите пароль снова и проверьте устройства.', [[page(u.env)], SETS_ROW]); }
+    else if (was?.has && p.s && was.s && p.s !== was.s) { log(s, 'pwnew'); await send(u, '<b>Облачный пароль сменили</b> 🔑\n\nЕсли это вы, всё в порядке. Если нет, проверьте устройства прямо сейчас.', [[page(u.env)], SETS_ROW]); }
+    if (p.reset && p.reset !== was?.reset) { log(s, 'reset'); await send(u, `<b>Кто-то запросил сброс облачного пароля</b> 🚨\n\nTelegram снимет пароль ${new Date(p.reset).toLocaleDateString('ru', { day: 'numeric', month: 'long' })}, если сброс не отменить. Не вы? Откройте Настройки, Конфиденциальность, Облачный пароль и отмените.`, [[page(u.env)]]); }
+  }
+  /* Забыли код: защита снимается через сутки, если за это время ничего не случилось */
+  if (s.off && s.off <= now) { u.d.sh = null; await u.save(); await send(u, '<b>Защита выключена</b>\n\nПрошли сутки после вашей просьбы. Включить снова и задать новый код можно в любой момент.', [[page(u.env)]]); return; }
+  s.last = now;
+}
+/* Telegram завершил сеанс Серийчика: защиты больше нет, об этом надо сказать громко */
+export async function died(u) { if (!on(u)) return false; await tellFriend(u, 'защита Telegram внезапно отключилась'); await send(u, '<b>Защита аккаунта отключилась</b> 🚨\n\nКто-то завершил сеанс Серийчика в Telegram. Если это не вы, проверьте устройства прямо сейчас.', [SETS_ROW, [page(u.env)]]); return true; }
+
+/* ---- что видит человек ---- */
+export async function view(u) {
+  const s = u.d.sh; if (u.d.stage !== 'on') return { stage: 'none' }; if (!on(u)) return { stage: 'on', on: false };
+  const d = ({ h, ...x }) => x, f = await friendOf(u);
+  return { stage: 'on', on: true, auto: !!s.auto, last: s.last || 0, err: !!s.err, every: u.live() ? 1 : 2, ready: (s.born || 0) + DAY, win: s.win > Date.now() ? s.win : 0, off: s.off || 0, lock: s.lock > Date.now() ? s.lock : 0, pw: s.pw ? { has: s.pw.has, mail: s.pw.mail, reset: s.pw.reset } : null, ttl: s.ttl || 0,
+    friend: f ? { id: s.friend, name: f.first_name } : null, devs: Object.values(s.known).sort((x, y) => (y.a || 0) - (x.a || 0)).map(d), alerts: s.alerts.filter(a => a.st === 'open').map(d), log: (s.log || []).slice(0, 15) };
+}
+const weak = p => /^(\d)\1{5}$/.test(p) || '01234567890'.includes(p) || '09876543210'.includes(p);
+
+export async function op(u, b) {
+  if (u.d.stage !== 'on') return bad('Сначала войдите в аккаунт.'); const s = u.d.sh, now = Date.now();
+  if (b.do === 'on') {
+    if (on(u)) return bad('Защита уже включена.'); const p = String(b.pin || ''); if (!/^\d{6}$/.test(p)) return bad('Код защиты — шесть цифр.'); if (weak(p)) return bad('Этот код легко угадать. Придумайте другой.');
+    const c = await u.client(), { me, l, ttl } = await devices(u, c);
+    /* Иначе взломщик включил бы защиту сам и выгнал хозяина. Telegram ждёт столько же, прежде чем новый вход сможет закрывать другие */
+    const young = l.filter(a => a.t > now - DAY || a.wait).sort((x, y) => y.t - x.t)[0]; if (young) return bad(`Есть вход моложе суток: ${young.n}. Если он чужой, закройте его в Настройках, раздел «Устройства». Если ваш, включите защиту ${new Date(young.t + DAY).toLocaleString('ru', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit', timeZone: b.tz || 'Europe/Moscow' })}.`);
+    const pw = await password(u, c), salt = hex(crypto.getRandomValues(new Uint8Array(12)));
+    u.d.sh = { on: 1, since: now, salt, pin: await pinOf(u, p, salt), auto: b.auto === true, born: me.t, ttl, known: Object.fromEntries(l.map(a => [a.h, a])), alerts: [], pw, pwAt: now, last: now }; log(u.d.sh, 'on'); if (b.auto === true) log(u.d.sh, 'autoon');
+    await u.save(); await u.st.setAlarm(now + CHECK); await u.tick('shield:on'); return {};
+  }
+  if (!on(u)) return bad('Защита выключена.');
+  /* Это безопасно и без кода: выгнать можно только то, что защита сама назвала неизвестным */
+  if (b.do === 'check') { if (s.wait > now) return bad('Telegram просит подождать. Проверка повторится сама.'); if (now - (s.last || 0) > 8e3) await check(u, await u.client(), true); return {}; }
+  if (b.do === 'kick') {
+    const a = s.alerts.find(x => x.id === b.id); if (!a || a.st === 'mine') return bad('Этот вход уже отмечен как ваш.'); if (a.st === 'out' || a.st === 'gone') return { done: true };
+    const ok = await kick(u, await u.client(), a); await u.save(); if (ok) return { done: true };
+    return bad(a.why === 'fresh' ? 'Telegram пока не разрешает: Серийчик вошёл меньше суток назад. Закройте этот вход в Настройках, раздел «Устройства».' : 'Не получилось. Закройте этот вход в Настройках, раздел «Устройства».');
+  }
+  if (b.do === 'test') { if (s.test > now - 6e4) return bad('Пробную тревогу можно раз в минуту.'); s.test = now; await u.save(); const r = await send(u, '<b>Пробная тревога</b> 🛡\n\nТак я напишу, если в ваш Telegram войдут с нового устройства. Сейчас всё спокойно.', [[page(u.env)]]); return r.ok ? {} : bad('Бот не смог вам написать. Проверьте, не заблокирован ли он.'); }
+  if (b.do === 'forgot') { if (!s.off) { s.off = now + DAY; log(s, 'forgot'); await u.save(); await send(u, '<b>Защита выключится через сутки</b> 🛡\n\nВы сказали, что забыли код. Если это были не вы, нажмите «Оставить защиту» и проверьте устройства.', [[{ text: 'Оставить защиту', callback_data: 'sh:keep' }], [page(u.env)], SETS_ROW]); } return {}; }
+  if (b.do === 'keep') { if (s.off) { s.off = 0; log(s, 'keep'); await u.save(); } return {}; }
+  if (b.do === 'nowin') { s.win = 0; await u.save(); return {}; }
+  /* Всё, что ослабляет защиту, только с кодом */
+  if (!['auto', 'mine', 'window', 'friend', 'off'].includes(b.do)) return bad('Неизвестное действие.');
+  if (b.do === 'friend' && b.id) { const f = await E.getFlame(u.env, String(b.id)); if (f?.status !== 'active' || ![f.a, f.b].includes(u.d.uid)) return bad('Выберите друга, с которым у вас огонёк.'); }
+  const no = await pinBad(u, b.pin); if (no) return bad(no);
+  if (b.do === 'auto') { s.auto = b.on === true; log(s, s.auto ? 'autoon' : 'autooff'); if (s.auto && s.alerts.some(a => a.st === 'open')) { s.last = 0; await check(u, await u.client(), true); } }
+  if (b.do === 'mine') { const a = s.alerts.find(x => x.id === b.id && x.st === 'open'); if (!a) return bad('Этого входа уже нет.'); if (a.wait) return bad('Этот вход ещё не закончен: на том устройстве не введён облачный пароль.'); a.st = 'mine'; s.known[a.h] = { h: a.h, n: a.n, p: a.p, t: a.t, a: now, off: a.off }; log(s, 'mine', a.n); }
+  if (b.do === 'window') { if (s.alerts.some(a => a.st === 'open')) return bad('Сначала решите, что делать с неизвестным входом.'); s.win = now + WINDOW; s.winAt = now; log(s, 'window'); }
+  if (b.do === 'friend') { s.friend = b.id ? String(b.id) : null; log(s, b.id ? 'fon' : 'foff'); }
+  if (b.do === 'off') { u.d.sh = null; await u.tick('shield:off'); }
+  await u.save(); return {};
+}

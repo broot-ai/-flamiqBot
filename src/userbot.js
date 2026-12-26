@@ -8,6 +8,7 @@ import { appUrl, botInfo } from './bot.js';
 import { claim, parse, run } from './commands.js';
 import { socketClass } from './sock.js';
 import { guard } from './guard.js';
+import * as Shield from './shield.js';
 import bigInt from 'big-integer';
 
 /* Владелец на постоянной связи (работают команды в чате), остальные — короткими заходами раз в 15 минут:
@@ -73,11 +74,11 @@ export class Userbot {
     const run = async () => {
       await this.open(); this.d.uid = b.uid;
       try {
-        const r = b.op === 'status' ? null : b.op === 'year' ? await this.opYear(b) : b.op === 'yearpic' ? { pic: (await this.unseal(b.k === 'c' ? 'cpics' : 'ypics'))?.[b.i] || null } : b.op === 'wake' ? await this.opWake() : await this.using(() => this[{ close: 'opClose', qr: 'opQr', resend: 'opResend', start: 'opStart', code: 'opCode', password: 'opPassword', sync: 'opSync', add: 'opAdd', restyle: 'opRestyle', wake: 'opWake', name: 'opName', logout: 'opLogout', pin: 'opPin', bio: 'opBio', folder: 'opFolder', greet: 'opGreet', ungreet: 'opUngreet' }[b.op]](b));
+        const r = b.op === 'status' ? null : b.op === 'shield' ? { ...(b.do === 'view' ? null : await this.using(() => Shield.op(this, b))), shield: await Shield.view(this) } : b.op === 'year' ? await this.opYear(b) : b.op === 'yearpic' ? { pic: (await this.unseal(b.k === 'c' ? 'cpics' : 'ypics'))?.[b.i] || null } : b.op === 'wake' ? await this.opWake() : await this.using(() => this[{ close: 'opClose', qr: 'opQr', resend: 'opResend', start: 'opStart', code: 'opCode', password: 'opPassword', sync: 'opSync', add: 'opAdd', restyle: 'opRestyle', wake: 'opWake', name: 'opName', logout: 'opLogout', pin: 'opPin', bio: 'opBio', folder: 'opFolder', greet: 'opGreet', ungreet: 'opUngreet' }[b.op]](b));
         return Response.json({ ...this.view(), ...r });
       } catch (e) { console.warn('userbot', b.op, e?.errorMessage || e?.message); return Response.json({ ...this.view(), fail: human(e) }); }
     };
-    if (['name', 'status', 'wake', 'year', 'yearpic'].includes(b.op)) return run();
+    if (['name', 'status', 'wake', 'year', 'yearpic'].includes(b.op) || b.op === 'shield' && b.do === 'view') return run();
     const p = (this.q || Promise.resolve()).then(run); this.q = p.catch(() => {}); return p;
   }
 
@@ -88,10 +89,10 @@ export class Userbot {
       const L = this.lib ||= await this.load();
       try { this.c?.destroy?.().catch(() => {}); } catch {}
       const c = new L.TelegramClient(new L.StringSession(this.d.session || ''), this.d.apiId, this.d.apiHash, { networkSocket: L.Socket, useWSS: false, connectionRetries: 3, requestRetries: 3, timeout: 15, autoReconnect: true, floodSleepThreshold: 20, deviceModel: 'Seriychik', systemVersion: 'Cloudflare', appVersion: '1.0', langCode: 'ru', systemLangCode: 'ru', baseLogger: L.logger });
-      guard(c, n => { console.warn('userbot guard', n); this.tick('guard:' + n); }, id => this.peers.has(id) || !!this.yearIds?.has(id) || !!this.closeIds?.has(id));
+      guard(c, n => { console.warn('userbot guard', n); this.tick('guard:' + n); }, id => this.peers.has(id) || !!this.yearIds?.has(id) || !!this.closeIds?.has(id), h => h !== '0' && h === this.kicking);
       if (!await c.connect()) throw new Error('Нет соединения с Telegram');
       this.c = c;
-      if (this.d.stage === 'on' && this.live()) { c.addEventHandler(e => this.onMessage(e.message).catch(x => console.warn('userbot msg', x?.message)), new L.NewMessage({})); await c.getMe(); }
+      if (this.d.stage === 'on' && this.live()) { c.addEventHandler(e => { if (e?.className === 'UpdateNewAuthorization') Shield.check(this, c, true).catch(x => console.warn('shield', x?.message)); }); c.addEventHandler(e => this.onMessage(e.message).catch(x => console.warn('userbot msg', x?.message)), new L.NewMessage({})); await c.getMe(); }
       return c;
     })().finally(() => { this.opening = null; });
   }
@@ -181,6 +182,7 @@ export class Userbot {
   }
   async wipe(error) { this.qr = null; await this.drop(); this.y = null; const uid = this.d.uid; this.d = { uid, stage: 'none', error }; await this.st.deleteAll(); await this.st.deleteAlarm(); await this.env.DB.prepare('UPDATE users SET ub_on=0 WHERE id=?').bind(uid).run(); }
   async opLogout() {
+    if (this.d.stage === 'on' && this.d.sh?.on) return { fail: 'Сначала выключите защиту аккаунта: Профиль, «Защита аккаунта». Понадобится ваш код защиты.' };
     if (this.d.stage === 'on') try { const c = await this.client(); await this.tagAll(c, true); await this.extras(c, true); const m = await E.getUser(this.env, this.d.uid); if (m?.show_name && !await E.bizOf(this.env, this.d.uid)) { await this.opName({ tag: '' }); await this.env.DB.prepare('UPDATE users SET show_name=0, name_tag=NULL WHERE id=?').bind(this.d.uid).run(); } await c.invoke(new this.lib.Api.auth.LogOut()); } catch (e) { console.warn('userbot logout', e?.message); }
     await this.wipe();
   }
@@ -189,7 +191,7 @@ export class Userbot {
   async alarm() {
     await this.open(); if (this.qr) { this.qr = null; await this.drop(); }
     if (this.d.stage !== 'on') { if (this.d.stage !== 'none') await this.wipe(); return; } /* незаконченный вход стираем через 15 минут */
-    await this.st.setAlarm(Date.now() + (this.live() ? BEAT : VISIT + Math.random() * 6e4));
+    await this.st.setAlarm(Date.now() + (this.live() ? BEAT : this.d.sh?.on ? Shield.CHECK : VISIT + Math.random() * 6e4));
     await this.shareApi(); await this.note('старт');
     let t; const stop = new Promise((_, no) => { t = setTimeout(() => no(new Error('Проверка зависла')), 4 * 6e4); });
     await this.using(() => Promise.race([this.work(), stop])).catch(async e => { await this.note('сбой: ' + e.message); await this.drop(); }).finally(() => clearTimeout(t));
@@ -202,12 +204,15 @@ export class Userbot {
   async opWake() { if (this.d.stage === 'on') { const a = await this.st.getAlarm(); if (!a || a < Date.now() - 6e4) await this.st.setAlarm(Date.now() + 500); await this.shareApi(); await this.note('разбужен, будильник ' + (a ? Math.round((a - Date.now()) / 1000) + ' с' : 'не стоял')); } }
   async work() {
     try {
-      const c = await this.client(); await this.note('связь есть, v2'); await this.loadPeers(); if (this.d.quiet !== 'ok' && (this.d.quiet | 0) < 5) await this.quietSelf(c); if (this.d.pin) { delete this.d.pin; await this.save(); await this.pinBot(c); } if (await this.yearRun(c)) return;
+      const c = await this.client(); await Shield.check(this, c);
+      /* При включённой защите заходим чаще, но сообщения смотрим как у всех: раз в 15 минут */
+      if (this.d.sh?.on && !this.live() && !this.full && Date.now() - (this.d.seen || 0) < VISIT - 3e4 && !(this.y ??= await this.unseal('year') || {}).job) return; this.full = false;
+      await this.note('связь есть, v2'); await this.loadPeers(); if (this.d.quiet !== 'ok' && (this.d.quiet | 0) < 5) await this.quietSelf(c); if (this.d.pin) { delete this.d.pin; await this.save(); await this.pinBot(c); } if (await this.yearRun(c)) return;
       if (!this.live() || Date.now() - this.lastSync > SYNC) { this.lastSync = Date.now(); await this.warm(c); await this.count(c); await this.totals(c); await this.note('сообщения проверены'); await this.tagAll(c); await this.extras(c); await this.env.DB.prepare('UPDATE users SET ub_seen=? WHERE id=?').bind(Date.now(), this.d.uid).run(); await this.report('имён ' + this.d.tagged + (this.miss ? ', счётчик: ' + this.miss : '')); this.miss = null; this.d.seen = Date.now(); delete this.d.error; this.d.session = c.session.save(); await this.save(); }
     } catch (e) {
       const m = String(e?.errorMessage || e?.message);
       console.warn('userbot alarm', m); await this.note('ошибка: ' + m);
-      if (DEAD.test(m)) { const uid = this.d.uid; await this.wipe('Telegram завершил сеанс. Войдите заново.'); await say(this.env, uid, 'Огонёк у имён друзей выключился: Telegram завершил сеанс. Включить снова можно в профиле.'); }
+      if (DEAD.test(m)) { const uid = this.d.uid, told = await Shield.died(this); await this.wipe('Telegram завершил сеанс. Войдите заново.'); if (!told) await say(this.env, uid, 'Огонёк у имён друзей выключился: Telegram завершил сеанс. Включить снова можно в профиле.'); }
       else { this.d.error = human(e); await this.drop(); this.lastSync = Date.now() - SYNC + 2 * 6e4; }
     }
   }
@@ -347,7 +352,7 @@ export class Userbot {
   async warm(c) { if (this.warmed === c) return; try { await c.getDialogs({ limit: 200 }); this.warmed = c; } catch (e) { if (DEAD.test(String(e?.errorMessage))) throw e; } }
   /* Друзей с огоньком добавляем в контакты только по просьбе человека: иначе Telegram не даёт подписать имя */
   /* Новый вид огонька разойдётся по контактам сразу, не дожидаясь очередной проверки */
-  async opRestyle() { if (this.d.stage === 'on') { this.lastSync = 0; await this.st.setAlarm(Date.now() + 300); } }
+  async opRestyle() { if (this.d.stage === 'on') { this.lastSync = 0; this.full = true; await this.st.setAlarm(Date.now() + 300); } }
   async opAdd() {
     if (this.d.stage !== 'on') return { fail: 'Сначала войдите.' };
     const c = await this.client(); await this.loadPeers(); await this.warm(c); const { Api } = this.lib, r = await c.invoke(new Api.contacts.GetContacts({ hash: bigInt.zero })), have = new Set((r.users || []).map(u => Number(u.id))); let n = 0;

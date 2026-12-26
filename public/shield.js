@@ -1,0 +1,72 @@
+/* Раздел «Защита аккаунта». Решает всё сервер (src/shield.js), здесь показ и ввод кода */
+export function shield(c) {
+  const { S, call, run, sheet, closeSheet, esc, toast, hap, tg, root, isOpen } = c; let D = null, T = 0, busy = false, after = null;
+  const ago = t => { const m = Math.floor((Date.now() - t) / 6e4); return !t ? 'ещё не было' : m < 1 ? 'только что' : m < 60 ? `${m} мин назад` : m < 1440 ? `${Math.floor(m / 60)} ч назад` : new Date(t).toLocaleDateString('ru', { day: 'numeric', month: 'short' }); };
+  const when = t => new Date(t).toLocaleString('ru', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' }), apple = () => ['ios', 'macos'].includes(tg?.platform);
+  const LOG = { on: 'Защита включена', autoon: 'Разрешили выгонять неизвестные входы', autooff: 'Запретили выгонять самому', new: 'Новый вход', auto: 'Чужой вход выгнан сразу', kick: 'Вы выгнали вход', fail: 'Выгнать не получилось', gone: 'Неизвестный вход исчез', mine: 'Ваше новое устройство', left: 'Устройство вышло', window: 'Вы предупредили о своём входе', friend: 'Предупредили друга', fon: 'Выбран друг для тревоги', foff: 'Друг для тревоги убран', pwoff: 'Облачный пароль выключен', pwnew: 'Облачный пароль сменён', reset: 'Запрошен сброс пароля', forgot: 'Забыли код, защита ждёт сутки', keep: 'Выключение отменено', lock: 'Пять неверных кодов' };
+  const HOT = ['new', 'fail', 'pwoff', 'reset', 'lock', 'forgot'], pinIn = (n, t) => `<label class="codebox shp"><span>${t}</span><input name="${n}" type="password" inputmode="numeric" maxlength="6" autocomplete="off" placeholder="••••••" aria-label="${t}"></label>`;
+  const devs = () => apple() ? '<a class="btn alt" href="tg://settings/devices" target="_blank" rel="noopener">Открыть «Устройства»</a>' : '<button class="btn alt" data-a="devices">Открыть «Устройства»</button>';
+  const top = (cls, h, p, x = '') => `<div class="shh ${cls}"><img src="/map/g-shield.webp" alt=""><h1>${h}</h1><p>${p}</p>${x}</div>`;
+  const sw = (a, on, t, sub) => `<button class="row shs" role="switch" aria-checked="${on}" data-a="${a}"><span class="t"><b>${t}</b><span class="dim small">${sub}</span></span><span class="sw"></span></button>`;
+  const line = (ok, t, sub, act = '') => `<div class="row"><i class="shi ${ok ? 'ok' : ok === null ? 'mut' : 'no'}" aria-label="${ok ? 'В порядке' : 'Внимание'}"></i><span class="t"><b>${t}</b><span class="dim small">${sub}</span></span>${act}</div>`;
+
+  function intro() {
+    const st = D.stage !== 'on';
+    root().innerHTML = top('', 'Защита аккаунта', 'Предупредит о чужом входе в ваш Telegram и поможет его закрыть') + `
+    <div class="box shl"><div class="row"><i class="shi ok"></i><span class="t"><b>Следит за входами</b><span class="dim small">Проверяет список устройств каждые ${S().me.owner ? '45 секунд' : '2 минуты'}</span></span></div>
+    <div class="row"><i class="shi ok"></i><span class="t"><b>Выгоняет чужих</b><span class="dim small">По кнопке или сразу, если разрешите</span></span></div>
+    <div class="row"><i class="shi ok"></i><span class="t"><b>Стережёт облачный пароль</b><span class="dim small">Скажет, если его сменили, выключили или сбрасывают</span></span></div>
+    <div class="row"><i class="shi ok"></i><span class="t"><b>Зовёт друга на помощь</b><span class="dim small">Если вы сами не ответили на тревогу</span></span></div></div>
+    ${st ? '<button class="btn" data-a="ub">Сначала войти в аккаунт</button>' : '<button class="btn" data-a="shon">Включить защиту</button>'}
+    <h2>Честно о границах</h2><ul class="chk no"><li>Сам вход остановить нельзя, можно быстро заметить и закрыть</li><li>Не спасёт, если украли разблокированный телефон</li><li>Скачанное до закрытия уже не вернуть</li></ul>
+    <p class="note">Сообщения и коды входа для этого не нужны, Серийчик их не читает. Он видит только список устройств и включён ли облачный пароль.</p>`;
+  }
+  function draw() {
+    if (!isOpen()) return; if (!D) { root().innerHTML = top('', 'Защита аккаунта', 'Проверяем…'); return; } if (!D.on) return intro();
+    const A = D.alerts, pw = D.pw || {}, soon = D.ready > Date.now(), bad = A.length || pw.reset, warn = !pw.has || D.err || D.off;
+    root().innerHTML = top(bad ? 'bad' : warn ? 'mid2' : 'good', bad ? 'Нужно ваше решение' : D.off ? 'Защита скоро выключится' : !pw.has ? 'Включите облачный пароль' : 'Аккаунт под защитой', `Проверено ${ago(D.last)}. ${D.err ? 'Последняя проверка не удалась, повторяю' : 'Дальше проверяю сам'}`, `<button class="shc" data-a="shcheck">Проверить сейчас</button>`) + `
+    ${D.off ? `<div class="sha"><b>Выключится ${when(D.off)}</b><p>Кто-то нажал «Забыли код». Если это не вы, оставьте защиту и проверьте устройства.</p><button class="btn" data-a="shkeep">Оставить защиту</button></div>` : ''}
+    ${A.map(a => `<div class="sha"><b>${esc(a.n)}</b><p>${a.p ? esc(a.p) + ', ' : ''}${when(a.t || a.at)}${a.off ? '. Неофициальное приложение' : ''}</p>${a.wait ? '<p class="red">Ввёл код входа и подбирает облачный пароль</p>' : ''}${a.why ? `<p class="red">${a.why === 'fresh' ? 'Telegram пока не даёт мне его выгнать. Закройте сами в «Устройствах».' : 'Выгнать не получилось. Пробую ещё, но быстрее в «Устройствах».'}</p>` : ''}<div class="two"><button class="btn red2" data-a="shkick" data-k="${a.id}">Это не я</button><button class="btn alt" data-a="shmine" data-k="${a.id}"${a.wait ? ' disabled' : ''}>Это я</button></div>${a.why ? devs() : ''}</div>`).join('')}
+    <div class="box">${sw('shauto', D.auto, 'Разрешаю выгонять неизвестные входы', D.auto ? 'Чужой вход закрою сразу, без вопроса' : 'Сейчас только предупрежу и спрошу вас')}</div>
+    ${soon ? `<p class="note">Выгонять смогу с ${when(D.ready)}: Telegram даёт это право через сутки после входа Серийчика. До этого предупреждаю.</p>` : ''}
+    ${D.win ? `<div class="sha calm"><b>Жду ваш новый вход до ${new Date(D.win).toLocaleTimeString('ru', { hour: '2-digit', minute: '2-digit' })}</b><p>Первое новое устройство добавлю без тревоги.</p><button class="btn alt" data-a="shnowin">Отменить</button></div>` : '<button class="btn alt" data-a="shwin">Войти с нового устройства</button>'}
+    <h2>Проверка аккаунта</h2><div class="box">
+    ${line(!!pw.has, pw.has ? 'Облачный пароль включён' : 'Облачного пароля нет', pw.has ? 'Одного кода для входа не хватит' : 'Для входа хватает одного кода. Настройки, Конфиденциальность, Облачный пароль')}
+    ${pw.has ? line(!!pw.mail, pw.mail ? 'Почта для пароля привязана' : 'Нет почты для пароля', pw.mail ? 'Забытый пароль можно вернуть' : 'Забудете пароль, и вернуть его будет трудно') : ''}
+    ${pw.reset ? line(false, 'Идёт сброс пароля', `Telegram снимет его ${when(pw.reset)}. Не вы? Отмените в настройках пароля`) : ''}
+    ${line(D.devs.length < 6, `Ваших устройств: ${D.devs.length}`, 'Чем меньше старых, тем лучше')}</div>
+    <h2>Кого предупредить</h2><div class="box"><button class="row" data-a="shfr"><span class="t"><b>${D.friend ? esc(D.friend.name) : 'Никого'}</b><span class="dim small">${D.friend ? 'Бот напишет, если вы не ответите на тревогу' : 'Друг позвонит вам, если в аккаунте чужой'}</span></span><span class="acc">${D.friend ? 'Сменить' : 'Выбрать'}</span></button></div>
+    <h2>Ваши устройства</h2><div class="box">${D.devs.map(d => `<div class="row"><span class="t"><b>${esc(d.n)}</b><span class="dim small">${[d.p && esc(d.p), 'заходило ' + ago(d.a || d.t), d.off && 'неофициальное'].filter(Boolean).join(', ')}</span></span></div>`).join('') || '<p class="dim">Других устройств нет.</p>'}</div><p class="note">Есть лишнее? Закройте его в Telegram.</p>${devs()}
+    <h2>Журнал</h2><div class="box">${D.log.map(l => `<div class="row shj"><span class="t"><b${HOT.includes(l.k) ? ' class="red"' : ''}>${LOG[l.k] || l.k}</b>${l.x ? `<span class="dim small">${esc(l.x)}</span>` : ''}</span><span class="dim small">${ago(l.t)}</span></div>`).join('')}</div>
+    <button class="btn alt" data-a="shtest">Прислать пробную тревогу</button><button class="link red wide" data-a="shoff">Выключить защиту</button>`;
+  }
+  async function load() { D = await call('shield', { do: 'view' }); draw(); }
+  const act = async o => { D = await call('shield', o); hap('ok'); draw(); return D; };
+  /* Ввод кода защиты: действие уходит на сервер вместе с кодом */
+  function pin(t, text, o, ok, btn = 'Подтвердить', extra = '') {
+    after = { o, ok }; sheet(`<h2 class="mid big">${t}</h2><p class="mid dim">${text}</p>${pinIn('pin', 'Код защиты')}${extra}<button class="btn" data-a="shpin">${btn}</button><button class="link wide" data-a="shforgot">Забыли код?</button>`); field();
+  }
+  const field = () => { const i = document.querySelector('#sheet input[name=pin]'); document.querySelectorAll('#sheet .shp input').forEach(x => { x.oninput = () => { x.value = x.value.replace(/\D/g, ''); }; }); setTimeout(() => i?.focus(), 250); };
+  const val = n => document.querySelector(`#sheet input[name=${n}]`)?.value || '';
+  const acts = {
+    shield: () => c.go('shield'),
+    shon: () => { sheet(`<h2 class="mid big">Придумайте код защиты</h2><p class="mid dim">Шесть цифр. Без них нельзя признать вход своим или выключить защиту, даже если чужой уже открыл ваш Telegram.</p>${pinIn('pin', 'Код')}${pinIn('pin2', 'Ещё раз')}<button class="row shs" role="switch" aria-checked="false" data-a="shautosw"><span class="t"><b>Разрешаю выгонять неизвестные входы</b><span class="dim small">Можно включить и позже</span></span><span class="sw"></span></button><p class="note">Не берите пароль от Telegram или дату рождения. Не храните код в «Избранном»: там его увидит взломщик.</p><button class="btn" data-a="shgo">Включить защиту</button>`); field(); },
+    shautosw: b => { hap(); b.setAttribute('aria-checked', b.getAttribute('aria-checked') !== 'true'); },
+    shgo: b => run(b, async () => { const p = val('pin'); if (p.length !== 6) throw new Error('Нужно шесть цифр.'); if (p !== val('pin2')) throw new Error('Коды не совпали.'); await act({ do: 'on', pin: p, auto: document.querySelector('#sheet [data-a=shautosw]')?.getAttribute('aria-checked') === 'true' }); closeSheet(); toast('Защита включена'); }),
+    shpin: b => run(b, async () => { const { o, ok } = after, p = val('pin'); if (p.length !== 6) throw new Error('Нужно шесть цифр.'); try { await act({ ...o, pin: p }); } catch (e) { const i = document.querySelector('#sheet input[name=pin]'); if (i) { i.value = ''; i.focus(); } throw e; } closeSheet(); toast(ok); }),
+    shcheck: b => run(b, async () => { b.textContent = 'Проверяю…'; try { await act({ do: 'check' }); toast(D.alerts.length ? 'Есть неизвестный вход' : 'Чужих входов нет'); } finally { draw(); } }),
+    shkick: b => run(b, async () => { try { await act({ do: 'kick', id: b.dataset.k }); toast('Чужой вход закрыт'); next(); } catch (e) { await load().catch(() => {}); throw e; } }),
+    shmine: b => pin('Это точно вы?', 'После кода устройство попадёт в список ваших.', { do: 'mine', id: b.dataset.k }, 'Устройство добавлено', 'Да, это я'),
+    shauto: () => D.auto ? pin('Больше не выгонять?', 'Я продолжу предупреждать, но закрывать вход будете вы.', { do: 'auto', on: false }, 'Теперь только предупреждаю') : pin('Разрешить выгонять?', 'Любой новый вход, о котором вы не предупредили, закроется сразу. Перед своим новым телефоном нажмите «Войти с нового устройства».', { do: 'auto', on: true }, 'Чужих выгоню сразу', 'Разрешаю'),
+    shwin: () => pin('Войти с нового устройства', 'Введите код, потом в течение 10 минут войдите в Telegram на новом устройстве. Первый такой вход добавлю без тревоги.', { do: 'window' }, 'Жду ваш вход 10 минут'),
+    shnowin: b => run(b, async () => { await act({ do: 'nowin' }); }), shkeep: b => run(b, async () => { await act({ do: 'keep' }); toast('Защита остаётся'); }),
+    shtest: b => run(b, async () => { await act({ do: 'test' }); toast('Отправили в чат с ботом'); }),
+    shoff: () => pin('Выключить защиту?', 'О чужих входах я больше не скажу.', { do: 'off' }, 'Защита выключена', 'Выключить'),
+    shforgot: b => { const yes = b.dataset.k === 'yes'; if (!yes) return sheet('<h2 class="mid big">Забыли код?</h2><p class="mid">Тогда защита выключится через сутки, и вы зададите новый код. Сутки нужны, чтобы её не снял взломщик: вам придёт сообщение, а любой неизвестный вход отменит выключение.</p><button class="btn" data-a="shforgot" data-k="yes">Выключить через сутки</button><button class="btn alt" data-a="close">Вспомнил код</button>'); run(b, async () => { await act({ do: 'forgot' }); closeSheet(); }); },
+    shfr: () => { const l = S().flames; if (!l.length) return toast('Сначала зажгите с кем-нибудь огонёк'); sheet(`<h2 class="mid big">Кого предупредить?</h2><p class="mid dim">Если вы не ответите на тревогу за пару минут, бот попросит друга вам позвонить. Устройств и страны друг не увидит.</p><div class="box">${l.map(f => `<button class="row" data-a="shfrset" data-k="${f.id}"><span class="t"><b>${esc(f.name)}</b></span>${D.friend?.id === f.id ? '<span class="acc">Выбран</span>' : ''}</button>`).join('')}</div>${D.friend ? '<button class="link red wide" data-a="shfrset" data-k="">Никого не предупреждать</button>' : ''}`); },
+    shfrset: b => b.dataset.k ? pin('Подтвердите выбор', 'Друг узнает об этом, только если случится тревога.', { do: 'friend', id: b.dataset.k }, 'Друг выбран') : pin('Никого не предупреждать?', 'Тревога останется только у вас.', { do: 'friend', id: null }, 'Убрали')
+  };
+  const next = () => sheet(`<h2 class="mid big">Чужой вход закрыт</h2><p class="mid">Взломщик знает, как попасть в аккаунт. Закройте эту дорогу:</p><ol class="way"><li>Смените облачный пароль: Настройки, Конфиденциальность, Облачный пароль.</li><li>Никому не говорите код входа. Telegram и «поддержка» его не спрашивают.</li><li>Посмотрите «Избранное» и чаты: не просил ли он у друзей денег от вашего имени.</li></ol><button class="btn" data-a="close">Понятно</button>`);
+  return { acts, page() { draw(); clearInterval(T); load().catch(e => { if (isOpen()) root().innerHTML = top('', 'Защита аккаунта', esc(e.message)) + '<button class="btn" data-a="shield">Попробовать снова</button>'; });
+    T = setInterval(async () => { if (!isOpen()) return clearInterval(T); if (document.hidden || busy || !D?.on || !document.querySelector('#sheet').hidden) return; busy = true; const was = JSON.stringify(D); try { const n = await call('shield', { do: 'view' }); if (isOpen() && document.querySelector('#sheet').hidden) { D = n; if (JSON.stringify(n) !== was) draw(); } } catch {} busy = false; }, 15000); } };
+}

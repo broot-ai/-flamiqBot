@@ -2,13 +2,15 @@
    Через этот файл проходит каждый запрос Серийчика к Telegram от имени вошедшего человека.
    Делать и смотреть можно только то, что перечислено ниже. Текст сообщений стирается на входе.
    Всё остальное не отправляется вовсе: подписаться на канал, вступить в группу, написать кому-то сейчас,
-   переслать, удалить чат, отметить прочитанным, сменить пароль, потратить звёзды, закрыть чужие сеансы. */
+   переслать, удалить чат, отметить прочитанным, сменить пароль, потратить звёзды. */
 export const ALLOWED = {
   /* вход и выход */
   'auth.SendCode': 1, 'auth.ResendCode': 1, 'auth.SignIn': 1, 'auth.CheckPassword': 1, 'auth.ExportLoginToken': 1, 'auth.ImportLoginToken': 1,
   'auth.ExportAuthorization': 1, 'auth.ImportAuthorization': 1, /* служебное: переход на другой сервер Telegram */
   'auth.LogOut': 1, /* завершает только сеанс Серийчика */
   'account.ChangeAuthorizationSettings': r => String(r.hash ?? 0) === '0', /* выключить звонки и секретные чаты у своего сеанса */
+  /* только если человек сам включил защиту аккаунта: закрыть один сеанс, который он не признал своим */
+  'account.ResetAuthorization': (r, chat, kick) => kick(String(r.hash ?? 0)),
   /* огонёк у имён: имя контакта в вашей телефонной книге Telegram */
   'contacts.AddContact': 1,
   /* только если человек сам включил: огонёк у своего имени и в описании */
@@ -29,12 +31,12 @@ export const READ = {
   'contacts.GetContacts': 1, 'contacts.GetTopPeers': 1, 'contacts.ResolveUsername': 1, 'users.GetUsers': 1, 'users.GetFullUser': 1,
   /* только аватарки: фото, видео и голосовые из чатов скачать нельзя */
   'upload.GetFile': r => r.location?.className === 'InputPeerPhotoFileLocation',
-  /* папки, свой сеанс, проверка пароля при входе и служебное */
+  /* папки, список устройств, включён ли облачный пароль (сам пароль Telegram не показывает) и служебное */
   'messages.GetDialogFilters': 1, 'account.GetAuthorizations': 1, 'account.GetPassword': 1, 'help.GetConfig': 1, 'updates.GetState': 1
 };
-export function may(r, chat = () => false) {
+export function may(r, chat = () => false, kick = () => false) {
   const n = String(r?.className || ''), a = Object.hasOwn(ALLOWED, n) ? ALLOWED[n] : Object.hasOwn(READ, n) && READ[n];
-  return typeof a === 'function' ? !!a(r, chat) : !!a;
+  return typeof a === 'function' ? !!a(r, chat, kick) : !!a;
 }
 /* ЛАСТИК. Срабатывает раньше, чем ответ Telegram увидит остальная программа.
    Остаётся только ваша собственная команда: одно слово с точкой, например .огонь */
@@ -55,11 +57,11 @@ export function wipe(r) {
   if (r?.message && typeof r.message === 'object') erase(r.message);
   return r;
 }
-/* Ставится сразу после создания подключения, до первого запроса. chat отвечает, открыт ли этот чат */
-export function guard(c, blocked = () => {}, chat) {
+/* Ставится сразу после создания подключения, до первого запроса. chat отвечает, открыт ли этот чат, kick — какой сеанс закрывают прямо сейчас */
+export function guard(c, blocked = () => {}, chat, kick) {
   for (const k of ['invoke', 'invokeWithSender']) {
     const go = c[k]; if (typeof go !== 'function') continue;
-    c[k] = async function (r, ...a) { if (may(r, chat)) return wipe(await go.call(c, r, ...a)); const n = String(r?.className); blocked(n); throw new Error('Серийчику это запрещено: ' + n); };
+    c[k] = async function (r, ...a) { if (may(r, chat, kick)) return wipe(await go.call(c, r, ...a)); const n = String(r?.className); blocked(n); throw new Error('Серийчику это запрещено: ' + n); };
   }
   const on = c.addEventHandler; if (typeof on === 'function') c.addEventHandler = (f, ...a) => on.call(c, e => f(wipe(e)), ...a);
   return c;

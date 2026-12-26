@@ -267,10 +267,15 @@ export async function api(env, req, url, later = p => p) {
       const r = await ubCall(env, me.id, body.op, { api_id: body.api_id, api_hash: body.api_hash, phone: body.phone, code: body.code, password: body.password, fresh: body.fresh === true, pin: body.pin === true });
       return r.fail ? bad(r.fail) : json(r);
     }
+    case 'shield': {
+      if (!me.ub_on) return json({ stage: 'none' }); if (!['view', 'on', 'check', 'kick', 'test', 'forgot', 'keep', 'nowin', 'auto', 'mine', 'window', 'friend', 'off'].includes(body.do)) return bad('Неизвестное действие.');
+      const r = await ubCall(env, me.id, 'shield', { do: body.do, pin: String(body.pin || '').slice(0, 12), id: body.id == null ? null : String(body.id).slice(0, 40), on: body.on === true, auto: body.auto === true, tz: me.tz }); return r.fail ? bad(r.fail) : json(r.shield || { stage: 'none' });
+    }
     case 'delete': {
+      /* Включена защита — без её кода данные не удалить: иначе это сделал бы взломщик */
+      if (me.ub_on) { const r = await ubCall(env, me.id, 'logout'); if (r.fail) return bad(r.fail); }
       if (me.live) await L.setStatus(env, me, false); for (const r of (await env.DB.prepare('SELECT uid FROM bios WHERE peer=?').bind(me.id).all()).results) await L.dropBio(env, r.uid);
       await env.DB.prepare('DELETE FROM raffle WHERE uid=?').bind(me.id).run();
-      if (me.ub_on) await ubCall(env, me.id, 'logout');
       if (me.name_tag) { await env.DB.prepare('UPDATE users SET show_name=0 WHERE id=?').bind(me.id).run(); await E.syncName(env, me.id, true); }
       const fs = (await env.DB.prepare('SELECT * FROM flames WHERE a=?1 OR b=?1').bind(me.id).all()).results;
       for (const f of fs) {
