@@ -200,7 +200,7 @@ export class Userbot {
   async opWake() { if (this.d.stage === 'on') { const a = await this.st.getAlarm(); if (!a || a < Date.now() - 6e4) await this.st.setAlarm(Date.now() + 500); await this.shareApi(); await this.note('разбужен, будильник ' + (a ? Math.round((a - Date.now()) / 1000) + ' с' : 'не стоял')); } }
   async work() {
     try {
-      const c = await this.client(); await this.note('связь есть, v2'); await this.loadPeers(); if (this.d.pin) { delete this.d.pin; await this.save(); await this.pinBot(c); } if (await this.yearRun(c)) return;
+      const c = await this.client(); await this.note('связь есть, v2'); await this.loadPeers(); if (this.d.quiet !== 'ok' && (this.d.quiet | 0) < 5) await this.quietSelf(c); if (this.d.pin) { delete this.d.pin; await this.save(); await this.pinBot(c); } if (await this.yearRun(c)) return;
       if (!this.live() || Date.now() - this.lastSync > SYNC) { this.lastSync = Date.now(); await this.warm(c); await this.count(c); await this.totals(c); await this.note('сообщения проверены'); await this.tagAll(c); await this.extras(c); await this.env.DB.prepare('UPDATE users SET ub_seen=? WHERE id=?').bind(Date.now(), this.d.uid).run(); await this.report('имён ' + this.d.tagged + (this.miss ? ', счётчик: ' + this.miss : '')); this.miss = null; this.d.seen = Date.now(); delete this.d.error; this.d.session = c.session.save(); await this.save(); }
     } catch (e) {
       const m = String(e?.errorMessage || e?.message);
@@ -255,6 +255,17 @@ export class Userbot {
     if (this.d.stage !== 'on') return { close: null }; let r = await this.unseal('close');
     if (!r || Date.now() - r.ts > 432e5) { const c = await this.client(), l = await Y.close(c, this.lib.Api, this.d.uid, b.tz, this.pause / 20); r = { ts: Date.now(), l }; await this.yearPics(c, await Promise.all(l.map(x => c.getEntity(x.id).catch(() => null))), 'cpics'); await this.seal('close', r); }
     await this.loadPeers(); return { close: { ts: r.ts, l: r.l.map(({ id, ...x }, i) => ({ i, ...x, has: this.peers.has(id) })).filter(x => !x.has).slice(0, 5) } };
+  }
+  /* В «Устройствах» у нашего сеанса выключаем приём звонков и секретных чатов: Серийчику они не нужны.
+     hash 0 — только этот самый сеанс, другие устройства человека не трогаем. Не вышло — ещё до четырёх раз */
+  async quietSelf(c) {
+    const { Api } = this.lib;
+    try {
+      await c.invoke(new Api.account.ChangeAuthorizationSettings({ hash: 0, encryptedRequestsDisabled: true, callRequestsDisabled: true }));
+      const me = (await c.invoke(new Api.account.GetAuthorizations())).authorizations.find(a => a.current);
+      if (!me?.callRequestsDisabled || !me?.encryptedRequestsDisabled) throw new Error('не применилось'); this.d.quiet = 'ok';
+    } catch (e) { const m = String(e?.errorMessage || e?.message); if (DEAD.test(m)) throw e; console.warn('userbot quiet', m); this.d.quiet = (this.d.quiet | 0) + 1; await this.tick('quiet:' + m.slice(0, 40)); }
+    if (this.d.quiet === 'ok') await this.tick('quiet:ok'); await this.save();
   }
   /* Закрепляет чат с ботом вверху списка. Только если человек оставил переключатель при входе или сам нажал кнопку.
      Чужие закрепления не трогаем: кончились места — так и говорим */
