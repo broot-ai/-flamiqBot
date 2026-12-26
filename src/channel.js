@@ -21,16 +21,18 @@ export async function gate(env, uid, fresh) {
 }
 export const gateMsg = (c, back = '') => ({ c: ['<h3>Подпишитесь на канал Seriychik</h3>', '<p>После этого всё откроется, а ваши огоньки останутся на месте.</p>', [[{ text: 'Открыть канал', url: c.link, style: 'primary' }], [{ text: 'Я подписался', callback_data: ('sub:' + back).slice(0, 64), style: 'success' }]], '<footer>Я сделал бота для вас полностью бесплатным. Оплатить его можно простой подпиской на канал ❤️</footer>'] });
 
-/* Канал запоминаем, когда владелец делает бота администратором */
+/* Канал запоминаем, когда владелец делает бота администратором. Уже подключённый канал сам не меняется:
+   бота могут добавить и в другие. Чтобы сменить, владелец пересылает боту пост из нового */
+const isLogs = (env, id) => String(id) === String(env.LOGS || '');
 export async function onChannel(env, u) {
-  const c = await read(env), st = u.new_chat_member.status;
-  if (st === 'administrator' && String(u.from?.id) === env.ADMIN_ID) { await put(env, { ...c, id: u.chat.id, title: u.chat.title || '' }); return true; }
+  if (isLogs(env, u.chat.id)) return false; const c = await read(env), st = u.new_chat_member.status;
+  if (st === 'administrator' && String(u.from?.id) === env.ADMIN_ID && (!c.id || c.id === u.chat.id)) { await put(env, { ...c, id: u.chat.id, title: u.chat.title || '' }); return true; }
   if (c.id === u.chat.id && st !== 'administrator') await put(env, { ...c, id: null, must: false });
   return false;
 }
 /* Запасной путь: владелец переслал боту пост из канала */
 export async function fromPost(env, chat) {
-  if (!await isAdmin(env, chat.id)) return false;
+  if (isLogs(env, chat.id) || !await isAdmin(env, chat.id)) return false;
   await put(env, { ...await read(env), id: chat.id, title: chat.title || '' }); return true;
 }
 export async function channelAdmin(env, must) {
