@@ -4,7 +4,7 @@ import * as THREE from './three.js';
 import { SEA, ground, BX } from './city.js';
 import { ORG, SPAN, PLATES, LX0, LX1, LZ0, LZ1 } from './land.js';
 import { hill, HILL } from './hill.js';
-import { WARP, angle, split } from './warp.js';
+import { WARP, seen, split } from './warp.js';
 export const U = { uTime: { value: 0 }, uNight: { value: 0 }, uSun: { value: new THREE.Vector3(.5, .7, .4) }, uSunC: { value: new THREE.Color() }, uTop: { value: new THREE.Color() }, uHor: { value: new THREE.Color() }, uHero: { value: new THREE.Vector3() }, uCloud: { value: .5 }, tA: { value: null }, tN: { value: null }, tO: { value: null }, uEnv: { value: 0 } };
 const NOISE = `float h2(vec2 p){p=fract(p*vec2(.1031,.1030)+.07);p+=dot(p,p.yx+33.33);return fract((p.x+p.y)*p.x);}float n2(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h2(i),h2(i+vec2(1,0)),f.x),mix(h2(i+vec2(0,1)),h2(i+vec2(1,1)),f.x),f.y);}float fb(vec2 p){return n2(p)*.5+n2(p*2.1+3.)*.27+n2(p*4.3+7.)*.15+n2(p*8.7)*.08;}`;
 /* Фактуры сняты с настоящих поверхностей: 18 слоёв в одном массиве, цвет дома только подкрашивает фактуру */
@@ -123,8 +123,8 @@ export class Sky {
   envs(R) { const g = new THREE.PMREMGenerator(R), s = new THREE.Scene(), d = new THREE.Mesh(this.dome.geometry, this.m); d.frustumCulled = false; s.add(d); U.uEnv.value = 1; this.E = [7, 13, 19, 23].map(h => { this.set(h, { x: 0, y: 0, z: 0 }); return [h, g.fromScene(s, 0, .1, 900).texture]; }); U.uEnv.value = 0; g.dispose(); }
   set(h, p) {
     let i = 0; while (i < KEY.length - 2 && KEY[i + 1][0] <= h) i++; const A = KEY[i], B = KEY[i + 1], t = (h - A[0]) / (B[0] - A[0]); U.uTop.value.copy(A[1]).lerp(B[1], t); U.uHor.value.copy(A[2]).lerp(B[2], t); U.uSunC.value.copy(A[3]).lerp(B[3], t); const mix = k => A[k] + (B[k] - A[k]) * t; U.uNight.value = mix(6); this.sun.color.copy(U.uSunC.value); this.sun.intensity = mix(4); this.hemi.intensity = mix(5) * .72; if (this.E) { let b = this.E[0], bd = 99; for (const e of this.E) { const d = Math.min(Math.abs(h - e[0]), 24 - Math.abs(h - e[0])); if (d < bd) { bd = d; b = e; } } this.scene.environment = b[1]; this.scene.environmentIntensity = .62; } this.hemi.color.copy(U.uTop.value).lerp(this.a.set('#ffffff'), .45); this.hemi.groundColor.copy(U.uHor.value).lerp(this.a.set('#7a6040'), .6); this.scene.fog.color.copy(U.uHor.value).lerp(U.uTop.value, .34);
-    const day = h > 5.6 && h < 20.2, a = day ? (h - 5.6) / 14.6 * Math.PI : ((h + (h < 6 ? 24 : 0)) - 20.2) / 9.4 * Math.PI; { /* солнце стоит на месте, хотя кадр поворачивается вместе с улицей */ const r = angle(), X = Math.cos(a) * .85, Z = .42; U.uSun.value.set(X * Math.cos(r) + Z * Math.sin(r), Math.max(.16, Math.sin(a) * .95), Z * Math.cos(r) - X * Math.sin(r)).normalize(); }
-    const q = 76 / this.sun.shadow.mapSize.x; const x = Math.round(p.x / q) * q, z = Math.round(p.z / q) * q; this.sun.target.position.set(x, p.y + hill(x, z), z); this.sun.position.copy(U.uSun.value).multiplyScalar(110).add(this.sun.target.position);
+    const day = h > 5.6 && h < 20.2, a = day ? (h - 5.6) / 14.6 * Math.PI : ((h + (h < 6 ? 24 : 0)) - 20.2) / 9.4 * Math.PI; U.uSun.value.set(Math.cos(a) * .85, Math.max(.16, Math.sin(a) * .95), .42).normalize();
+    const q = 76 / this.sun.shadow.mapSize.x; const w = seen(p.x, p.z), x = Math.round(w.x / q) * q, z = Math.round(w.z / q) * q; this.sun.target.position.set(x, (p.y + hill(p.x, p.z)) * w.s, z); this.sun.position.copy(U.uSun.value).multiplyScalar(110).add(this.sun.target.position);
   }
 }
 /* ---------- море и берег ---------- */

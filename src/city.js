@@ -191,7 +191,7 @@ export class City {
   car(p, [, i, seat, at]) {
     if (!Number.isInteger(i) || i < 0 || i > 120) return; const mine = Object.entries(this.cars).filter(([, c]) => c.d === p.id || c.p === p.id); for (const [k, c] of mine) { if (c.d === p.id) c.d = 0; if (c.p === p.id) { c.p = 0; } c.run = 0; c.told = 0; this.all({ t: 'k', i: +k, c }); }
     if (!seat) return; const c = this.cars[i] ||= { d: 0, p: 0 }, k = seat === 1 ? 'd' : 'p', busy = this.round?.who.has(p.id) && this.round.st !== 'wait'; if (c[k] && this.P.has(c[k]) || busy || seat === 2 && !c.d) return this.send(p, { t: 'k', i, c, no: 1 });
-    c[k] = p.id; if (seat === 1 && Array.isArray(at) && c.x === undefined && at.length === 3 && at.every(v => num(v, -260, 300))) Object.assign(c, { x: at[0], z: at[1], yaw: at[2], y: 0 }); c.run = 0; c.told = 0; this.all({ t: 'k', i, c });
+    c[k] = p.id; if (seat === 1 && Array.isArray(at) && c.x === undefined && at.length === 3 && at.every(v => num(v, -360, 300))) Object.assign(c, { x: at[0], z: at[1], yaw: at[2], y: 0 }); c.run = 0; c.told = 0; this.all({ t: 'k', i, c });
   }
   /* Плиты на площади: вещь получают двое, если стоят на разных плитах одновременно */
   async duo(p) { const on = x => PLATES.findIndex(q => x.p && Math.hypot(x.p[0] - q[0], x.p[2] - q[1]) < 1.7 && x.p[1] < 2), a = on(p); if (a < 0) return; const o = [...this.P.values()].find(x => x !== p && on(x) === 1 - a); if (!o) return this.all({ t: 'plate', id: p.id, a }); for (const x of [p, o]) { await this.prog(x); this.grant(x, 'goldhood'); await this.flush(x); } this.all({ t: 'open', a: p.id, b: o.id }); }
