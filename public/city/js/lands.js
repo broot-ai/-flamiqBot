@@ -1,9 +1,9 @@
 /* Новые земли к северу и западу: горы, завод, стадион, луна-парк, больница, школа, ферма, старый город, лагуна и порт */
 import * as THREE from './three.js';
-import { BL, PLATES, OCTA } from './land.js';
+import { BL, PLATES, OCTA, LX0, LZ0 } from './land.js';
 const PI = Math.PI;
 export function lands(X) {
-  const { b, W, K, tree, bush, fl, lamp, spark, use, bench, planter, para, floors, roofStuff, awning, crate, house, fence, lawn, room, inside, flank, F, R, rnd, street, CREAM, STONE } = X;
+  const { b, W, K, tree, bush, fl, lamp, spark, use, bench, planter, para, floors, roofStuff, awning, crate, house, fence, lawn, room, inside, flank, F, R, rnd, street, CREAM, STONE, ground } = X;
   const G = (i, j) => b.frame(BL(i), BL(j), 0, .15), car = (x, z, yaw, c, t = 'sedan') => W.cars.push([x, z, yaw, c, t]), loose = (k, x, y, z, r = 0) => W.loose.push([k, x, y, z, r]), flat = { solid: false }, RC = ['#a8452c', '#b5532f', '#9c3b28', '#b8603a'], WC = ['#f3e2c4', '#e9cfa6', '#f0d9c0', '#dfe0d2', '#ecc7a8', '#d9d3c0'];
   W.rides = { sheep: [], deer: [], mills: [], fuel: [], paint: [], gates: [] };
   const npc = (n, x, z, fire, hood, path, say, o = {}) => W.npc.push({ n, fire, hood, at: [x, z], y: o.y ?? .15, abs: 1, path, say, ...o });
@@ -95,4 +95,13 @@ export function lands(X) {
     const { x, z } = OCTA; b.geo(b.p('oct', () => new THREE.CylinderGeometry(18.6, 18.6, .19, 8).rotateY(PI / 8)), b.at(x, .085, z), '#b9a88e', { k: K.stone }).geo(b.p('oct2', () => new THREE.CylinderGeometry(9, 9, .02, 8).rotateY(PI / 8)), b.at(x, .185, z), '#a3583e', { k: K.brick }); b.disc(x, z, 17.6, 0, .18); b.lathe(x, .18, z, [[1.7, 0], [1.7, .4], [1.2, .5], [.5, .7], [.32, 1], [.3, 5.4], [.6, 5.7]], STONE, { n: 16, k: K.stone }).wall(x - 1.2, 0, z - 1.2, x + 1.2, 6, z + 1.2); b.box(x, 5.8, z, 1.7, 1.7, 1.7, '#7a3a22', {}); for (const [e, s] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) b.sign('', x + e * .87, 5.9, z + s * .87, 1.5, 1.5, e, s, { art: 'clock', round: 1, glow: .9 }); b.pyr(x, 7.5, z, 2.3, 1.6, '#a8452c'); for (let i = 0; i < 8; i++) { const a = i * PI / 4 + PI / 8, r = 16.4; if (i % 2) loose('post', x + Math.cos(a) * r, .18, z + Math.sin(a) * r); else lamp(x + Math.cos(a) * 12, z + Math.sin(a) * 12, .18); } for (let i = 0; i < 8; i++) spark(x + Math.cos(i * .785) * 6, 1, z + Math.sin(i * .785) * 6); b.sign('СТАРЫЙ ГОРОД', x + 21, 3.4, z + 19.4, 5, .8, 0, 1, { bg: '#7a3a22', fg: '#fff2d2', glow: .8 }); b.bar([x + 21, .1, z + 19.3], [x + 21, 3.5, z + 19.3], .07, '#3a2f28', { k: 5 }); for (const [a, c] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { bench(x + a * 15.5, z + c * 15.5, c > 0 ? 2 : 0); planter(x + a * 18.5, z + c * 13, 1.2, 1.2); planter(x + a * 13, z + c * 18.5, 1.2, 1.2); } npc('Часовщик Маятник', x + 15, z - 15, 'violet', '#5a3a2a', [[x + 15, z - 15], [x + 16, z + 15]], ['Этим домам триста лет. А черепица всё держит, хоть бегай по ней.', 'На восьмиугольной площади раньше стояли кареты. Теперь — ты.']); }
   car(-226.2, 6, PI, '#7a2f3a', 'sedan'); car(-190, 21.9, PI / 2 + PI, '#e4e2dc', 'sport');
   for (let k = 0; k < 7; k++) loose('cone', -156 + k * 1.4, .15, -290);
+  /* Аллеи на месте закрытых улиц: из-за них кварталы разного размера, а перекрёстки не под копирку. Стоят последними, чтобы номера искр не сдвинулись */
+  for (const [x, z, v] of [[BL(4) + 26, BL(0), 1], [BL(2), BL(0) + 26, 0], [BL(5), BL(1) + 26, 0], [BL(1), BL(3) + 26, 0], [BL(1) + 26, BL(8), 1]]) {
+    const at = (a, c) => v ? [x + c, z + a] : [x + a, z + c], n = (x + z | 0) & 1;
+    for (const s of [-1, 1]) for (const a of [-11.5, 11.5]) { const [p, q] = at(a, s * 3.4); lawn(p, q, v ? 2.6 : 15, v ? 15 : 2.6); for (const e of [-5, 0, 5]) tree(...at(a + e, s * 3.4), .74, e ? n * 2 : 1); for (const e of [-6.6, -2.5, 2.5, 6.6]) fl(...at(a + e, s * 3.2), 1, e > 0 ? 1 : 0, .2); }
+    const [p, q] = at(0, 0); b.geo(b.p('alley', () => new THREE.CylinderGeometry(3.7, 3.7, .02, 24)), b.at(p, .162, q), '#c2a98c', { k: K.stone }); planter(p, q, 1.5, 1.5); for (const s of [-1, 1]) { bench(...at(0, s * 3.9), v ? (s > 0 ? 3 : 1) : (s > 0 ? 2 : 0)); lamp(...at(s * 3.2, 1.9 * s)); loose('post', ...at(s * 20.2, 0).flatMap((k, i) => i ? [.15, k] : [k])); }
+  }
+  /* Дикий берег на западе и севере: кусты, деревья и камни там, где суша шире */
+  const wild = (x, z, i) => { for (const [e, f] of [[3, 0], [-3, 0], [0, 3], [0, -3]]) if (ground(x + e, z + f) < -.05) return; const q = i % 5; if (q === 1) { b.ball(x, -.1, z, .7 + (i % 3) * .25, '#8f8b84', { sx: 1.3, sy: .7, k: K.stone, n: 7 }); b.wall(x - .8, 0, z - .6, x + .8, .5, z + .6, { cam: false }); } else if (q === 3) for (const s of [-1, 1]) bush(x + s * .8, z + s * .5, .9 + (i % 4) * .1, 0, 0); else tree(x, z, .8 + (i % 4) * .12, i % 3 ? 2 : 0); };
+  for (let i = 0; i < 62; i++) { const v = -350 + i * 7.7 + (i * 37 % 5), o = 3.5 + (i * 53 % 17); if (v < 128) { wild(LX0 - o, v, i); wild(v - 4, LZ0 - o, i + 2); } }
 }

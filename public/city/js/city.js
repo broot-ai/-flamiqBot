@@ -11,7 +11,9 @@ function canopy(R, o) { const P = [], I = [], n = 6, m = 4, pt = (a, r, u) => { 
 const PASTEL = ['#f0c9a0', '#e79c84', '#cfd8bf', '#9dbfd0', '#f3e2bd', '#d98a72', '#bfaad2', '#f6e8c4', '#a9cbb5', '#eab6b0'], WOOD = '#a8713f', DARK = '#3b3034', CREAM = '#f7efdf', STONE = '#d9d2c3', PAVE = '#d3c8b6';
 let S = 7; const rnd = () => (S = (S * 16807) % 2147483647) / 2147483647, pick = a => a[rnd() * a.length | 0], R = (a, b) => a + rnd() * (b - a);
 export const BX = i => (i - 2) * 52;
-export function ground(x, z) { const ax = Math.max(0, x - LX1, LX0 - x), az = Math.max(0, z - LZ1, LZ0 - z), d = Math.hypot(ax, az), i = Math.hypot(x - 207, z - 112), isl = 1.9 - i * i * .022; let h = -Math.max(0, d - 2) * .115; if (h < -5) h = -5; return Math.max(h, isl); }
+/* Берег на севере и западе неровный: бухты и мысы */
+const shore = v => Math.max(0, 9 + 9 * Math.sin(v * .021 + 1) + 6 * Math.sin(v * .047));
+export function ground(x, z) { const ax = Math.max(0, x - LX1, LX0 - shore(z) - x), az = Math.max(0, z - LZ1, LZ0 - shore(x + 77) - z), d = Math.hypot(ax, az), i = Math.hypot(x - 207, z - 112), isl = 1.9 - i * i * .022; let h = -Math.max(0, d - 2) * .115; if (h < -5) h = -5; return Math.max(h, isl); }
 export const SEA = -1.05;
 
 export function buildCity() {
@@ -245,6 +247,6 @@ export function buildCity() {
   Object.assign(W.spots, { santa: [67.5, .15, -15.1, 'shake'], bowtie: [0, 5.75, 50.3, 'open'], ninja: [65, .75, -112.4, 'see'], medal: [-122.4, .15, 85.6, 'dig'], snorkel: [118.6, .15, 112.4, 'dig'], nightcap: [121.4, .8, -121.4, 'night'], fins: [-20, -.85, 157, 'see'], propeller: [17.6, 18.25, 69, 'see'], aviator: [0, 14.35, 45, 'see'], halo: [-68.4, 17.5, -11.2, 'see'], viking: [100, 23.85, -46, 'see'], jet: [-15, 25.2, 114.5, 'see'], goldhood: [0, 1, 0, 'duo'] });
   for (const s of [-1, 1]) { const x = s * 17.5; b.cyl(x, .13, 0, 1.55, 1.62, .07, '#8d8576', { n: 28, k: K.stone, solid: false }).cyl(x, .195, 0, 1.2, 1.2, .015, '#c9702a', { n: 28, solid: false, k: 5 }).cyl(x, .205, 0, .95, .95, .012, '#8d8576', { n: 28, k: K.stone, solid: false }).ball(x, .205, 0, .26, '#ff9a2a', { mat: 'glow', n: 10 }); }
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) { const x = -104 + sx * 17.6, z = 104 + sz * 17.6; b.bar([x, .1, z], [x, 1.5, z], .022, '#f4f1ea', { k: 5, n: 6 }).box(x - sx * .17, 1.18, z, .32, .3, .02, '#e8452e', { solid: false, k: K.cloth }); }
-  lands({ b, W, K, tree, bush, fl, lamp, spark, use, bench, planter, para, floors, roofStuff, shopfront, awning, crate, house, fence, lawn, room, inside, flank, stairs, F, R, rnd, pick, street, CREAM, STONE, PASTEL, WOOD, DARK });
+  lands({ b, W, K, tree, bush, fl, lamp, spark, use, bench, planter, para, floors, roofStuff, shopfront, awning, crate, house, fence, lawn, room, inside, flank, stairs, F, R, rnd, pick, street, CREAM, STONE, PASTEL, WOOD, DARK, ground });
   return W;
 }
