@@ -3,6 +3,7 @@
 import { hmac, hex, same, say, esc, rid } from './tg.js';
 import * as E from './engine.js';
 import { isAdmin, isOwner } from './userbot.js';
+import * as Toys from './toys.js';
 import { check, mask, plain } from './cityword.js';
 import { SPOTS, SPARKS, LAND } from './citymap.js';
 import { ITEMS, CLASSIC, HIDDEN, GRANTED, SLOT, FIRE, EMO, FREE, GAMES, ORDER, ZONES, RACES, RING, MASKS, QUESTS, questsOf, PAY, VARSITY, PLATES, cityDay, cityHour, cleanStyle } from '../public/city/js/play.js';
@@ -52,7 +53,7 @@ export async function cityState(env, me, now = Date.now()) {
 }
 export async function enter(env, me, b, now = Date.now()) {
   const r = await row(env, me.id, true), anon = b.anon === undefined ? r.anon : b.anon === true ? 1 : 0; if (anon !== r.anon) await env.DB.prepare('UPDATE city SET anon=? WHERE uid=?').bind(anon, me.id).run();
-  const out = { you: { name: nameOf(me, anon), nick: me.username ? '@' + me.username : null, first: mask(plain(me.first_name, 20)), best: await best(env, me.id) }, anon: !!anon, items: r.items, sparks: r.sparks, money: r.money, emo: r.emo, look: cleanLook(r.look, r.items), wins: r.wins, first: !r.seen };
+  const out = { you: { name: nameOf(me, anon), nick: me.username ? '@' + me.username : null, first: mask(plain(me.first_name, 20)), best: await best(env, me.id) }, anon: !!anon, items: r.items, sparks: r.sparks, money: r.money, emo: r.emo, look: cleanLook(r.look, r.items), wins: r.wins, first: !r.seen, toys: await Toys.state(env, me.id) };
   /* Заглянуть в прогресс можно и без выхода к людям */
   if (b.solo) return out;
   const s = await spent(env, now); if (s.secs >= CAP.secs || s.msgs >= CAP.msgs) return { ...out, closed: 'Сегодня в городе было слишком людно, и общий режим отдыхает до 5 утра по Москве. Гулять одному можно, находки сохранятся.' };
@@ -113,7 +114,7 @@ export class City {
     const pair = new WebSocketPair(), ws = pair[1]; this.ctx.acceptWebSocket(ws);
     let id = 1; while (this.P.has(id)) id++;
     const pa = (await this.env.DB.prepare("SELECT CASE WHEN a=?1 THEN b ELSE a END x FROM flames WHERE (a=?1 OR b=?1) AND status='active'").bind(uid).all()).results.map(x => x.x);
-    const p = { ws, id, uid, n: nameOf(u, r.anon), nick: !r.anon && u.username || '', b: await best(this.env, uid), s: await lit(this.env, uid), w: cleanLook(r.look, r.items), p: null, pa, adm: isAdmin(this.env, uid), mute: r.mute, r, moved: this.now(), seenZ: new Set(), as: 0 };
+    const p = { ws, id, uid, n: nameOf(u, r.anon), nick: !r.anon && u.username || '', b: await best(this.env, uid), s: await lit(this.env, uid), w: await this.outfit(uid, r), p: null, pa, adm: isAdmin(this.env, uid), mute: r.mute, r, moved: this.now(), seenZ: new Set(), as: 0 };
     this.P.set(id, p); this.keep(p); const q = await questState(r, this.now());
     this.send(p, { t: 'hello', id, time: this.now(), room, players: [...this.P.values()].filter(x => x !== p).map(x => this.view(x)), pals: [...this.P.values()].filter(x => pa.includes(x.uid)).map(x => x.id), cars: this.cars, chat: this.chat.slice(-30), round: this.roundView(), money: r.money, items: r.items, emo: r.emo, wins: r.wins, quests: questView(q), adm: p.adm ? 1 : 0, mute: r.mute > this.now() ? r.mute : 0 });
     this.all({ t: 'j', p: this.view(p) }, p); for (const x of this.P.values()) if (x !== p && x.pa.includes(uid)) this.send(x, { t: 'pal', id });
@@ -169,7 +170,9 @@ export class City {
     const key = [p.uid, o.uid].sort().join() + ':' + cityDay(now); if (this.pairs.has(key)) return; this.pairs.add(key);
     for (const [x, y] of [[p, o], [o, p]]) { const r = await this.prog(x); r.fives++; x.dirty = 1; this.quest(x, 'five'); if (x.pa.includes(y.uid)) this.grant(x, 'twin'); }
   }
-  async wear(p, [, l]) { const r = await this.prog(p); r.look = p.w = cleanLook(l, r.items); p.dirty = 1; this.keep(p); this.all({ t: 'w', id: p.id, w: p.w }, p); }
+  /* Игрушку в руках комната берёт из базы: купленное не подделать */
+  async outfit(uid, r) { const t = await Toys.worn(this.env, uid); return { ...cleanLook(r.look, r.items), ...(t && { t }) }; }
+  async wear(p, [, l]) { const r = await this.prog(p); r.look = cleanLook(l, r.items); p.w = await this.outfit(p.uid, r); p.dirty = 1; this.keep(p); this.all({ t: 'w', id: p.id, w: p.w }, p); }
   grant(p, id) { if (p.r.items.includes(id)) return false; p.r.items.push(id); p.dirty = 1; this.send(p, { t: 'item', id, n: p.r.items.length }); this.all({ t: 'found', id: p.id, n: p.n, i: id, c: p.r.items.length }, p); return true; }
   /* Вещь засчитывается, только если человек дошёл до её места */
   async item(p, [, id], now) {

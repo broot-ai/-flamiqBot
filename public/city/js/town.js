@@ -1,4 +1,5 @@
 /* Общий город: другие игроки, имена над головой, чат, стикеры, машины на двоих и игры города */
+import { isToy } from '../../toylist.js';
 import * as THREE from './three.js';
 import { Hero, FIRES } from './hero.js';
 import { putOn, takeOff } from './wear.js';
@@ -90,7 +91,7 @@ export class Town {
   add(p) { const q = { id: p.id, n: p.n, b: p.b, w: p.w, a: p.a, as: p.as, x: 0, y: -50, z: 0, yaw: 0, mode: 0, ex: 0, ex2: 0, t: 1, v: 0, st: { fwd: 0, side: 0, acc: 0, ground: true, vy: 0, turn: 0, mode: 'walk', look: 0 } }; if (p.p) { [q.x, q.y, q.z, q.yaw, q.mode, q.ex, q.ex2] = p.p; q.here = 1; } q.f = q.to = [q.x, q.y, q.z, q.yaw]; this.P.set(p.id, q); q.tag = this.mkTag(q); if (q.as) this.shape(q); return q; }
   gone(p) { p.tag?.remove(); if (p.h) this.c.scene.remove(p.h.root); if (p.box) this.c.scene.remove(p.box); }
   moves(m) { for (const [id, x, y, z, yaw, mode, ex, ex2] of m.slice(1)) { const p = this.P.get(id); if (!p) continue; const far = !p.here || Math.hypot(x - p.x, z - p.z) > 14; p.f = far ? [x, y, z, yaw] : [p.x, p.y, p.z, p.yaw]; p.to = [x, y, z, yaw]; if (far) { [p.x, p.y, p.z, p.yaw] = p.to; } p.t = 0; p.here = 1; p.mode = mode; p.ex = ex; p.ex2 = ex2; } }
-  dress(p) { const h = p.h; if (!h) return; for (const s of ['head', 'face', 'ears', 'neck', 'back', 'body', 'waist', 'feet']) { const w = p.w?.on?.[s]; if (w && SLOT[w] ? h.on[s]?.userData.id !== w : h.on[s]) { if (w && SLOT[w]) putOn(h, w); else takeOff(h, s); } } h.setFire(FIRES[p.w?.fire] ? p.w.fire : 'fire'); h.setStyle(p.w?.c); h.root.traverse(o => { o.frustumCulled = false; }); }
+  dress(p) { const h = p.h; if (!h) return; for (const s of ['head', 'face', 'ears', 'neck', 'back', 'body', 'waist', 'feet']) { const w = p.w?.on?.[s]; if (w && SLOT[w] ? h.on[s]?.userData.id !== w : h.on[s]) { if (w && SLOT[w]) putOn(h, w); else takeOff(h, s); } } h.setFire(FIRES[p.w?.fire] ? p.w.fire : 'fire'); h.setStyle(p.w?.c); h.setToy(isToy(p.w?.t) ? p.w.t : null); h.root.traverse(o => { o.frustumCulled = false; }); }
   /* Во что превратился */
   shape(p) { if (p.box) { this.c.scene.remove(p.box); p.box = null; } if (p.as) { p.box = this.prop(p.as); this.c.scene.add(p.box); } }
   prop(k) { const T = { cone: ['construction-cone', .7], box: ['containers-box-medium', .72], hydrant: ['firehydrant', .85], bush: ['monstera', 1.3], bin: ['outdoor-bin', 1.05], pot: ['snake-plant', 1.0], chair: ['desk-chair', 1.05] }[k]; let m; if (!T) m = new THREE.Mesh(new THREE.SphereGeometry(.36, 20, 14).translate(0, .36, 0), new THREE.MeshStandardMaterial({ color: '#e8452e', roughness: .5 })); else { const g = geom(T[0]); g.computeBoundingBox(); const b = g.boundingBox, s = T[1] / (b.max.y - b.min.y); m = new THREE.Mesh(g, this.pm ||= new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .6 })); m.scale.setScalar(s); m.userData.dy = -b.min.y * s; } m.castShadow = true; const o = new THREE.Group(); m.position.y = m.userData.dy || 0; o.add(m); return o; }

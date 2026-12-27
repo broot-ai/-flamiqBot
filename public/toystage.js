@@ -1,0 +1,18 @@
+/* Маленькая сцена с игрушкой: витрина и главный экран. Рисует только когда видна на экране */
+import * as THREE from './city/js/three.js';
+import { Toy } from './city/js/toys.js';
+const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+export class ToyStage {
+  constructor({ size = 300, fur = 14, turn = -.25 } = {}) {
+    const c = this.el = document.createElement('canvas'); c.className = 'toy3'; this.R = new THREE.WebGLRenderer({ canvas: c, alpha: true, antialias: true, powerPreference: 'low-power' }); this.fur = fur; this.home = turn; this.yaw = turn; this.vy = 0; this.scene = new THREE.Scene(); this.cam = new THREE.PerspectiveCamera(20, 1, .1, 20); this.cam.position.set(0, .92, 3.45); this.cam.lookAt(0, .465, 0); this.R.toneMapping = THREE.ACESFilmicToneMapping; this.R.toneMappingExposure = 1.12; this.size(size);
+    const s = this.scene; s.add(new THREE.HemisphereLight('#fff4e6', '#6b5060', 1.7)); const k = new THREE.DirectionalLight('#fff0dc', 2.6); k.position.set(-1.6, 2.6, 2.4); s.add(k); const r = new THREE.DirectionalLight('#ff9a4a', 1.7); r.position.set(2.2, 1.0, -1.4); s.add(r);
+    const g = document.createElement('canvas'); g.width = g.height = 128; const x = g.getContext('2d'), q = x.createRadialGradient(64, 64, 6, 64, 64, 62); q.addColorStop(0, 'rgba(0,0,0,.55)'); q.addColorStop(.5, 'rgba(0,0,0,.26)'); q.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = q; x.fillRect(0, 0, 128, 128); this.sh = new THREE.Mesh(new THREE.PlaneGeometry(1.15, .95).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(g), transparent: true, depthWrite: false })); s.add(this.sh);
+    let px = null, moved = 0; c.addEventListener('pointerdown', e => { px = e.clientX; moved = 0; c.setPointerCapture?.(e.pointerId); e.stopPropagation(); }); c.addEventListener('pointermove', e => { if (px === null) return; const d = e.clientX - px; px = e.clientX; moved += Math.abs(d); this.yaw += d * .013; this.vy = d * .6; this.toy?.bounce(Math.min(.3, Math.abs(d) * .01)); }); const up = e => { if (px === null) return; px = null; e.stopPropagation(); if (moved < 6 && e.type === 'pointerup') { this.toy?.bounce(2.6); this.onTap?.(); } }; c.addEventListener('pointerup', up); c.addEventListener('pointercancel', up); this.held = () => px !== null;
+    c.addEventListener('webglcontextlost', e => { e.preventDefault(); this.dead = true; this.onLost?.(); });
+  }
+  size(n) { this.R.setPixelRatio(1); this.R.setSize(n, n, false); }
+  show(k) { if (this.toy?.k === k) return this; if (this.toy) { this.scene.remove(this.toy.root); this.toy.dispose(); } this.toy = new Toy(k, this.fur); this.scene.add(this.toy.root); this.toy.bounce(calm ? 0 : 3); this.draw(0); return this; }
+  draw(dt) { if (this.dead || !this.toy) return; if (!this.held() && dt) { this.yaw += this.vy * dt; this.vy *= Math.exp(-dt * 3); const h = this.home + Math.round((this.yaw - this.home) / 6.2832) * 6.2832; if (Math.abs(this.vy) < .3) this.yaw += (h - this.yaw) * (1 - Math.exp(-dt * 1.6)); } this.toy.root.rotation.y = this.yaw; this.toy.update(calm ? 0 : dt, -this.vy * .02); this.R.render(this.scene, this.cam); }
+  /* Живёт, пока холст на странице. seen — виден ли он; ниже по странице не тратим батарею */
+  run() { if (this.on) return; this.on = 1; let last = 0, seen = true; const io = new IntersectionObserver(l => { seen = l.at(-1).isIntersecting; }); io.observe(this.el); const f = t => { if (!this.el.isConnected || this.dead) { this.on = 0; io.disconnect(); return; } requestAnimationFrame(f); if (!seen || document.hidden || t - last < (this.held() ? 15 : 30)) return; const dt = Math.min(.05, (t - last) / 1000); last = t; this.draw(dt); }; requestAnimationFrame(f); }
+}

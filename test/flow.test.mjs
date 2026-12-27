@@ -4,7 +4,7 @@ import { DatabaseSync } from 'node:sqlite'; import { readFileSync } from 'node:f
 import worker from '../src/index.js'; import * as E from '../src/engine.js'; import { dropEmojis, hmac, hex, hookSecret, resetOff, rich, SLOTS } from '../src/tg.js'; import { NUMS } from '../public/nums.js'; import { ensureSetup } from '../src/bot.js'; import { nice, picture } from '../src/promo.js'; import { Userbot, saveApi } from '../src/userbot.js';
 
 function d1() {
-  const db = new DatabaseSync(':memory:'); for (const f of ['0001_init', '0002_userbot', '0003_stories', '0004_admin', '0005_promo', '0006_tag_style', '0007_points', '0008_tree', '0009_mail', '0010_shop', '0011_refs', '0012_look', '0013_trees', '0014_map', '0015_live', '0016_grow', '0017_zov', '0018_raffle', '0019_ban', '0020_ui', '0021_ui_set', '0022_city']) db.exec(readFileSync(new URL(`../migrations/${f}.sql`, import.meta.url), 'utf8'));
+  const db = new DatabaseSync(':memory:'); for (const f of ['0001_init', '0002_userbot', '0003_stories', '0004_admin', '0005_promo', '0006_tag_style', '0007_points', '0008_tree', '0009_mail', '0010_shop', '0011_refs', '0012_look', '0013_trees', '0014_map', '0015_live', '0016_grow', '0017_zov', '0018_raffle', '0019_ban', '0020_ui', '0021_ui_set', '0022_city', '0023_toys']) db.exec(readFileSync(new URL(`../migrations/${f}.sql`, import.meta.url), 'utf8'));
   const st = (sql, a = []) => ({ bind: (...x) => st(sql, x), first: async () => db.prepare(sql).get(...a) ?? null, all: async () => ({ results: db.prepare(sql).all(...a) }), run: async () => ({ meta: { changes: Number(db.prepare(sql).run(...a).changes) } }) });
   return { prepare: s => st(s), batch: async l => { const r = []; for (const x of l) r.push(await x.run()); return r; }, raw: db };
 }
@@ -797,4 +797,25 @@ test('город: засыпает без движения, помнит люд�
 });
 test('город: карта сервера совпадает с игрой, все стикеры и вещи на месте', () => {
   assert.equal(readFileSync(new URL('../src/citymap.js', import.meta.url), 'utf8'), cityMake()); assert.equal(readFileSync(new URL('../public/city/js/names.js', import.meta.url), 'utf8'), cityNames()); assert.equal(Play.ITEMS.length, 32); for (const i of Play.ITEMS) assert.ok(Play.SLOT[i] && (SPOTS[i] || Play.GRANTED.includes(i)), i); assert.ok(LAND.every(l => l.length === 60)); const w = readFileSync(new URL('../public/city/js/wear.js', import.meta.url), 'utf8'); for (const i of Play.ITEMS) assert.ok(w.includes(`{ id: '${i}'`) && w.includes(`slot: '${Play.SLOT[i]}'`), i);
+});
+/* ---------- Игрушки Серийчика ---------- */
+test('игрушки: оплата звёздами выдаёт одну игрушку, лишняя оплата возвращается, чужую не взять', async () => {
+  at(T0); let bill; const back = [], pre = []; const t = mk({ tg: { createInvoiceLink: b => { bill = b; return { ok: true, result: 'https://t.me/$x' }; }, refundStarPayment: b => { back.push(b.telegram_payment_charge_id); return { ok: true, result: true }; }, answerPreCheckoutQuery: b => { pre.push(b); return { ok: true, result: true }; } } }); await t.pair();
+  const pay = (id, b, charge) => t.hook({ message: { chat: { id, type: 'private' }, from: { id, first_name: 'Аня' }, successful_payment: { currency: 'XTR', total_amount: b.prices[0].amount, invoice_payload: b.payload, telegram_payment_charge_id: charge } } });
+  const ask = (id, b, sum = b.prices[0].amount) => t.hook({ pre_checkout_query: { id: 'q', from: { id, first_name: 'Аня' }, currency: 'XTR', total_amount: sum, invoice_payload: b.payload } });
+  const s0 = await t.api(1, 'toyshop'); assert.equal(s0.list.length, 12); assert.deepEqual([s0.own, s0.on], [[], null]); const cost = s0.list.find(x => x.k === 'bear').stars;
+  assert.equal((await t.api(1, 'toyon', { k: 'bear' })).s, 400); assert.equal((await t.api(1, 'toybuy', { k: '__proto__' })).s, 400); assert.equal((await t.api(1, 'toybuy', { k: 'bear', stars: cost - 1 })).s, 400);
+  const o = await t.api(1, 'toybuy', { k: 'bear', stars: cost }), b1 = bill; assert.ok(o.link); assert.equal(b1.currency, 'XTR'); assert.equal(b1.prices[0].amount, cost); await t.api(1, 'toybuy', { k: 'bear' }); const b2 = bill;
+  await ask(1, b1); assert.equal(pre.at(-1).ok, true); await ask(2, b1); assert.equal(pre.at(-1).ok, false); await ask(1, b1, 1); assert.equal(pre.at(-1).ok, false);
+  assert.equal((await t.api(1, 'toyshop')).own.length, 0); await pay(1, b1, 'c1'); assert.deepEqual((await t.api(1, 'me')).toys, { own: ['bear'], on: 'bear' }); assert.equal((await t.api(1, 'toystatus?o=' + o.id)).status, 'sent'); assert.equal((await t.api(2, 'toystatus?o=' + o.id)).s, 404);
+  /* то же событие ещё раз — ничего; тот же счёт второй оплатой и второй счёт на ту же игрушку — возврат */
+  await pay(1, b1, 'c1'); assert.deepEqual(back, []); await pay(1, b1, 'c2'); assert.deepEqual(back, ['c2']); await ask(1, b2); assert.equal(pre.at(-1).ok, false); await pay(1, b2, 'c3'); assert.deepEqual(back, ['c2', 'c3']); assert.equal((await t.api(1, 'toyshop')).own.length, 1); assert.equal((await t.api(1, 'toybuy', { k: 'bear' })).s, 400);
+  await pay(2, { payload: 'toy:нет', prices: [{ amount: 5 }] }, 'c4'); assert.equal(back.at(-1), 'c4'); assert.equal((await t.api(2, 'me')).toys.own.length, 0);
+  assert.equal((await t.api(1, 'toyon', { k: null })).on, null); assert.equal((await t.api(1, 'toyon', { k: 'bear' })).on, 'bear');
+  /* цены меняет только владелец; скрытая не продаётся, но купленная остаётся */
+  t.env.ADMINS = '2'; assert.equal((await t.api(2, 'admin/toys/set', { id: 'toy:bear', price: 1 })).s, 404); delete t.env.ADMINS; const a = await t.api(1, 'admin/toys/set', { id: 'toy:bear', price: 77, off: true }); assert.equal(a.kids.find(x => x.k === 'bear').stars, 77); assert.equal((await t.api(1, 'admin/toys/set', { id: 'toy:x', price: 5 })).s, 400);
+  assert.ok(!(await t.api(2, 'toyshop')).list.some(x => x.k === 'bear')); assert.equal((await t.api(2, 'toybuy', { k: 'bear' })).s, 400); assert.equal((await t.api(1, 'me')).toys.on, 'bear');
+  /* в комнате игрушку берём из базы, а не из слов игры */
+  const r = room(t), p = await r.go(1); assert.equal(r.c.P.get(p.id).w.t, 'bear'); await p.say('w', { on: {}, fire: 'fire', t: 'dragon' }); assert.equal(r.c.P.get(p.id).w.t, 'bear'); await t.api(1, 'toyon', { k: null }); await p.say('w', { on: {}, fire: 'fire' }); assert.equal(r.c.P.get(p.id).w.t, undefined);
+  const { TOYS } = await import('../public/toylist.js'), { existsSync } = await import('node:fs'), src = readFileSync(new URL('../public/city/js/toys.js', import.meta.url), 'utf8'); for (const [k, , pose, stars] of TOYS) { assert.ok(existsSync(new URL(`../public/toy/${k}.webp`, import.meta.url)), k); assert.match(src, new RegExp(`\\n  ${k}\\(b, h\\)`)); assert.ok(['sit', 'stand'].includes(pose) && stars > 0); }
 });

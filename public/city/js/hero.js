@@ -2,6 +2,7 @@
 import { HOODS, SIZES } from './play.js';
 import * as THREE from './three.js';
 import { PARTS, DATA } from './body.js';
+import { Toy } from './toys.js';
 
 const raw = Uint8Array.from(atob(DATA), c => c.charCodeAt(0)).buffer, cache = {};
 export function part(name) {
@@ -95,6 +96,8 @@ export class Riders {
   end(dt) { for (const p of this.P) { p.U.uT.value += dt; for (const m of [p.h, p.b]) { m.count = p.n; m.visible = p.n > 0; m.instanceMatrix.needsUpdate = true; } } }
 }
 export class Hero {
+  /* Как держит игрушку: плечо вперёд, плечо в сторону, локоть; место игрушки x, y, z и поворот */
+  static HOLD = [-.45, .95, -1.20, .72, -.42, .22, .40];
   constructor({ lod = 0, fire = 'fire', hood = '#403c40', seed = 0 } = {}) {
     this.U = { uT: { value: seed * 7 }, uHeat: { value: 0 }, uBlink: { value: 0 }, uMood: { value: 0 }, uFace: { value: -1 }, uHat: { value: 0 }, uSway: { value: new THREE.Vector2() }, F: { value: FIRES[fire] } };
     const U = this.U, G = n => part(n + lod), el = (p, x, y, z) => { const g = new THREE.Group(); g.position.set(x, y, z); p.add(g); return g; };
@@ -123,6 +126,11 @@ export class Hero {
     if (!this.icon) { if (i === 'none') return; this.icon = pop(iconGeo(), new THREE.MeshBasicMaterial({ transparent: true, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -2 }), false); this.icon.position.set(.009, -.41, 0); this.chest.add(this.icon); }
     this.icon.visible = i !== 'none'; if (i !== 'none') { this.icon.material.map = iconTex(i); this.icon.material.needsUpdate = true; }
   }
+  /* Игрушка на согнутой руке. Рука занята, только пока герой на земле: за рулём, в воде и в полёте игрушка едет за спиной */
+  setToy(k, fur = 0) {
+    if ((this.toy?.k || null) === (k || null)) return; if (this.toy) { this.chest.remove(this.toy.root); this.toy.dispose(); this.toy = null; } if (!k) return;
+    this.toy = new Toy(k, fur); this.toy.root.scale.setScalar(.72); this.chest.add(this.toy.root); this.toy.bounce(3); this.tk = 0;
+  }
   play(name, sec = 1.6) { this.U.uFace.value = this.face ?? -1; this.act = name; this.actT = sec; this.actL = sec; }
   emote(k, sec = 3.6) { this.play({ hi: 'wave' }[k] || k, sec); this.U.uFace.value = FACES.indexOf(k); }
   land(v) { this.sq.v -= Math.min(9, v * .75); }
@@ -144,8 +152,10 @@ export class Hero {
       if (this.air > .3) { x = st.vy > 0 ? -.5 : -.35 + .35 * Math.sin(t * 16 + a.s); z = st.vy > 0 ? 1.35 : 1.9 + .22 * Math.sin(t * 17); e = -.35; } if (glide) { x = -.2; z = 1.62 + .06 * Math.sin(t * 7 + a.s); e = -.08; } if (swim) { x = -1.2 + .8 * Math.sin(t * 5 + a.s * 1.57); z = .7; e = -.3; } if (st.mode === 'sit') { x = -.55; z = .3; e = -.7; } if (st.mode === 'drive') { x = -1.18 + (st.steer || 0) * a.s * .35; z = .12; e = -.42; }
       if (A === 'wave' && a.s < 0) { z = 2.35 + .32 * Math.sin(t * 11); x = -.1; e = -.55; } if (A === 'joy') { z = 2.55 + .2 * Math.sin(t * 13 + a.s); x = -.15; e = -.25; } if (A === 'grab') { x = -1.45 * ak; z = .15; e = -.35; } if (A === 'drink' && a.s > 0) { x = -1.5; z = .1; e = -1.45; } if (A === 'dance') { x = -.8 + .7 * Math.sin(t * 8 + a.s); z = 1 + .5 * Math.sin(t * 8); e = -1; } if (A === 'shiver') { x = -.9 + .06 * Math.sin(t * 50); z = .1; e = -1.5; } if (A === 'shrug') { z = .95; e = -1.35; x = -.3; }
       const Z = POSE[A]; if (Z && st.mode !== 'drive') [x, z, e] = Z(a.s, t);
+      if (this.toy && a.s > 0 && this.tk < .5) { const H = Hero.HOLD; x = H[0] + .05 * p * g; z = H[1]; e = H[2]; }
       a.sh.rotation.x = a.sx.to(x, dt); a.sh.rotation.z = a.s * a.sz.to(z, dt); a.e.rotation.x = a.ex.to(e, dt); a.h.rotation.z = A === 'wave' && a.s < 0 ? .3 * Math.sin(t * 11 + 1) : 0;
     }
+    if (this.toy) { const T = this.toy, bk = this.tk = damp(this.tk, st.mode === 'drive' || swim || glide || skate || this.air > .6 && (st.vy || 0) < -7 ? 1 : 0, 9, dt), r = T.root, H = Hero.HOLD; r.position.set(H[3] * (1 - bk), H[4] + .018 * Math.abs(c) * g + (-.5 - H[4]) * bk, H[5] * (1 - bk) - .50 * bk); r.rotation.set(-.10 * (1 - bk), H[6] + (3.14 - H[6]) * bk, -.10 * (1 - bk)); r.visible = st.mode !== 'drive'; T.update(dt, roll * .6 + .05 * s * g, -lean * .5); if (this.sq.v < -3) T.sv += this.sq.v * dt * 3; }
     /* Голова и пламя отстают от тела */
     const hx = this.hx.to(-st.acc * .012 - lean * .55 + (glide ? -.35 : 0), dt), hz = this.hz.to((st.turn || 0) * .03 - s * .05 * g, dt); this.look = damp(this.look, st.look || 0, 6, dt);
     this.head.rotation.set(hx + (A === 'grab' ? .25 * ak : 0) + (st.pitch || 0), this.look - s * .06 * g, hz + .035 * Math.sin(t * 1.3)); this.head.position.y = -.05 + .012 * Math.sin(this.ph * 2 - .8) * g;
