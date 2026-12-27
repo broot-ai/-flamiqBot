@@ -1,4 +1,5 @@
 import { setLook } from './look.js';
+import * as City from './city.js';
 import * as Raffle from './raffle.js';
 import { checkInit, tooMany, take, rid, once, say, esc, days, tg, emojis, SLOTS, COLORS, KIDS } from './tg.js';
 import * as E from './engine.js';
@@ -53,7 +54,7 @@ async function state(env, me) {
   return {
     pack: pack.ids ? { name: pack.name, kids: pack.kids || null, list: Object.entries({ ...COLORS, ...KIDS }).filter(([k]) => pack.ids[k]).map(([k, [t]]) => ({ k, t, id: pack.ids[k] })) } : null,
     year: Year.season(), stickers: await stickers(env), points: await board(env, me), channel: (await channel(env)).link, bot: b.username, app: appUrl(b), profile: await profileUrl(env, me), web: `${env.PUBLIC_URL}/u/${await E.slugOf(env, me)}`, flames, awards, link: inviteUrl(b.username, me), share: shareUrl(b.username, me),
-    x: await L.extras(env, me), gifts: await Grow.unlocks(env, me.id), y27: Grow.Y27 * 864e5,
+    city: await City.cityMini(env, me.id), x: await L.extras(env, me), gifts: await Grow.unlocks(env, me.id), y27: Grow.Y27 * 864e5,
     me: { name: me.first_name, tz: me.tz, tz_set: !!me.tz_set, remind: !!me.remind, remind_hour: me.remind_hour, notify: !!me.notify, show_name: !!me.show_name, name_tag: me.name_tag, tag_pos: me.tag_pos, tag_num: me.tag_num, ui: me.ui_set && me.ui === 'tg' ? 'tg' : 'own', ui_new: !me.ui_set, ub_on: !!me.ub_on, ub_skip: !!me.ub_skip, ub_ready: !!await getApi(env), owner: isOwner(env, me.id), admin: isAdmin(env, me.id) },
     biz: { available: !!b.biz, on: !!c, can_name: !!rights.can_edit_name, can_reply: !!rights.can_reply, seen: c?.seen || null }
   };
@@ -79,6 +80,10 @@ export async function api(env, req, url, later = p => p) {
   }
   /* Удалить свои данные можно и без подписки */
   if (path !== 'delete') { const g = await gate(env, me.id, url.searchParams.has('fresh')); if (g) return json({ error: 'Подпишитесь на канал Seriychik.', gate: g.link }, 403); }
+  /* Город Серийчика */
+  if (path === 'city') return json(await City.cityState(env, me));
+  if (path === 'city/enter' && post) return json(await City.enter(env, me, await read(4096)));
+  if (path === 'city/solo' && post) { const r = await City.solo(env, me, await read(4096)); return r.error ? bad(r.error) : json(r); }
   if (path === 'admin/emoji' && isAdmin(env, me.id)) {
     if (post) {
       const { k, v } = await read(), { pack } = await emojis(env); if (!SLOTS[k]) return bad('Нет такого эмодзи.');
@@ -287,7 +292,7 @@ export async function api(env, req, url, later = p => p) {
         if (f.status === 'active') await E.endFlame(env, f, me.id);
         await env.DB.batch(['DELETE FROM activity WHERE flame=?', 'DELETE FROM counts WHERE flame=?', 'DELETE FROM events WHERE flame=?', 'DELETE FROM flames WHERE id=?'].map(s => env.DB.prepare(s).bind(f.id)));
       }
-      await env.DB.batch(['DELETE FROM awards WHERE uid=?', 'DELETE FROM unlocks WHERE uid=?', 'DELETE FROM invsent WHERE uid=?', 'DELETE FROM invopen WHERE uid=?1 OR peer=?1', 'DELETE FROM bios WHERE uid=?1 OR peer=?1', 'DELETE FROM refs WHERE uid=?1 OR by=?1', 'DELETE FROM points WHERE uid=?', 'DELETE FROM acts WHERE uid=?', "UPDATE gifts SET text='' WHERE uid=?", 'DELETE FROM cards WHERE uid=?', 'DELETE FROM biz WHERE uid=?', "DELETE FROM sent WHERE uid=? AND k NOT LIKE 'login:%' AND k NOT LIKE 'resend:%' AND k NOT LIKE 'qr:%' AND k NOT LIKE 'pair:%'", 'DELETE FROM users WHERE id=?'].map(s => env.DB.prepare(s).bind(me.id)));
+      await env.DB.batch(['DELETE FROM awards WHERE uid=?', 'DELETE FROM unlocks WHERE uid=?', 'DELETE FROM invsent WHERE uid=?', 'DELETE FROM invopen WHERE uid=?1 OR peer=?1', 'DELETE FROM bios WHERE uid=?1 OR peer=?1', 'DELETE FROM refs WHERE uid=?1 OR by=?1', 'DELETE FROM points WHERE uid=?', 'DELETE FROM acts WHERE uid=?', "UPDATE gifts SET text='' WHERE uid=?", 'DELETE FROM cards WHERE uid=?', 'DELETE FROM city WHERE uid=?', 'DELETE FROM biz WHERE uid=?', "DELETE FROM sent WHERE uid=? AND k NOT LIKE 'login:%' AND k NOT LIKE 'resend:%' AND k NOT LIKE 'qr:%' AND k NOT LIKE 'pair:%'", 'DELETE FROM users WHERE id=?'].map(s => env.DB.prepare(s).bind(me.id)));
       return json({ ok: true });
     }
   }

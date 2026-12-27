@@ -10,6 +10,8 @@ import { loadNext } from './shop.js';
 import { draw } from './raffle.js';
 import { news } from './news.js';
 export { Userbot } from './userbot.js';
+import { socket } from './city.js';
+export { City } from './city.js';
 
 /* Лишние пробелы и переносы при вставке токена не должны ломать бота */
 const clean = env => env.BOT_TOKEN ? Object.create(env, { BOT_TOKEN: { value: env.BOT_TOKEN.trim() } }) : env;
@@ -25,6 +27,7 @@ export default {
         await onUpdate(env, await req.json(), later);
         return new Response('ok');
       }
+      if (url.pathname === '/api/city/ws') return await socket(env, req);
       if (url.pathname.startsWith('/api/')) return await api(env, req, url, later);
       /* «Скачать» в рекламной панели: Telegram просит эти заголовки */
       const ad = /^\/s\/promo\/([a-z]{2,12}(?:-l)?\.(?:jpg|mp4))$/.exec(url.pathname);
