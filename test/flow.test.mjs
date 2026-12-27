@@ -819,3 +819,15 @@ test('игрушки: оплата звёздами выдаёт одну игр
   const r = room(t), p = await r.go(1); assert.equal(r.c.P.get(p.id).w.t, 'bear'); await p.say('w', { on: {}, fire: 'fire', t: 'dragon' }); assert.equal(r.c.P.get(p.id).w.t, 'bear'); await t.api(1, 'toyon', { k: null }); await p.say('w', { on: {}, fire: 'fire' }); assert.equal(r.c.P.get(p.id).w.t, undefined);
   const { TOYS } = await import('../public/toylist.js'), { existsSync } = await import('node:fs'), src = readFileSync(new URL('../public/city/js/toys.js', import.meta.url), 'utf8'); for (const [k, , pose, stars] of TOYS) { assert.ok(existsSync(new URL(`../public/toy/${k}.webp`, import.meta.url)), k); assert.match(src, new RegExp(`\\n  ${k}\\(b, h\\)`)); assert.ok(['sit', 'stand'].includes(pose) && stars > 0); }
 });
+/* ---------- Готовые публикации ---------- */
+test('публикации в рекламной панели: картинки на месте, кнопки ведут в разделы и засчитывают того, кто позвал', async () => {
+  const { POSTS, GROUPS, MEDIA, isGif, live } = await import('../src/posts.js'), { KEYS } = await import('../public/places.js'), { existsSync } = await import('node:fs'), pub = f => existsSync(new URL('../public/' + f, import.meta.url));
+  assert.equal(new Set(POSTS.map(p => p.k)).size, POSTS.length); assert.ok(POSTS.length > 30); assert.ok(POSTS.filter(p => isGif(p.m)).length > 12);
+  for (const p of POSTS) { assert.ok(GROUPS.some(([g]) => g === p.g), p.k); assert.ok(MEDIA[p.m], p.k); assert.ok(pub(p.m + (isGif(p.m) ? '.mp4' : '.jpg')), p.m); assert.ok(pub(`post/${p.m.replace('/', '-')}.jpg`), p.m); assert.ok(p.t.length < 900); assert.equal((p.t.match(/<b>/g) || []).length, (p.t.match(/<\/b>/g) || []).length); assert.ok(!/<(?!\/?b>)/.test(p.t)); for (const [t, to] of p.b.flat()) assert.ok(t && ['', 'tree', 'chan', 'share', ...KEYS].includes(to), p.k + to); }
+  assert.ok(!live(Date.UTC(2027, 1, 1)).some(p => p.g === 'win' || p.g === 'ny'));
+  at('2026-12-27T10:00:00Z'); let last; const t = mk({ tg: { savePreparedInlineMessage: b => { last = b; return { ok: true, result: { id: 'PM' } }; } } }); await t.pair(); const key = (await t.api(1, 'admin/ads')).link.split('pr_')[1], p = await t.api(2, 'ads?k=' + key);
+  assert.equal(p.posts.length, live(clock).length); for (const x of p.posts) for (const b of x.b.flat()) assert.match(b.url, /^https:\/\/t\.me\//);
+  assert.equal((await t.api(2, 'adsend', { key: 'x', post: 'hi' })).s, 400); assert.equal((await t.api(2, 'adsend', { key, post: '__proto__' })).s, 400);
+  await t.api(2, 'adsend', { key, post: 'toys' }); assert.equal(last.result.type, 'mpeg4_gif'); assert.equal(last.result.parse_mode, 'HTML'); assert.ok(last.allow_channel_chats); await t.api(2, 'adsend', { key, post: 'chat' }); assert.equal(last.result.type, 'photo');
+  const ref = p.posts.find(x => x.k === 'toys').b[0][0].url.split('=')[1]; assert.match(ref, /^r_\w{10}-toys$/); assert.match(ref, /^[A-Za-z0-9_-]{1,64}$/); await t.api(60, 'me', undefined, 'Новый', ref); assert.equal((await t.api(2, 'ads?k=' + key)).came, 1);
+});

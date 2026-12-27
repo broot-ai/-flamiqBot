@@ -2,6 +2,8 @@
 import * as E from './engine.js';
 import { tg, rid } from './tg.js';
 import { appUrl, botInfo, meta } from './bot.js';
+import { channel } from './channel.js';
+import { POSTS, GROUPS, MEDIA, isGif, live } from './posts.js';
 /* go: куда попадёт новый человек. Картинки лежат в public/promo: k.jpg — под стикер Premium, k-l.jpg — с именем бота */
 const F = '🔥 Зажечь огонёк', T = '🎄 Поставить ёлку';
 export const ADS = [
@@ -42,20 +44,32 @@ async function token(env, fresh) {
 }
 /* Именная ссылка: строка meta «ref:zhama» → id человека. Заводит владелец */
 const nick = async (env, id) => (await env.DB.prepare("SELECT k FROM meta WHERE k LIKE 'ref:%' AND v=? LIMIT 1").bind(String(id)).first())?.k.slice(4);
+/* Кнопки поста. Имя того, кто зовёт, едет в каждой ссылке вместе с разделом: r_имя-раздел, поэтому новый человек засчитается, куда бы он ни нажал */
+async function keys(env, me, p) {
+  const main = await link(env, me), tree = await link(env, me, { g: 'tree' }), ch = (await channel(env)).link, out = [];
+  for (const r of p.b) { const l = r.map(([text, to]) => { if (to === 'chan') return ch && { text, url: ch }; if (to === 'share') return { text, url: 'https://t.me/share/url?url=' + encodeURIComponent(p.g === 'ny' && p.k === 'tree' ? tree : main) + '&text=' + encodeURIComponent(p.t.split('\n')[0].replace(/<[^>]+>/g, '')) }; return { text, url: to === 'tree' ? tree : main + (to ? '-' + to : '') }; }).filter(Boolean); if (l.length) out.push(l); } return out;
+}
 const link = async (env, me, a) => { const n = await nick(env, me.id), t = a && isTree(a); return appUrl(await botInfo(env), n ? (t ? 'rt_' : '') + n : (t ? 'rt_' : 'r_') + await E.slugOf(env, me)); };
 /* Новый человек пришёл по чьей-то рекламной ссылке: start_param подписан Telegram, подделать его нельзя */
 export async function came(env, me, start) {
-  const m = /^(?:(r[ty]?)_)?([A-Za-z0-9]{3,20})$/.exec(start || ''); if (!m || Date.now() - me.created > 12e4) return;
+  const m = /^(?:(r[ty]?)_)?([A-Za-z0-9]{3,20})(?:-[a-z0-9]{1,12})?$/.exec(start || ''); if (!m || Date.now() - me.created > 12e4) return;
   const id = await meta(env, 'ref:' + m[2].toLowerCase()), by = id ? await E.getUser(env, Number(id)) : m[1] && await E.bySlug(env, m[2]); if (by && by.id !== me.id) await env.DB.prepare('INSERT OR IGNORE INTO refs(uid,by,k,ts) VALUES(?,?,?,?)').bind(me.id, by.id, m[1] === 'rt' ? 'tree' : m[1] === 'ry' ? 'year' : 'fire', Date.now()).run();
 }
 export async function panel(env, me, k) {
   if (!k || k !== await token(env)) return null;
   const l = await link(env, me), n = (await env.DB.prepare('SELECT COUNT(*) n FROM refs WHERE by=?').bind(me.id).first()).n;
-  return { came: n, link: l, list: await Promise.all(ADS.map(async a => ({ ...a, link: await link(env, me, a) }))) };
+  const posts = await Promise.all(live().map(async p => ({ k: p.k, g: p.g, m: p.m, gif: isGif(p.m), w: MEDIA[p.m][0], h: MEDIA[p.m][1], n: p.n, t: p.t, b: await keys(env, me, p) })));
+  return { came: n, link: l, posts, groups: GROUPS.filter(([g]) => posts.some(p => p.g === g)), list: await Promise.all(ADS.map(async a => ({ ...a, link: await link(env, me, a) }))) };
 }
 /* Готовое сообщение: человек сам выбирает, каким контактам и в какие чаты его отправить */
-export async function prepare(env, me, { key, k }) {
+export async function prepare(env, me, { key, k, post }) {
   if (key !== await token(env)) return { error: 'Ссылка на панель больше не действует.' };
+  if (post !== undefined) {
+    const p = live().find(x => x.k === post); if (!p) return { error: 'Этой публикации больше нет.' };
+    const u = `${env.PUBLIC_URL}/${p.m}`, [w, h, d] = MEDIA[p.m], more = { caption: p.t, parse_mode: 'HTML', reply_markup: { inline_keyboard: await keys(env, me, p) } };
+    const result = isGif(p.m) ? { type: 'mpeg4_gif', id: 'p-' + p.k, mpeg4_url: u + '.mp4', mpeg4_width: w, mpeg4_height: h, mpeg4_duration: d, thumbnail_url: `${env.PUBLIC_URL}/post/${p.m.replace('/', '-')}.jpg`, thumbnail_mime_type: 'image/jpeg', ...more } : { type: 'photo', id: 'p-' + p.k, photo_url: u + '.jpg', thumbnail_url: `${env.PUBLIC_URL}/post/${p.m.replace('/', '-')}.jpg`, photo_width: w, photo_height: h, ...more };
+    const r = await tg(env, 'savePreparedInlineMessage', { user_id: me.id, allow_user_chats: true, allow_group_chats: true, allow_channel_chats: true, result }); return r.ok ? { id: r.result.id } : { error: 'Telegram не принял публикацию. Попробуйте ещё раз.' };
+  }
   const a = ADS.find(x => x.k === k); if (!a) return { error: 'Такой рекламы нет.' };
   const p = `${env.PUBLIC_URL}/promo/${a.k}`, kb = { reply_markup: { inline_keyboard: [[{ text: a.btn, url: await link(env, me, a) }]] } };
   const result = a.video ? { type: 'video', id: a.k, video_url: p + '.mp4', mime_type: 'video/mp4', thumbnail_url: p + '.jpg', title: a.name, caption: a.text, video_width: 1080, video_height: a.sq ? 1080 : 1920, video_duration: a.video, ...kb } : { type: 'photo', id: a.k, photo_url: p + '-l.jpg', thumbnail_url: p + '-l.jpg', photo_width: 1080, photo_height: 1920, caption: a.text, ...kb };

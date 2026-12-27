@@ -32,6 +32,8 @@ export default {
       /* «Скачать» в рекламной панели: Telegram просит эти заголовки */
       const ad = /^\/s\/promo\/([a-z]{2,12}(?:-l)?\.(?:jpg|mp4))$/.exec(url.pathname);
       if (ad) { const r = await env.ASSETS.fetch(new Request(`${env.PUBLIC_URL}/promo/${ad[1]}`)); if (!r.ok) return new Response('Нет такого файла', { status: 404 }); const h = new Headers(r.headers); h.set('content-disposition', `attachment; filename="seriychik-${ad[1]}"`); h.set('access-control-allow-origin', 'https://web.telegram.org'); return new Response(r.body, { headers: h }); }
+      const pf = /^\/s\/post\/(?:(gif|msg|prem)-)?([a-z0-9]{2,12})\.(jpg|mp4)$/.exec(url.pathname);
+      if (pf) { const r = await env.ASSETS.fetch(new Request(`${env.PUBLIC_URL}/${pf[1] ? pf[1] + '/' : ''}${pf[2]}.${pf[3]}`)); if (!r.ok) return new Response('Нет такого файла', { status: 404 }); const h = new Headers(r.headers); h.set('content-disposition', `attachment; filename="seriychik-${pf[2]}.${pf[3]}"`); h.set('access-control-allow-origin', 'https://web.telegram.org'); return new Response(r.body, { headers: h }); }
       const card = /^\/s\/([A-Za-z0-9]{20})\.jpg$/.exec(url.pathname);
       if (card) {
         const r = await env.DB.prepare('SELECT data FROM cards WHERE id=?').bind(card[1]).first(); if (!r) return new Response('Карточка устарела', { status: 404 });
