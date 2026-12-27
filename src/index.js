@@ -4,7 +4,7 @@ import { ensureSetup, onUpdate, botInfo, meta, profileUrl } from './bot.js';
 import { api } from './api.js';
 import { ensurePack } from './emoji.js';
 import { ensureStickers } from './stickers.js';
-import { ensureKids, ensureNames } from './kids.js';
+import { ensureKids, ensureHoods, ensureNames } from './kids.js';
 import { step as sendMail } from './mail.js';
 import { loadNext } from './shop.js';
 import { draw } from './raffle.js';
@@ -71,6 +71,7 @@ export default {
     await ensurePack(env).catch(e => console.warn('pack', e.message));
     await ensureStickers(env).catch(e => console.warn('stickers', e.message));
     await ensureKids(env).catch(e => console.warn('kids', e.message));
+    await ensureHoods(env).catch(e => console.warn('hoods', e.message));
     await ensureNames(env).catch(e => console.warn('names', e.message));
     await sendMail(env).catch(e => console.warn('mail', e.message));
     await news(env).catch(e => console.warn('news', e.message));

@@ -4,32 +4,39 @@ import * as M from './msgs.js';
 /* Серийчики дополняют готовые наборы. Если Telegram не даёт менять старый набор, собираем для них отдельный */
 export const KID_STICKERS = [['kid', '🔥'], ['kidhi', '👋'], ['kidlove', '🥰'], ['kidparty', '🎉'], ['kidtalk', '🥺'], ['kidsad', '😢'], ['kidsleep', '😴'], ['kidgold', '💛'], ['kidred', '❤️'], ['kidpink', '🩷'], ['kidviolet', '💜'], ['kidblue', '💙'], ['kidmint', '🩵'], ['kidgreen', '💚'], ['kidburg', '🍒'], ['kidhood', '🔥']];
 const PART = 5, put = (env, k, v) => env.DB.prepare('INSERT INTO meta(k,v) VALUES(?1,?2) ON CONFLICT(k) DO UPDATE SET v=?2').bind(k, JSON.stringify(v)).run();
-async function send(env, method, dir, fields, files) {
+async function send(env, method, dir, fields, files, ext = 'webm') {
   const d = new FormData(); for (const [k, v] of Object.entries(fields)) d.set(k, typeof v === 'string' ? v : JSON.stringify(v));
-  for (const k of files) { const r = await env.ASSETS.fetch(new Request(`${env.PUBLIC_URL}/${dir}/${k}.webm`)); if (!r.ok) return { ok: false, description: 'нет файла ' + k }; d.set(k, new Blob([await r.arrayBuffer()], { type: 'video/webm' }), k + '.webm'); }
+  for (const k of files) { const r = await env.ASSETS.fetch(new Request(`${env.PUBLIC_URL}/${dir}/${k}.${ext}`)); if (!r.ok) return { ok: false, description: 'нет файла ' + k }; d.set(k, new Blob([await r.arrayBuffer()], { type: ext === 'tgs' ? 'application/x-tgsticker' : 'video/webm' }), `${k}.${ext}`); }
   return fetch(`${env.TG_API || 'https://api.telegram.org'}/bot${env.BOT_TOKEN}/${method}`, { method: 'POST', body: d }).then(x => x.json()).catch(() => ({ ok: false, description: 'network' }));
 }
 /* st: name — набор, base — сколько в нём было до нас, n — сколько уже добавили. Возвращает готовый список новых или null */
-async function grow(env, key, { main, alt, dir, list, type, title }) {
+async function grow(env, key, { main, alt, dir, list, type, title, ext }) {
   const st = JSON.parse(await meta(env, key) || '{}'); if (st.done && st.n >= list.length) return null; const more = !!st.done; /* набор уже готов, но появился новый цвет */
   if (st.err && Date.now() - st.at < 10 * 6e4) return null;
-  const save = x => put(env, key, Object.assign(st, x)), fail = r => save({ err: `${r.error_code || ''} ${r.description}`.trim(), at: Date.now() }).then(() => null), one = ([k, e]) => ({ sticker: 'attach://' + k, format: 'video', emoji_list: [e] });
+  const save = x => put(env, key, Object.assign(st, x)), fail = r => save({ err: `${r.error_code || ''} ${r.description}`.trim(), at: Date.now() }).then(() => null), one = ([k, e]) => ({ sticker: 'attach://' + k, format: ext === 'tgs' ? 'animated' : 'video', emoji_list: [e] });
   if (!st.name) { const s = await tg(env, 'getStickerSet', { name: main }); if (!s.ok) return fail(s); await save({ name: main, base: s.result.stickers.length, n: 0 }); }
   if (st.name !== main && !st.made) {
-    const l = list.slice(0, PART), r = await send(env, 'createNewStickerSet', dir, { user_id: env.ADMIN_ID, name: st.name, title, sticker_type: type, stickers: l.map(one) }, l.map(x => x[0]));
+    const l = list.slice(0, PART), r = await send(env, 'createNewStickerSet', dir, { user_id: env.ADMIN_ID, name: st.name, title, sticker_type: type, stickers: l.map(one) }, l.map(x => x[0]), ext);
     if (!r.ok && !/occupied/i.test(r.description || '')) return fail(r); await save({ made: true, n: l.length, err: null }); return null;
   }
   const now = await tg(env, 'getStickerSet', { name: st.name }); if (!now.ok) return fail(now);
   /* Telegram отдаёт набор с задержкой, поэтому верим большему из двух счётчиков */
   st.n = Math.max(st.n, now.result.stickers.length - st.base);
   for (const x of list.slice(st.n, st.n + PART)) {
-    const r = await send(env, 'addStickerToSet', dir, { user_id: env.ADMIN_ID, name: st.name, sticker: one(x) }, [x[0]]);
+    const r = await send(env, 'addStickerToSet', dir, { user_id: env.ADMIN_ID, name: st.name, sticker: one(x) }, [x[0]], ext);
     if (!r.ok) { if (r.error_code === 400 && !st.n && st.name === main) { await save({ name: alt, base: 0, n: 0, why: r.description }); return null; } return fail(r); }
     await save({ n: st.n + 1, err: null });
   }
   if (st.n < list.length) return null;
   const all = (await tg(env, 'getStickerSet', { name: st.name })).result?.stickers.slice(st.base) || []; if (all.length < list.length) return null; /* набор ещё не обновился */
   return { st, all, save, more, own: st.name !== main };
+}
+/* Отдельный набор: Серийчик в худи во весь квадрат. Рисунок векторный, поэтому чёткий при любом увеличении */
+export const HOODS = [['fire', '🔥'], ['blue', '💙'], ['gold', '💛'], ['red', '❤️'], ['pink', '🩷'], ['violet', '💜'], ['mint', '🩵'], ['green', '💚'], ['burg', '🍒']];
+export async function ensureHoods(env) {
+  if (!env.ASSETS) return; const bot = (await botInfo(env)).username; if (!bot) return;
+  if (!await meta(env, 'hoodemo')) await put(env, 'hoodemo', { name: `seriychik_hood_by_${bot}`, base: 0, n: 0 });
+  const r = await grow(env, 'hoodemo', { dir: 'hood', list: HOODS, type: 'custom_emoji', title: `Серийчик в худи @${bot}`, ext: 'tgs' }); if (r) await r.save({ done: true });
 }
 /* Бота переименовали: заголовки наборов и имя должны совпадать с новым. Адреса наборов Telegram менять не даёт */
 export async function ensureNames(env) {

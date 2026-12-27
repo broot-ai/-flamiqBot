@@ -480,6 +480,14 @@ test('Серийчики: дополняют старые наборы без д
   }
 });
 
+test('большие эмодзи в худи: файлы по правилам Telegram, набор создаётся один раз и дополняется до девяти', async () => {
+  const { ensureHoods, HOODS } = await import('../src/kids.js'), { gunzipSync } = await import('node:zlib');
+  for (const [k] of HOODS) { const b = readFileSync(new URL(`../public/hood/${k}.tgs`, import.meta.url)), j = JSON.parse(gunzipSync(b)); assert.ok(b.length <= 64000, k); assert.deepEqual([j.tgs, j.w, j.h, j.fr, j.op - j.ip], [1, 512, 512, 60, 180], k); assert.ok(j.layers.every(l => l.ty === 4 && !l.masksProperties)); }
+  at('2026-12-27T10:00:00Z'); const sets = {}, t = mk({ tg: { getStickerSet: b => ({ ok: true, result: { stickers: sets[b.name] } }), createNewStickerSet: b => { sets[b.name] = JSON.parse(b.stickers).map(s => (assert.equal(s.format, 'animated'), { custom_emoji_id: 'x' })); return { ok: true, result: true }; }, addStickerToSet: b => { sets[b.name].push({ custom_emoji_id: 'x' }); return { ok: true, result: true }; } } });
+  await t.pair(); t.env.ASSETS = { fetch: async r => new Response(readFileSync(new URL('../public' + new URL(r.url).pathname, import.meta.url))) }; for (let i = 0; i < 5; i++) await ensureHoods(t.env);
+  assert.equal(sets.seriychik_hood_by_testbot.length, HOODS.length); const n = m => t.calls.filter(c => c[0] === m); assert.equal(n('createNewStickerSet').length, 1); assert.equal(n('createNewStickerSet')[0][1].sticker_type, 'custom_emoji'); assert.equal(n('addStickerToSet').length, HOODS.length - 5);
+});
+
 test('Серийчики: новый цвет дополняет готовые наборы, старые значки не сбиваются', async () => {
   const { ensureKids, KID_STICKERS } = await import('../src/kids.js'), { KIDS } = await import('../src/tg.js'), kk = Object.keys(KIDS), ns = KID_STICKERS.length, ne = kk.length; at('2026-12-26T10:00:00Z');
   const sets = { S: Array.from({ length: 18 + ns - 1 }, (_, i) => ({ file_id: 's' + i })), M: Array.from({ length: 8 + ne - 1 }, (_, i) => ({ custom_emoji_id: 'm' + i })) }, t = mk({ tg: { getStickerSet: b => ({ ok: true, result: { stickers: sets[b.name] } }), addStickerToSet: b => { sets[b.name].push({ file_id: 'new', custom_emoji_id: 'new' }); return { ok: true, result: true }; } } }); await t.pair();
