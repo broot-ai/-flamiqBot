@@ -4,6 +4,7 @@ import { hmac, hex, same, say, esc, rid } from './tg.js';
 import * as E from './engine.js';
 import { isAdmin, isOwner } from './userbot.js';
 import * as Toys from './toys.js';
+import * as Goods from './goods.js';
 import { check, mask, plain } from './cityword.js';
 import { SPOTS, SPARKS, LAND } from './citymap.js';
 import { ITEMS, CLASSIC, HIDDEN, GRANTED, SLOT, FIRE, EMO, FREE, GAMES, ORDER, ZONES, RACES, RING, MASKS, QUESTS, questsOf, PAY, VARSITY, PLATES, cityDay, cityHour, cleanStyle } from '../public/city/js/play.js';
@@ -53,7 +54,7 @@ export async function cityState(env, me, now = Date.now()) {
 }
 export async function enter(env, me, b, now = Date.now()) {
   const r = await row(env, me.id, true), anon = b.anon === undefined ? r.anon : b.anon === true ? 1 : 0; if (anon !== r.anon) await env.DB.prepare('UPDATE city SET anon=? WHERE uid=?').bind(anon, me.id).run();
-  const out = { you: { name: nameOf(me, anon), nick: me.username ? '@' + me.username : null, first: mask(plain(me.first_name, 20)), best: await best(env, me.id) }, anon: !!anon, items: r.items, sparks: r.sparks, money: r.money, emo: r.emo, look: cleanLook(r.look, r.items), wins: r.wins, first: !r.seen, toys: await Toys.state(env, me.id) };
+  const out = { you: { name: nameOf(me, anon), nick: me.username ? '@' + me.username : null, first: mask(plain(me.first_name, 20)), best: await best(env, me.id) }, anon: !!anon, items: r.items, sparks: r.sparks, money: r.money, emo: r.emo, look: cleanLook(r.look, r.items), wins: r.wins, first: !r.seen, toys: await Toys.state(env, me.id), goods: await Goods.state(env, me.id) };
   /* Заглянуть в прогресс можно и без выхода к людям */
   if (b.solo) return out;
   const s = await spent(env, now); if (s.secs >= CAP.secs || s.msgs >= CAP.msgs) return { ...out, closed: 'Сегодня в городе было слишком людно, и общий режим отдыхает до 5 утра по Москве. Гулять одному можно, находки сохранятся.' };
@@ -148,7 +149,7 @@ export class City {
   async webSocketMessage(ws, raw) {
     const p = this.of(ws); if (!p) { try { ws.close(4003); } catch {} return; } this.used.msgs++;
     const now = this.now(); p.bk = Math.min(40, (p.bk ?? 40) + (now - (p.bt || now)) * .014); p.bt = now; if (--p.bk < 0) { if (++p.over > 200) this.drop(p, 4004); return; } p.over = 0;
-    if (typeof raw !== 'string' || raw.length > 1200) return; const m = J(raw, null); if (!Array.isArray(m)) return; const f = { g: 'arcade', p: 'pos', c: 'say', e: 'emote', w: 'wear', i: 'item', s: 'spark', b: 'buy', k: 'car', r: 'join', h: 'hit', a: 'as', x: 'report', z: 'mod', d: 'duo' }[m[0]]; if (f) await this[f](p, m, now); if (!this.timer) this.start();
+    if (typeof raw !== 'string' || raw.length > 1200) return; const m = J(raw, null); if (!Array.isArray(m)) return; const f = { g: 'arcade', p: 'pos', c: 'say', e: 'emote', w: 'wear', i: 'item', s: 'spark', b: 'buy', k: 'car', r: 'join', h: 'hit', a: 'as', x: 'report', z: 'mod', d: 'duo', o: 'hold', f: 'give' }[m[0]]; if (f) await this[f](p, m, now); if (!this.timer) this.start();
   }
   pos(p, [, x, y, z, yaw, mode, ex = 0, ex2 = 0], now) {
     if (!num(x, -480, 340) || !num(y, -6, 110) || !num(z, -510, 310) || !num(yaw, -7, 7) || !Number.isInteger(mode) || mode < 0 || mode > 8 || !num(ex, -200, 200) || !num(ex2, -200, 200)) return;
@@ -171,8 +172,17 @@ export class City {
     for (const [x, y] of [[p, o], [o, p]]) { const r = await this.prog(x); r.fives++; x.dirty = 1; this.quest(x, 'five'); if (x.pa.includes(y.uid)) this.grant(x, 'twin'); }
   }
   /* Игрушку в руках комната берёт из базы: купленное не подделать */
-  async outfit(uid, r) { const t = await Toys.worn(this.env, uid); return { ...cleanLook(r.look, r.items), ...(t && { t }) }; }
-  async wear(p, [, l]) { const r = await this.prog(p); r.look = cleanLook(l, r.items); p.w = await this.outfit(p.uid, r); p.dirty = 1; this.keep(p); this.all({ t: 'w', id: p.id, w: p.w }, p); }
+  async outfit(uid, r, h) { const t = await Toys.worn(this.env, uid); return { ...cleanLook(r.look, r.items), ...(t && { t }), ...(h && { h }) }; }
+  /* Взять купленное в руки. Еда при этом тратится, цветы — только когда их подарили */
+  async hold(p, [, k]) { const r = await this.prog(p); if (k) { if (Goods.isEat(k) ? !await Goods.take(this.env, p.uid, k) : !(await Goods.own(this.env, p.uid))[k]) return this.note(p, 'Этого у вас сейчас нет.'); if (Goods.isEat(k)) this.send(p, { t: 'ate', k, own: await Goods.own(this.env, p.uid) }); } p.h = k || null; p.w = await this.outfit(p.uid, r, p.h); this.keep(p); this.all({ t: 'w', id: p.id, w: p.w }, p); }
+  /* Подарить цветы тому, кто рядом */
+  async give(p, [, id, k], now) {
+    const o = this.P.get(id); if (!o || o === p || !p.p || !o.p) return; if (Math.hypot(p.p[0] - o.p[0], p.p[2] - o.p[2]) > 8) return this.note(p, 'Подойдите поближе.'); if (now - (p.gt || 0) < 1500) return; p.gt = now;
+    if (!await Goods.give(this.env, p.uid, o.uid, k, p.n)) return this.note(p, 'Этих цветов у вас сейчас нет.'); const own = await Goods.own(this.env, p.uid);
+    if (!own[k] && p.h === k) { p.h = null; p.w = await this.outfit(p.uid, await this.prog(p), null); this.keep(p); this.all({ t: 'w', id: p.id, w: p.w }, p); }
+    o.h = k; o.w = await this.outfit(o.uid, await this.prog(o), k); this.keep(o); this.all({ t: 'w', id: o.id, w: o.w }, o); this.send(p, { t: 'inv', own }); this.all({ t: 'gave', a: p.id, b: o.id, k });
+  }
+  async wear(p, [, l]) { const r = await this.prog(p); r.look = cleanLook(l, r.items); p.w = await this.outfit(p.uid, r, p.h); p.dirty = 1; this.keep(p); this.all({ t: 'w', id: p.id, w: p.w }, p); }
   grant(p, id) { if (p.r.items.includes(id)) return false; p.r.items.push(id); p.dirty = 1; this.send(p, { t: 'item', id, n: p.r.items.length }); this.all({ t: 'found', id: p.id, n: p.n, i: id, c: p.r.items.length }, p); return true; }
   /* Вещь засчитывается, только если человек дошёл до её места */
   async item(p, [, id], now) {

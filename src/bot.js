@@ -12,6 +12,7 @@ import { setEmoji } from './emoji.js';
 import { act, board, kindOf } from './points.js';
 import * as G from './gifts.js';
 import * as Toys from './toys.js';
+import * as Goods from './goods.js';
 import { showStickers } from './stickers.js';
 import { treeUrl } from './tree.js';
 import { isAdmin } from './userbot.js';
@@ -55,7 +56,7 @@ export async function onUpdate(env, up, later = p => p) {
     if (await refused(env, up)) return;
     if (up.message) await onMessage(env, up.message);
     else if (up.callback_query) await onCallback(env, up.callback_query, later);
-    else if (up.pre_checkout_query) await (Toys.isBill(up.pre_checkout_query.invoice_payload) ? Toys : G).preCheckout(env, up.pre_checkout_query);
+    else if (up.pre_checkout_query) await (Goods.isBill(up.pre_checkout_query.invoice_payload) ? Goods : Toys.isBill(up.pre_checkout_query.invoice_payload) ? Toys : G).preCheckout(env, up.pre_checkout_query);
     else if (up.inline_query) await onInline(env, up.inline_query);
     else if (up.business_connection) await onBizConn(env, up.business_connection);
     else if (up.my_chat_member?.chat.type === 'channel') { if (await onChannel(env, up.my_chat_member)) await say(env, Number(env.ADMIN_ID), okMsg(up.my_chat_member.chat.title), [[app(env, 'Открыть админку', '?admin=1')]]); }
@@ -69,7 +70,7 @@ export async function onUpdate(env, up, later = p => p) {
 
 async function onMessage(env, m) {
   if (m.chat.type !== 'private' || !m.from || m.from.is_bot) return;
-  if (m.successful_payment) return (Toys.isBill(m.successful_payment.invoice_payload) ? Toys : G).onPaid(env, m);
+  if (m.successful_payment) return (Goods.isBill(m.successful_payment.invoice_payload) ? Goods : Toys.isBill(m.successful_payment.invoice_payload) ? Toys : G).onPaid(env, m);
   if (m.refunded_payment || m.gift || m.unique_gift) return;
   if (m.contact) return; /* номер пришёл из входа в приложении */
   const me = await E.touchUser(env, m.from, true), bot = (await botInfo(env)).username;

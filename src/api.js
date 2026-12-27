@@ -15,6 +15,7 @@ import { emojiAdmin, setEmoji } from './emoji.js';
 import { board } from './points.js';
 import * as G from './gifts.js';
 import * as Toys from './toys.js';
+import * as Goods from './goods.js';
 import { stickers } from './stickers.js';
 import * as Year from './year.js';
 import * as L from './live.js';
@@ -102,8 +103,8 @@ export async function api(env, req, url, later = p => p) {
   /* Цены и витрина ёлки: деньги, поэтому тоже только владелец */
   if (path.startsWith('admin/toys')) {
     if (!isOwner(env, me.id)) return bad('Нет такого адреса.', 404);
-    if (post) { const x = await read(), f = { set: (e, x) => (Toys.isBill(x.id) ? Toys.setPrice : Shop.setToy)(e, x), add: Shop.addToy, del: (e, x) => Shop.dropToy(e, x.id) }[path.slice(11)]; if (!f) return bad('Нет такого адреса.', 404); const r = await f(env, x); if (r?.error) return bad(r.error); }
-    return json({ list: await Shop.shop(env, true), kids: await Toys.list(env, true) });
+    if (post) { const x = await read(), f = { set: (e, x) => (Goods.isBill(x.id) ? Goods.setPrice : Toys.isBill(x.id) ? Toys.setPrice : Shop.setToy)(e, x), add: Shop.addToy, del: (e, x) => Shop.dropToy(e, x.id) }[path.slice(11)]; if (!f) return bad('Нет такого адреса.', 404); const r = await f(env, x); if (r?.error) return bad(r.error); }
+    return json({ list: await Shop.shop(env, true), kids: await Toys.list(env, true), goods: await Goods.list(env, true) });
   }
   /* Рассылка уходит всем от имени бота, поэтому она только у владельца */
   if (path.startsWith('admin/mail')) {
@@ -126,6 +127,8 @@ export async function api(env, req, url, later = p => p) {
     if (path === 'trees') return json(await trees(env, me));
     if (path === 'ads') { const x = await Ads.panel(env, me, url.searchParams.get('k')); return x ? json(x) : bad('Ссылка на панель больше не действует.', 404); }
     if (path === 'toys') return json({ list: await Shop.shop(env) });
+    if (path === 'goods') return json(await Goods.state(env, me.id));
+    if (path === 'goodstatus') { const s = await Goods.status(env, me.id, url.searchParams.get('o') || ''); return s ? json({ status: s }) : bad('Заказ не найден.', 404); }
     if (path === 'toyshop') return json(await Toys.state(env, me.id));
     if (path === 'toystatus') { const s = await Toys.status(env, me.id, url.searchParams.get('o') || ''); return s ? json({ status: s }) : bad('Заказ не найден.', 404); }
     if (path === 'gifts') return json({ list: (await G.catalog(env)).map(({ file, ...g }) => g) });
@@ -187,6 +190,12 @@ export async function api(env, req, url, later = p => p) {
       const r = body.chat ? await tg(env, 'sendInvoice', { chat_id: me.id, ...o.bill }) : await tg(env, 'createInvoiceLink', o.bill);
       return r.ok ? json({ id: o.id, ...(!body.chat && { link: r.result }) }) : bad('Telegram не создал счёт. Попробуйте ещё раз.');
     }
+    /* Покупки в городе: пока он открыт только администраторам, покупать могут тоже только они */
+    case 'goodbuy': {
+      if (!City.allowed(env, me.id)) return bad('Город сейчас дорабатывается.', 403); const o = await Goods.order(env, me, body.k, Number(body.stars) || 0); if (o.error) return bad(o.error);
+      const r = await tg(env, 'createInvoiceLink', o.bill); return r.ok ? json({ id: o.id, link: r.result }) : bad('Telegram не создал счёт. Попробуйте ещё раз.');
+    }
+    case 'gooduse': return Goods.isEat(body.k) && await Goods.take(env, me.id, body.k) ? json({ own: await Goods.own(env, me.id) }) : bad('Этого у вас сейчас нет.');
     case 'toybuy': {
       const o = await Toys.order(env, me, body.k, Number(body.stars) || 0, !!body.chat); if (o.error) return bad(o.error);
       const r = body.chat ? await tg(env, 'sendInvoice', { chat_id: me.id, ...o.bill }) : await tg(env, 'createInvoiceLink', o.bill);
