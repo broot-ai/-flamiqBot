@@ -526,14 +526,14 @@ let AD = null;
 async function adsPage(key) {
   if (AD?.key !== key) { root.innerHTML = '<div class="sk"></div>'; try { AD = { ...await call('ads?k=' + encodeURIComponent(key)), key }; } catch (e) { if (open === 'pr:' + key) root.innerHTML = `<div class="empty"><h1>Панель не открылась</h1><p class="dim">${esc(e.message)}</p><button class="btn" data-a="tab" data-k="home">В приложение</button></div>`; return; } if (open !== 'pr:' + key) return; }
   const strip = (g, t) => `<h2>${t}</h2><div class="adl">${AD.list.filter(a => a.g === g).map(a => `<button data-a="ad" data-k="${a.k}"><span class="adp"><img src="/promo/${a.k}-s.webp" alt="" loading="lazy">${a.video ? '<i class="play"></i>' : ''}</span><span class="small">${esc(a.name)}</span></button>`).join('')}</div>`;
-  root.innerHTML = `<h1 class="mid adh">Расскажите о Seriychik</h1><p class="dim mid">Готовые посты с кнопками, картинки и ролики. Каждый, кто придёт по вашей кнопке, засчитается вам.</p><h2>Готовые публикации</h2><div class="pch" role="tablist"></div><div class="pgr"></div><h2>Для сторис</h2>${strip('video', 'Ролики')}${strip('kid', 'Серийчик')}${strip('fire', 'Огонёк')}${strip('tree', 'Ёлка')}
+  root.innerHTML = `<h1 class="mid adh">Расскажите о Seriychik</h1><p class="dim mid">Готовые посты с кнопками, картинки и ролики. Каждый, кто придёт по вашей кнопке, засчитается вам.</p><h2>Готовые публикации</h2><div class="pch" role="tablist"></div><div class="pgr"></div><h2>Для сторис</h2>${strip('hood', 'Огонёк у имени')}${strip('video', 'Ролики')}${strip('kid', 'Серийчик')}${strip('fire', 'Огонёк')}${strip('tree', 'Ёлка')}
     <h2>Просто ссылка</h2><div class="box"><button class="row" data-a="adlink"><span class="t">Отправить контактам</span>${ARR}</button><button class="row" data-a="copyurl" data-k="${esc(AD.link)}"><span class="t">Скопировать</span></button></div><h2>Результат</h2><div class="box"><div class="row"><span class="t">Новых людей по вашей ссылке</span><b>${AD.came}</b></div></div>`; postGrid();
 }
 const pic1 = p => `/post/${p.m.replace('/', '-')}.jpg`;
 function postGrid() {
-  const G = [['all', 'Все'], ...(AD.posts.some(p => p.gif) ? [['gif', 'Гифки']] : []), ...AD.groups], t = AD.tab ||= 'all';
+  const G = [AD.groups[0], ['all', 'Все'], ...(AD.posts.some(p => p.gif) ? [['gif', 'Гифки']] : []), ...AD.groups.slice(1)], t = AD.tab ||= AD.groups[0][0];
   $('.pch').innerHTML = G.map(([k, n]) => `<button role="tab" data-a="ptab" data-k="${k}" aria-selected="${k === t}">${esc(n)}</button>`).join('');
-  $('.pgr').innerHTML = AD.posts.filter(p => t === 'all' || (t === 'gif' ? p.gif : p.g === t)).map(p => `<button data-a="post" data-k="${p.k}"><span class="pim"><img src="${pic1(p)}" alt="" loading="lazy">${p.gif ? '<i>GIF</i>' : ''}</span><b>${esc(p.n)}</b><span class="dim small p2">${esc(p.t.replace(/<[^>]+>/g, '').split('\n').filter(Boolean).slice(p.t.includes('\n') ? 1 : 0).join(' '))}</span></button>`).join('');
+  $('.pgr').innerHTML = AD.posts.filter(p => t === 'all' || (t === 'gif' ? p.gif : p.g === t)).map(p => `<button data-a="post" data-k="${p.k}"><span class="pim" style="aspect-ratio:${p.w}/${p.h}"><img src="${pic1(p)}" alt="" loading="lazy">${p.gif ? '<i>GIF</i>' : ''}</span><b>${esc(p.n)}</b><span class="dim small p2">${esc(p.t.replace(/<[^>]+>/g, '').split('\n').filter(Boolean).slice(p.t.includes('\n') ? 1 : 0).join(' '))}</span></button>`).join('');
 }
 /* Пост целиком: так же он будет выглядеть в канале или чате */
 function postSheet(p) {
