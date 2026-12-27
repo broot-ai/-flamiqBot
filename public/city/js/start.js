@@ -1,0 +1,5 @@
+/* Запуск: если телефон не умеет 3D или файл не догрузился, говорим об этом словами, а не чёрным экраном */
+const g = document.querySelector('#g'), stop = t => { g.style.cssText = 'width:100%;height:100%'; const T = document.querySelector('#title'); T.classList.add('ready'); document.querySelector('#tx').textContent = t; const b = document.querySelector('#go'), app = window.Telegram?.WebApp?.initData; b.disabled = false; b.textContent = app ? 'Вернуться в приложение' : 'Попробовать ещё раз'; b.onclick = () => app ? location.href = '/?home&go=city' : location.reload(); };
+let gl; try { gl = document.createElement('canvas').getContext('webgl2'); } catch { }
+if (!gl) stop('Это устройство не умеет показывать 3D (WebGL 2). Обновите Telegram и систему или откройте игру на другом телефоне.');
+else { gl.getExtension('WEBGL_lose_context')?.loseContext(); g.style.cssText = 'width:100%;height:100%'; import('./main.js').catch(e => { console.error(e); stop('Город не загрузился. Проверьте интернет и попробуйте ещё раз.'); }); }
