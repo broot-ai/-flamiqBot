@@ -225,7 +225,7 @@ main .adh{font-size:26px;font-weight:800;margin:6px 0 8px}.adl{display:flex;gap:
 .fname{display:flex;align-items:center;gap:8px;margin:0 auto 4px;min-height:44px;max-width:100%;padding:0 18px;border-radius:22px;background:var(--tint)}.fname b{font:700 19px/1.2 ui-rounded,"SF Pro Rounded",system-ui,Roboto,sans-serif;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.fname svg{width:18px;height:18px;flex:none;color:var(--smoke)}
 .lkst{display:grid;place-items:center;height:168px;margin:-10px 0 10px}.lkst .flame{width:184px}#sheet .lks{margin-bottom:12px}#sheet .hues{margin-bottom:8px}#sheet .lks+h3{margin-bottom:2px}
 .lit.kd .stage{margin:0 calc(min(62vw,250px)*-.16) 0 calc(min(62vw,250px)*-.22)}
-.lks button{display:flex;flex-direction:column;align-items:center;gap:6px;background:var(--soot);border-radius:26px;padding:9px 8px;border:2px solid transparent}.lks [aria-selected=true]{border-color:var(--sky)}.lkic{width:54px;height:54px;object-fit:contain}
+.lks button{display:flex;flex-direction:column;align-items:center;gap:6px;background:var(--soot);border-radius:26px;padding:9px 8px;border:2px solid transparent}.lks [aria-selected=true]{border-color:var(--sky)}.lks span{font-size:14px;white-space:nowrap;letter-spacing:-.01em}.lkic{width:54px;height:54px;object-fit:contain}
 .hues{display:grid;grid-template-columns:repeat(9,1fr);gap:1px;margin:0 0 18px}.hues button{position:relative;height:44px}.hues button::before{content:"";position:absolute;inset:0;margin:auto;width:30px;height:30px;border-radius:50%;background:var(--h)}.hues [aria-selected=true]::after{content:"";position:absolute;inset:0;margin:auto;width:38px;height:38px;border-radius:50%;border:2.500px solid var(--h)}
 
 /* Обязательная подписка: слова автора внизу экрана */

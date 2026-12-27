@@ -451,6 +451,8 @@ test('вид огонька: общий, чужой не меняет, втор�
   assert.equal((await t.api(1, 'look', { id, skin: 'kid', hue: 'blue', title: 'Серый <b>' })).same, true); assert.equal(to(2).length, 1);
   assert.equal((await t.api(3, 'look', { id, skin: 'std' })).s, 404); assert.equal((await t.api(1, 'look', { id, skin: 'constructor' })).s, 400); assert.equal((await t.api(1, 'look', { id, hue: 'x' })).s, 400);
   assert.equal((await t.api(2, 'look', { id, title: '' })).title, ''); assert.equal(to(1).length, 1);
+  /* Серийчик в худи: сохраняется, друг видит название, файлы на месте и укладываются в пределы Telegram; наряд возвращает прежнего */
+  r = await t.api(2, 'look', { id, skin: 'hood' }); assert.deepEqual([r.s, r.skin], [200, 'hood']); assert.match(to(1).at(-1)[1].text, /В худи/); for (const [f, max] of [['hood.bin', 3e5], ['hood-pic.webp', 1e5], ['hood-icon.webp', 2e4], ['hood.webp', 3e4], ['hood-out.webp', 3e4], ['stickers/kidhood.webm', 256 * 1024], ['emoji/kidhood.webm', 64 * 1024], ['emoji/kidhood.webp', 3e4]]) assert.ok(statSync(new URL('../public/' + f, import.meta.url)).size < max, f);
   for (let i = 0; i < 14; i++) assert.equal((await t.api(1, 'look', { id, title: 'n' + i })).s, 200); assert.equal((await t.api(1, 'look', { id, title: 'ещё' })).s, 400);
 });
 

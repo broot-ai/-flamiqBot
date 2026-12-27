@@ -4,7 +4,7 @@ import * as M from './msgs.js';
 import { GIFTS, item } from '../public/levels.js';
 import { unlocked } from './grow.js';
 /* Вид общего огонька: персонаж, цвет, имя. Меняет любой из двоих, второй получает сообщение */
-export const SKINS = { std: 'Стеклянный', kid: 'С глазами' };
+export const SKINS = { std: 'Стеклянный', kid: 'С глазами', hood: 'В худи' };
 export const HUES = { fire: 'Огненный', gold: 'Золотой', red: 'Алый', pink: 'Розовый', violet: 'Фиолетовый', blue: 'Синий', mint: 'Бирюзовый', green: 'Зелёный', burg: 'Бургунди' };
 const NAME = 20, LIMIT = 15;
 /* Управляющие и невидимые символы убираем, чтобы имя не ломало сообщения */

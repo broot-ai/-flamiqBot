@@ -2,7 +2,7 @@ import { tg, say, app, dropEmojis, KIDS } from './tg.js';
 import { botInfo, meta } from './bot.js';
 import * as M from './msgs.js';
 /* Серийчики дополняют готовые наборы. Если Telegram не даёт менять старый набор, собираем для них отдельный */
-export const KID_STICKERS = [['kid', '🔥'], ['kidhi', '👋'], ['kidlove', '🥰'], ['kidparty', '🎉'], ['kidtalk', '🥺'], ['kidsad', '😢'], ['kidsleep', '😴'], ['kidgold', '💛'], ['kidred', '❤️'], ['kidpink', '🩷'], ['kidviolet', '💜'], ['kidblue', '💙'], ['kidmint', '🩵'], ['kidgreen', '💚'], ['kidburg', '🍒']];
+export const KID_STICKERS = [['kid', '🔥'], ['kidhi', '👋'], ['kidlove', '🥰'], ['kidparty', '🎉'], ['kidtalk', '🥺'], ['kidsad', '😢'], ['kidsleep', '😴'], ['kidgold', '💛'], ['kidred', '❤️'], ['kidpink', '🩷'], ['kidviolet', '💜'], ['kidblue', '💙'], ['kidmint', '🩵'], ['kidgreen', '💚'], ['kidburg', '🍒'], ['kidhood', '🔥']];
 const PART = 5, put = (env, k, v) => env.DB.prepare('INSERT INTO meta(k,v) VALUES(?1,?2) ON CONFLICT(k) DO UPDATE SET v=?2').bind(k, JSON.stringify(v)).run();
 async function send(env, method, dir, fields, files) {
   const d = new FormData(); for (const [k, v] of Object.entries(fields)) d.set(k, typeof v === 'string' ? v : JSON.stringify(v));

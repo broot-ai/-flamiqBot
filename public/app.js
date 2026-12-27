@@ -2,7 +2,7 @@ import { live } from './live.js';
 import { shield } from './shield.js';
 import { grow } from './grow.js';
 import { SEGS, ZOV, GIFS, raffleText, raffleDay } from './zov.js';
-import { flame, cube, kid, kidMood, icon, lookIcon, TONES, NAMES, award } from './fire.js';
+import { flame, cube, kid, kidMood, icon, lookIcon, face3, TONES, NAMES, award } from './fire.js';
 import { chip } from './chip.js';
 import { NUMS, flameOf } from './nums.js';
 import { grabbable, letGo, warmUp } from './grab.js';
@@ -102,7 +102,7 @@ const act4 = (a, k, t, x = '') => `<button data-a="${a}"${x}><svg viewBox="0 0 2
 const pairRow = f => LOOK.get() === 'tg' ? `<div class="acts">${act4('story', 'story', 'Сторис', ` data-id="${f.id}"`)}${act4('open', 'cal', 'Календарь', ` data-id="${f.id}"`)}${act4('look', 'look', 'Вид', ` data-id="${f.id}"`)}${act4('invite', 'add', 'Позвать')}</div>` : `<div class="two"><button class="btn alt" data-a="story" data-id="${f.id}">Создать сторис</button><button class="btn alt" data-a="open" data-id="${f.id}">Календарь</button></div>`;
 const GIFT = '<path d="M4 11.500h7.200V21H5.500A1.500 1.500 0 0 1 4 19.500zM12.800 11.500H20v8a1.500 1.500 0 0 1-1.500 1.500h-5.700zM3 7h18v3.200H3z"/><path d="M12 7C9 7 7 5.900 7 4.400 7 2 11 2.200 12 7c1-4.800 5-5 5-2.600C17 5.900 15 7 12 7Z" fill="none" stroke="currentColor" stroke-width="1.800"/>';
 const heat = f => f.lost ? 0 : f.me && f.peer ? 1 : Math.max(.04, Math.min(1, f.left / 720));
-const isKid = f => f?.skin === 'kid';
+const isKid = f => face3(f?.skin);
 const cold = (f, who) => f[who] ? 0 : f.lost ? 1 : 1 - heat(f);
 const ago = d => d <= 1 ? 'вчера' : days(d) + ' назад';
 const status = f => {
@@ -166,7 +166,7 @@ function light(f) { const p = $('.stage'); fillPhotos(); if (p) burn(p, f); }
 let burnN = 0;
 function burn(p, f, h = f ? heat(f) : 1) {
   const n = ++burnN;
-  if (isKid(f)) { F = null; return kid(p, h, f.hue, () => n === burnN && p.isConnected, f.lost ? null : f.wear).then(x => { if (x) F = x; }).catch(() => { if (n === burnN && p.isConnected) p.innerHTML = lookIcon(f, 'still', h); }); }
+  if (isKid(f)) { F = null; return kid(p, h, f.hue, () => n === burnN && p.isConnected, f.lost ? null : f.wear, f.skin).then(x => { if (x) F = x; }).catch(() => { if (n === burnN && p.isConnected) p.innerHTML = lookIcon(f, 'still', h); }); }
   if (f?.lost) { const c = Math.min(1, .35 + .22 * f.lost.days) * (f.me || f.peer ? .5 : 1); F = null; return pair(f, x => { if (n === burnN && p.isConnected) F = cube(p, c, x); }); }
   F = flame(p, h, f?.hue);
 }
@@ -176,7 +176,7 @@ function lookSheet(f) {
   LK = { f, skin: f.skin, hue: f.hue, out: false };
   sheet(`<div class="lkst"></div><div class="seg" role="tablist"><button role="tab" data-a="lkout" data-k="">Горит</button><button role="tab" data-a="lkout" data-k="1">Погас</button></div>
     <label class="fld"><span>Имя огонька</span><input name="ltitle" maxlength="20" placeholder="Огонёк" value="${esc(f.title)}" autocomplete="off" enterkeyhint="done"></label>
-    <h3>Персонаж</h3><div class="pick p2 lks">${[['std', 'Стеклянный'], ['kid', 'С глазами']].map(([k, t]) => `<button data-a="lkskin" data-k="${k}">${lookIcon({ skin: k, hue: 'fire' }, 'lkic')}<span>${t}</span></button>`).join('')}</div>
+    <h3>Персонаж</h3><div class="pick p3 lks">${[['std', 'Стеклянный'], ['kid', 'С глазами'], ['hood', 'В худи']].map(([k, t]) => `<button data-a="lkskin" data-k="${k}">${lookIcon({ skin: k, hue: 'fire' }, 'lkic')}<span>${t}</span></button>`).join('')}</div>
     <h3>Цвет</h3><div class="hues">${Object.entries(TONES).map(([k, t]) => `<button data-a="lkhue" data-k="${k}" aria-label="${t[0]}" style="--h:${t[4]}"></button>`).join('')}</div>
     <button class="btn alt" data-a="map" data-id="${f.id}">Наряды и фоны</button>${S.gifts.includes('horns') ? '<button class="btn alt" data-a="horns">Рожки</button>' : ''}<p class="dim small mid">Огонёк у вас общий. ${esc(f.name)} увидит то же самое и получит уведомление.</p><button class="btn" data-a="lksave">Сохранить</button>`);
   shut = () => { LK = null; const x = S.flames.find(y => y.id === f.id) || f; light(x); }; drawLook();

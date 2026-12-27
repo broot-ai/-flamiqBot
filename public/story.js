@@ -1,11 +1,11 @@
 /* Шаблоны сторис 1080×1920. Важное держим вдали от верхних 250 и нижних 300 пикселей: там интерфейс Telegram и соцсетей.
    Telegram ставит стикер-ссылку по центру на высоте 1440. Это место всегда свободно: либо стикер (Premium), либо наш адрес */
-import { snapCube, snapLook, TONES } from './fire.js';
+import { snapCube, snapLook, face3, TONES } from './fire.js';
 const W = 1080, H = 1920, BONE = '#f4ebe1', SOOT = '#171315', RND = 'ui-rounded,"SF Pro Rounded",system-ui,Roboto,sans-serif';
 const word = (n, a, b, c) => { const x = n % 10, y = n % 100; return x === 1 && y !== 11 ? a : x > 1 && x < 5 && (y < 12 || y > 14) ? b : c; };
 const dn = n => word(n, 'день', 'дня', 'дней'), num = n => n.toLocaleString('ru-RU');
 let big; /* Обычный огонёк — готовая картинка, остальные снимаем с живой сцены */
-const flameImg = d => d.look && (d.look.skin === 'kid' || d.look.hue !== 'fire') ? d.art ||= snapLook(d.look, 1000).then(c => c || stock()) : stock();
+const flameImg = d => d.look && (face3(d.look.skin) || d.look.hue !== 'fire') ? d.art ||= snapLook(d.look, 1000).then(c => c || stock()) : stock();
 const hot = d => TONES[d.look?.hue]?.[4] || '#ff7a2f', main = d => !d.look || d.look.hue === 'fire' ? '#ff7a2f' : hot(d), glow = d => !d.look || d.look.hue === 'fire' ? '255,90,30' : [1, 3, 5].map(i => parseInt(hot(d).slice(i, i + 2), 16)).join();
 const stock = () => big ||= (async () => { const m = new Image(); m.src = '/flame-big.webp'; await m.decode(); return m; })();
 
@@ -36,7 +36,7 @@ export const TEMPLATES = [
   } },
   { id: 'duo', name: 'Мы вдвоём', ok: d => d.streak > 0, async draw(g, d) {
     soot(g, 720, glow(d)); text(g, 'Держим огонёк', W / 2, 330, 84); names(g, d, 408, '#d9c6ba');
-    face(g, d.me, d.name, 262, 720, 200, main(d)); face(g, d.other, d.peer, 818, 720, 200, main(d)); g.drawImage(await flameImg(d), ...(d.look?.skin === 'kid' ? [285, 440, 510, 510] : [220, 380, 640, 640]));
+    face(g, d.me, d.name, 262, 720, 200, main(d)); face(g, d.other, d.peer, 818, 720, 200, main(d)); g.drawImage(await flameImg(d), ...(face3(d.look?.skin) ? [285, 440, 510, 510] : [220, 380, 640, 640]));
     text(g, String(d.streak), W / 2, 1210, 250); text(g, `${dn(d.streak)} подряд`, W / 2, 1284, 56, { w: 600 }); foot(g, d, BONE, SOOT);
   } },
   { id: 'chat', name: 'Переписка', ok: d => d.msgs > 0, async draw(g, d) {

@@ -23,9 +23,9 @@ function make(sc) {
   const gl = cv.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: false });
   const fallback = () => { stage.innerHTML = sc.fallback; };
   let val = sc.start, want = sc.start, src = null;
-  if (!gl) { fallback(); return { el: stage, mat: null, onTick() {}, face() {}, down() {}, drag() {}, drop() {}, ready: () => false, rest: () => true, dye() {}, tone() {}, set() {}, kick() {}, picture() {}, async snap() { return null; } }; }
+  if (!gl) { fallback(); return { el: stage, mat: null, onTick() {}, face() {}, down() {}, drag() {}, drop() {}, ready: () => false, rest: () => true, dye() {}, tone() {}, set() {}, kick() {}, mood() {}, picture() {}, async snap() { return null; } }; }
   const full = Math.min(devicePixelRatio || 1, 2);
-  let prog, uRes, uRot, uT, uV, uC, uB, uTone, tint = [0, 0, 0, 0], hue = sc.hue ? 3 : 0, low = full * (sc.low || 1), scale = sc.still ? full : low, dirty = true, slow = 0, ready = false;
+  let prog, uRes, uRot, uT, uV, uC, uB, uTone, tint = [0, 0, 0, 0], hue = sc.hue ? 3 : 0, tn = 'fire', low = full * (sc.low || 1), scale = sc.still ? full : low, dirty = true, slow = 0, ready = false;
   const spots = sc.spots, proj = v => { const k = 1 / ((CAM - v[2]) * sc.F); return [.5 + v[0] * k * .5, .5 - (v[1] * k - (sc.dy || 0)) * .5]; };
   function star(x,y,r,a){const c=sc.star;
     const gr=g2.createRadialGradient(x,y,0,x,y,r*1.7);
@@ -59,7 +59,7 @@ void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.-
   }
   let go = null, tick = null; let yaw = calm || sc.remote ? sc.TURN : sc.TURN - 3.4, pit = sc.HOME, vy = 0, vp = 0, held = false, idle = 9;
   const mat = () => { const a = Math.cos(yaw), b = Math.sin(yaw), c = Math.cos(pit), s = Math.sin(pit); return [a, 0, b, s * b, c, -s * a, -c * b, s, c * a]; };
-  const dye = (wink = 0) => { if (hue) gl.uniform3fv(uC, HUES[hue].flatMap(rgb)); if (uTone) gl.uniform4fv(uTone, tint); if (uB) gl.uniform1f(uB, wink); };
+  const dye = (wink = 0) => { if (hue) gl.uniform3fv(uC, HUES[hue].flatMap(rgb)); if (uTone) gl.uniform4fv(uTone, tint); if (uB) gl.uniform1f(uB, wink); sc.paint?.(gl, tn); };
   function sparkle(m, t) {
     const W = fx.width; g2.clearRect(0, 0, W, W); sc.air?.(g2, t, W, m, proj); if (bk) sc.back(gb, m, t, bk.width, proj);
     for (const s of spots) {
@@ -112,7 +112,7 @@ void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.-
   new ResizeObserver(size).observe(stage);
   sc.load().then(() => { build(); size(); requestAnimationFrame(t => { last = t; frame(t); }); }).catch(e => { console.error(e); fallback(); });
   const matAt = y => { const s = [yaw, pit]; yaw = y; pit = sc.HOME; const m = mat(); [yaw, pit] = s; return m; };
-  return { matAt, el: stage, down, drag, drop, mat, proj, onTick(f) { tick = f; }, face(a) { const t = a - Math.PI / 2; go = yaw + Math.atan2(Math.sin(t - yaw), Math.cos(t - yaw)); }, F: sc.F, CAM, ready: () => ready, rest: () => !held && !vy && !vp && yaw === sc.TURN && pit === sc.HOME, tone(k) { const t = TONES[k] || TONES.fire; tint = [...t.slice(1, 4), t[6] || 0]; dirty = true; }, dye(n) { hue = n; yaw = sc.TURN; pit = sc.HOME; vy = vp = 0; dirty = true; }, set(v) { want = v; }, kick() { if (!calm) { vy = 9; idle = 0; } }, picture(c) { src = c; if (ready) { sc.upload(gl, c); dirty = true; } },
+  return { matAt, el: stage, down, drag, drop, mat, proj, onTick(f) { tick = f; }, face(a) { const t = a - Math.PI / 2; go = yaw + Math.atan2(Math.sin(t - yaw), Math.cos(t - yaw)); }, F: sc.F, CAM, ready: () => ready, mood(o) { sc.mood?.(o); }, rest: () => !held && !vy && !vp && yaw === sc.TURN && pit === sc.HOME, tone(k) { tn = TONES[k] ? k : 'fire'; const t = TONES[k] || TONES.fire; tint = [...t.slice(1, 4), t[6] || 0]; dirty = true; }, dye(n) { hue = n; yaw = sc.TURN; pit = sc.HOME; vy = vp = 0; dirty = true; }, set(v) { want = v; }, kick() { if (!calm) { vy = 9; idle = 0; } }, picture(c) { src = c; if (ready) { sc.upload(gl, c); dirty = true; } },
     /* Кадр для сторис: рисуем в нужном размере и сразу возвращаем экранный */
     async snap(px, v, asIs) {
       for (let i = 0; i < 60 && !ready; i++) await new Promise(r => setTimeout(r, 100)); if (!ready) return null;
@@ -194,10 +194,10 @@ const kidTex = n => ({
   textures(gl, tex) { tex(0, 'geo'); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, 192, 248, 0, gl.RGBA, gl.FLOAT, this.geo); tex(1, 'pic', true); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, this.pic); gl.generateMipmap(gl.TEXTURE_2D); } });
 const kidSpots = l => l.flatMap(([x, y, z], i) => [1, -1].map(k => ({ p: [x, y, z * k], n: [x * .4, y * .2, k], ph: i * 2.3 + k })));
 let smokePuff;
-function smoke(g, m, t, W, proj) {
+function smoke(g, m, t, W, proj, from = [[[.14, .90, 0], 34, .11, .055, .040, 0], [[.50, .10, 0], 26, .085, .05, .034, 2.4], [[-.44, .42, 0], 18, .10, .035, .024, 4.1]]) {
   if (!smokePuff) { smokePuff = document.createElement('canvas'); smokePuff.width = smokePuff.height = 96; const c = smokePuff.getContext('2d'), r = c.createRadialGradient(48, 48, 0, 48, 48, 48); r.addColorStop(0, 'rgba(142,142,150,.50)'); r.addColorStop(.55, 'rgba(142,142,150,.20)'); r.addColorStop(1, 'rgba(142,142,150,0)'); c.fillStyle = r; c.fillRect(0, 0, 96, 96); }
   g.clearRect(0, 0, W, W);
-  for (const [P, n, sp, am, sz, sd] of [[[.14, .90, 0], 34, .11, .055, .040, 0], [[.50, .10, 0], 26, .085, .05, .034, 2.4], [[-.44, .42, 0], 18, .10, .035, .024, 4.1]]) {
+  for (const [P, n, sp, am, sz, sd] of from) {
     const q = proj(mul(m, P));
     for (let i = 0; i < n; i++) { const l = ((t * sp + i / n + sd) % 1 + 1) % 1, x = q[0] + am * l * 2 * Math.sin(l * 7 - t * .9 + sd) + .02 * l, y = q[1] + .03 - l * .34, r = sz * (.45 + 1.7 * l);
       g.globalAlpha = .62 * Math.pow(Math.sin(Math.PI * Math.min(1, l * 1.02)), 1.2) * (1 - l * .45) * Math.max(0, Math.min(1, y * 7)); g.drawImage(smokePuff, (x - r) * W, (y - r) * W, 2 * r * W, 2 * r * W); } }
@@ -255,6 +255,35 @@ export function badgeScene() {
     },
     textures(gl, tex) { tex(2, 'dig'); gl.texImage2D(gl.TEXTURE_2D, 0, gl.R16F, 384, 136, 0, gl.RED, gl.FLOAT, this.dig); tx.textures(gl, tex); } });
 }
+/* Серийчик в худи. Одна сцена и для горящего, и для погасшего: огонь гаснет плавно, рука опускается, глаза закрываются */
+let HD;
+const mixc = (a, b, k) => a.map((v, i) => v + (b[i] - v) * k), COAL = [.045, .04, .06], SNOW = [1, 1, 1], PAL = {};
+const hoodPal = k => PAL[k] ||= k === 'fire' ? ['#0c090e', '#1a0c11', '#5c1408', '#cd3404', '#fa680a', '#ff9e1c', '#ffcd46', '#ffeb96'].flatMap(rgb) : (c => [mixc(COAL, c, .02), mixc(COAL, c, .07), mixc(COAL, c, .30), mixc(COAL, c, .76), c, mixc(c, SNOW, .34), mixc(c, SNOW, .64), mixc(c, SNOW, .88)].flat())(rgb(TONES[k][4]));
+async function hoodScene() {
+  const { HOOD } = await import('./hood-shader.js');
+  return HD ||= make({ label: 'Серийчик в худи. Вращается пальцем', fallback: '<img class="still" src="/hood.webp" alt="">', fs: HOOD, value: 'lit', start: 1, F: .192, HOME: .04, TURN: 0, star: ['255,240,190', '255,190,90', '255,120,40'], big: [1, 2, 0], small: 0, shine: () => 0, spots: [], low: .9,
+    async load() {
+      const im = n => { const i = new Image(); i.src = `/${n}.webp`; return i.decode().then(() => i); }, [b, a, c] = await Promise.all([fetch('/hood.bin').then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); }), im('hood-pic'), im('hood-icon')]);
+      const d = new DataView(b); this.geo = new Float32Array(b.byteLength / 2); for (let i = 0; i < this.geo.length; i++) this.geo[i] = d.getInt16(i * 2, true) / (i % 2 ? 8000 : 20000); this.pics = [a, c];
+    },
+    textures(gl, tex, src, prog) {
+      gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE); tex(0, 'geo'); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RG16F, 256, 256, 0, gl.RG, gl.FLOAT, this.geo);
+      ['head', 'icon'].forEach((n, i) => { tex(i + 1, n, true); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, this.pics[i]); gl.generateMipmap(gl.TEXTURE_2D); });
+      this.uF = gl.getUniformLocation(prog, 'F[0]'); gl.uniform3fv(gl.getUniformLocation(prog, 'hood'), rgb('#403c40'));
+    },
+    paint(gl, k) { this.k = k; gl.uniform3fv(this.uF, hoodPal(k)); },
+    /* Искры над головой, а у погасшего вместо них дымок */
+    air(g, t, W, m, proj) {
+      if (this.out) return; g.fillStyle = `rgb(${hoodPal(this.k || 'fire').slice(15, 18).map(v => Math.round(v * 255))})`;
+      for (let i = 0; i < 12; i++) { const r = x => i * x % 1, l = (t / 3 + r(.387)) % 1, q = proj(mul(m, [-.32 + r(.618) + .03 * Math.sin(t * 4.19 + i * 2), .38 + .62 * l, -.25 + .5 * r(.271)])); g.globalAlpha = Math.pow(Math.sin(Math.PI * l), 1.3) * .9; g.beginPath(); g.arc(q[0] * W, q[1] * W, W * (.0025 + .0035 * r(.73)) * (1 - .5 * l), 0, 7); g.fill(); }
+      g.globalAlpha = 1;
+    },
+    back(g, m, t, W, proj) { if (this.out) smoke(g, m, t, W, proj, [[[.42, .80, 0], 34, .11, .045, .036, 0], [[.68, .52, 0], 22, .085, .04, .028, 2.4], [[.02, .60, 0], 16, .10, .03, .022, 4.1]]); else g.clearRect(0, 0, W, W); },
+    mood(out) { this.out = out; } });
+}
+/* Фигурки с лицом: у них свои тексты и картинки, лёд им не нужен */
+export const face3 = k => k === 'kid' || k === 'hood';
+const figure = look => look.skin === 'hood' ? hoodScene() : look.skin === 'kid' ? kidScene('live') : F ||= make(fireScene);
 async function kidScene(n) { const m = await import('./kid-shader.js'); return KS[n] ||= make({ ...kids[n](), fs: n === 'live' ? m.LIVE : m.SAD }); }
 /* Наряды: каждый снят с 36 сторон. Берём кадр под нынешний поворот, остаток поворота досчитываем сдвигом */
 const WEAR = {"cap": [0.0464, 0.1679, 0.9071, 0.3982], "glasses": [0.1321, 0.5321, 0.7339, 0.2857], "beanie": [0.2232, -0.0036, 0.5536, 0.4839], "phones": [0.1143, 0.2286, 0.7714, 0.4929], "crown": [0.1786, 0.1321, 0.6429, 0.3286], "horns": [0.1268, -0.0036, 0.7464, 0.4661]}, WN = 36, YAW0 = -.10, PIT0 = .05;
@@ -268,19 +297,21 @@ function dress(s, k) {
 }
 /* Меньше половины тепла — уже гаснет */
 export const kidMood = heat => heat < .5 ? 'sad' : 'live';
-export async function kid(place, heat, tone, alive, wear) { const s = await kidScene(kidMood(heat)); if (!alive()) return null; place.replaceChildren(s.el); if (kidMood(heat) === 'live') dress(s, wear); s.tone(tone); s.set(heat); return s; }
+export async function kid(place, heat, tone, alive, wear, skin) {
+  if (skin === 'hood') { const s = await hoodScene(), out = kidMood(heat) === 'sad'; if (!alive()) return null; place.replaceChildren(s.el); s.mood(out); s.tone(tone); s.set(out ? 0 : heat); return s; }
+  const s = await kidScene(kidMood(heat)); if (!alive()) return null; place.replaceChildren(s.el); if (kidMood(heat) === 'live') dress(s, wear); s.tone(tone); s.set(heat); return s; }
 export function flame(place, heat, tone) { F ||= make(fireScene); place.replaceChildren(F.el); F.tone(tone); F.set(heat); return F; }
 /* Картинка выбранного огонька для сторис */
-export async function snapLook(look, px) { let s; if (look.skin === 'kid') s = await kidScene('live'); else s = F ||= make(fireScene); s.tone(look.hue); const c = await s.snap(px, 1), w = look.skin === 'kid' && WEAR[look.wear]; if (c && w) { const m = new Image(); m.src = `/wear/${look.wear}.webp`; try { await m.decode(); c.getContext('2d').drawImage(m, 0, 0, m.naturalWidth / 6, m.naturalHeight / 6, w[0] * px, w[1] * px, w[2] * px, w[3] * px); } catch {} } return c; }
+export async function snapLook(look, px) { const s = await figure(look); s.tone(look.hue); const c = await s.snap(px, 1), w = look.skin === 'kid' && WEAR[look.wear]; if (c && w) { const m = new Image(); m.src = `/wear/${look.wear}.webp`; try { await m.decode(); c.getContext('2d').drawImage(m, 0, 0, m.naturalWidth / 6, m.naturalHeight / 6, w[0] * px, w[1] * px, w[2] * px, w[3] * px); } catch {} } return c; }
 /* Маленький огонёк в списках */
-export const lookIcon = (look, cls = 'mini', heat = 1, out) => { const kd = look.skin === 'kid', t = TONES[look.hue]?.[5] || '', c = !out && heat < 1 ? ` grayscale(${(1 - heat).toFixed(2)}) brightness(${(.75 + .25 * heat).toFixed(2)})` : ''; return `<img class="${cls}" src="/${kd ? out || heat < .5 ? 'kid-out' : 'kid' : 'flame'}.webp" alt="" draggable="false"${t || c ? ` style="filter:${t}${kd && heat < .5 ? '' : c}"` : ''}>`; };
+export const lookIcon = (look, cls = 'mini', heat = 1, out) => { const kd = face3(look.skin), t = TONES[look.hue]?.[5] || '', c = !out && heat < 1 ? ` grayscale(${(1 - heat).toFixed(2)}) brightness(${(.75 + .25 * heat).toFixed(2)})` : ''; return `<img class="${cls}" src="/${kd ? look.skin + (out || heat < .5 ? '-out' : '') : 'flame'}.webp" alt="" draggable="false"${t || c ? ` style="filter:${t}${kd && heat < .5 ? '' : c}"` : ''}>`; };
 export async function snapCube(pic, px, cold) { I ||= make(iceScene); I.picture(pic); return I.snap(px, cold); }
 export function cube(place, cold, canvas) { I ||= make(iceScene); place.replaceChildren(I.el); I.set(cold); I.picture(canvas); return I; }
 /* Серийчик со всех сторон для карты: 24 поворота в одной картинке 6 на 4 */
 export async function snapTurn(look, px, alive) {
-  const kd = look.skin === 'kid', s = kd ? await kidScene('live') : F ||= make(fireScene), w = kd && WEAR[look.wear], c = document.createElement('canvas'), g = c.getContext('2d'); c.width = px * 6; c.height = px * 4; let m = null; if (w) try { m = new Image(); m.src = `/wear/${look.wear}.webp`; await m.decode(); } catch { m = null; }
+  const kd = look.skin === 'kid', s = await figure(look), w = kd && WEAR[look.wear], c = document.createElement('canvas'), g = c.getContext('2d'); c.width = px * 6; c.height = px * 4; let m = null; if (w) try { m = new Image(); m.src = `/wear/${look.wear}.webp`; await m.decode(); } catch { m = null; }
   for (let i = 0; i < 24; i++) {
-    if (!alive()) return null; s.tone(look.hue); const x = i % 6 * px, y = Math.floor(i / 6) * px, p = await s.snap(px, 1, { yaw: YAW0 + i / 24 * Math.PI * 2 }); if (!p) return null; g.drawImage(p, x, y);
+    if (!alive()) return null; s.tone(look.hue); const x = i % 6 * px, y = Math.floor(i / 6) * px, p = await s.snap(px, 1, { yaw: YAW0 + i / 24 * Math.PI * 2 }); if (!p) return null; if (look.skin === 'hood') g.drawImage(p, x + px * .035, y - px * .005, px * .93, px * .93); /* чуть выше, чтобы ноги не уходили в землю */ else g.drawImage(p, x, y);
     if (m) { const k = Math.round(i / 24 * WN) % WN, W = m.naturalWidth / 6, H = m.naturalHeight / 6; g.drawImage(m, k % 6 * W, Math.floor(k / 6) * H, W, H, x + w[0] * px, y + w[1] * px, w[2] * px, w[3] * px); }
     if (i % 3 === 2) await new Promise(r => setTimeout(r));
   }
