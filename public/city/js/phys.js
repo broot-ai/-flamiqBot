@@ -7,18 +7,21 @@ export class Phys {
   constructor(b) { this.b = b; this.grid = b.grid; this.movers = []; this.out = []; this.world(); }
   near(x0, z0, x1, z1) { const o = this.out; o.length = 0; stamp++; for (let i = Math.floor(x0 / 4), e = Math.floor(x1 / 4); i <= e; i++) for (let j = Math.floor(z0 / 4), f = Math.floor(z1 / 4); j <= f; j++) { const a = this.grid.get(i * 4096 + j); if (a) for (const c of a) if (c.st !== stamp) { c.st = stamp; o.push(c); } } for (const m of this.movers) o.push(m); return o; }
   top(c, x, z) { if (!c.ramp) return c.y1; const [ax, a, b] = c.ramp, t = ax === 'x' ? (x - c.x0) / (c.x1 - c.x0) : (z - c.z0) / (c.z1 - c.z0); return a + (b - a) * Math.max(0, Math.min(1, t)); }
+  /* Ближайшая к точке точка коробки. Машина повёрнута, поэтому её считаем в её собственных осях */
+  close(c, x, z) { const k = c.car; if (!k) return [Math.max(c.x0, Math.min(c.x1, x)), Math.max(c.z0, Math.min(c.z1, z))]; const s = Math.sin(k.yaw), q = Math.cos(k.yaw), dx = x - k.x, dz = z - k.z, u = Math.max(-c.hw, Math.min(c.hw, dx * q - dz * s)), v = Math.max(-c.hl, Math.min(c.hl, dx * s + dz * q)); return [k.x + u * q + v * s, k.z - u * s + v * q]; }
   /* Высота опоры под кругом: не выше, чем можно шагнуть */
-  floor(x, z, r, y, step, list) { let best = ground(x, z), on = null; for (const c of list) { const dx = Math.max(c.x0 - x, 0, x - c.x1), dz = Math.max(c.z0 - z, 0, z - c.z1); if (dx * dx + dz * dz > r * r) continue; const t = this.top(c, x, z); if (t <= y + step && t > best) { best = t; on = c; } } return [best, on]; }
+  floor(x, z, r, y, step, list) { let best = ground(x, z), on = null; for (const c of list) { let dx = Math.max(c.x0 - x, 0, x - c.x1), dz = Math.max(c.z0 - z, 0, z - c.z1); if (dx * dx + dz * dz > r * r) continue; if (c.car) { const q = this.close(c, x, z); dx = q[0] - x; dz = q[1] - z; if (dx * dx + dz * dz > r * r) continue; } const t = this.top(c, x, z); if (t <= y + step && t > best) { best = t; on = c; } } return [best, on]; }
   /* e: x y z vx vy vz r h ground */
   step(e, dt) {
     const n = Math.max(1, Math.ceil(Math.hypot(e.vx, e.vz, e.vy) * dt / .22)), h = dt / n; e.bounced = 0; e.hit = 0;
-    if (e.on && e.on.dy) e.y += e.on.dy;
+    if (e.on && e.on.dy) e.y += e.on.dy; if (e.on?.car && e.on.car.mx !== undefined) { e.x += e.on.car.mx; e.z += e.on.car.mz; } e.car = null;
     for (let k = 0; k < n; k++) {
       e.x += e.vx * h; e.z += e.vz * h; const L = this.near(e.x - 1.2, e.z - 1.2, e.x + 1.2, e.z + 1.2), st = e.ground ? .42 : .22;
       for (let it = 0; it < 3; it++) for (const c of L) {
         if (c.pass || e.y + e.h <= c.y0 || c.y1 <= e.y + .01) continue; const t = this.top(c, Math.max(c.x0, Math.min(c.x1, e.x)), Math.max(c.z0, Math.min(c.z1, e.z))); if (t <= e.y + st) continue; if (c.ramp && c.y0 > e.y - .1 && t - e.y > 1.2) { }
-        const px = Math.max(c.x0, Math.min(c.x1, e.x)), pz = Math.max(c.z0, Math.min(c.z1, e.z)); let dx = e.x - px, dz = e.z - pz, d = dx * dx + dz * dz; if (d >= e.r * e.r) continue;
-        if (d > 1e-9) { d = Math.sqrt(d); const m = (e.r - d) / d; e.x += dx * m; e.z += dz * m; const nx = dx / d, nz = dz / d, vn = e.vx * nx + e.vz * nz; if (vn < 0) { e.hit = Math.max(e.hit, -vn); e.vx -= vn * nx; e.vz -= vn * nz; } }
+        const [px, pz] = this.close(c, e.x, e.z); let dx = e.x - px, dz = e.z - pz, d = dx * dx + dz * dz; if (d >= e.r * e.r) continue;
+        if (d > 1e-9) { d = Math.sqrt(d); const m = (e.r - d) / d; e.x += dx * m; e.z += dz * m; const nx = dx / d, nz = dz / d, vn = e.vx * nx + e.vz * nz; if (c.car && !e.car) { e.car = c.car; e.nx = nx; e.nz = nz; } if (vn < 0) { e.hit = Math.max(e.hit, -vn); e.vx -= vn * nx; e.vz -= vn * nz; } }
+        else if (c.car) { const s = Math.sin(c.car.yaw), q = Math.cos(c.car.yaw), u = (e.x - c.car.x) * q - (e.z - c.car.z) * s, m = (u < 0 ? -1 : 1) * (c.hw + e.r) - u; e.x += m * q; e.z -= m * s; e.car = c.car; e.nx = Math.sign(m) * q; e.nz = -Math.sign(m) * s; }
         else { const a = e.x - c.x0 + e.r, b = c.x1 - e.x + e.r, f = e.z - c.z0 + e.r, g = c.z1 - e.z + e.r, m = Math.min(a, b, f, g); if (m > 1.6) continue; if (m === a) e.x -= a; else if (m === b) e.x += b; else if (m === f) e.z -= f; else e.z += g; }
       }
       const y0 = e.y; e.y += e.vy * h; if (e.vy > 0) for (const c of L) { if (c.pass || c.bounce || c.ramp || c.y0 < y0 + e.h - .02 || c.y0 > e.y + e.h) continue; const dx = Math.max(c.x0 - e.x, 0, e.x - c.x1), dz = Math.max(c.z0 - e.z, 0, e.z - c.z1); if (dx * dx + dz * dz < e.r * e.r * .5) { e.y = c.y0 - e.h; e.vy = Math.min(0, e.vy); } }
@@ -27,6 +30,8 @@ export class Phys {
     }
     e.vy = Math.max(e.vy, -40);
   }
+  /* Застрял ли: пояс и грудь внутри чего-то твёрдого */
+  stuck(e) { const y = e.y + .55; for (const c of this.near(e.x - .1, e.z - .1, e.x + .1, e.z + .1)) if (!c.pass && !c.bounce && !c.ramp && !c.car && c.y0 < y && c.y1 > y + .35 && e.x > c.x0 + .06 && e.x < c.x1 - .06 && e.z > c.z0 + .06 && e.z < c.z1 - .06) return c; return null; }
   /* Луч для камеры: доля пути до первой стены */
   ray(x, y, z, dx, dy, dz, len) {
     let best = len; const x1 = x + dx * len, z1 = z + dz * len, L = this.near(Math.min(x, x1) - .3, Math.min(z, z1) - .3, Math.max(x, x1) + .3, Math.max(z, z1) + .3), P = .16;

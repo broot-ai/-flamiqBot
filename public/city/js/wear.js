@@ -4,7 +4,7 @@ const V = (x, y) => new THREE.Vector2(x, y), M = (c, o = {}) => new THREE.MeshSt
 const add = (g, geo, mat, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0, s) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.set(rx, ry, rz); if (s) Array.isArray(s) ? m.scale.set(...s) : m.scale.setScalar(s); m.castShadow = true; g.add(m); return m; };
 const sph = (r, a = 24, b = 16, ...q) => new THREE.SphereGeometry(r, a, b, ...q), cyl = (a, b, h, n = 28, o) => new THREE.CylinderGeometry(a, b, h, n, 1, o), box = (x, y, z) => new THREE.BoxGeometry(x, y, z), tor = (R, r, a = 10, b = 32, arc) => new THREE.TorusGeometry(R, r, a, b, arc), lathe = (p, n = 32) => new THREE.LatheGeometry(p.map(q => V(...q)), n);
 /* Шапка садится на голову чуть набок, пламя под ней прижимается */
-const hat = g => { g.position.set(-.05, .365, -.01); g.rotation.z = .15; return g; };
+const hat = g => { g.position.set(-.028, .365, -.01); g.rotation.z = .10; return g; };
 const G = () => new THREE.Group();
 export const WEAR = [
   { id: 'cap', n: 'Красная кепка', slot: 'head', hat: 1, clue: 'Ветер зацепил её за куст прямо у вашего дома.', make() { const g = G(), r = M('#d92b2b'), k = M('#a81c20'); add(g, sph(.46, 32, 14, 0, 6.3, 0, 1.5), r, 0, 0, 0, 0, 0, 0, [1, .82, 1]); add(g, tor(.455, .02), k, 0, .03, 0, 1.57); add(g, cyl(.38, .38, .035, 32), k, .02, .03, .42, .20, 0, 0, [1, 1, 1]); add(g, sph(.035), k, 0, .38, 0); add(g, cyl(.11, .11, .02), M('#fff'), 0, .20, .395, 1.15); return hat(g); } },

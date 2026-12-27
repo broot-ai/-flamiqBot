@@ -31,7 +31,8 @@ function fireMat(kind, U) {
       ${kind === 'head' ? `float hh=clamp((position.y-.26)/.75,0.,1.1),w=pow(hh,1.5),zz=position.z*2.;
       transformed.x-=w*(.030*sin(uT*6.3-position.y*9.+zz)+.013*sin(uT*10.+position.y*15.)); transformed.y-=w*(.016*sin(uT*8.)+.011*sin(uT*6.+position.x*7.));
       transformed.x+=uSway.x*w; transformed.z+=uSway.y*w;
-      transformed.y=mix(transformed.y,min(transformed.y,.46+(transformed.y-.46)*.18),uHat*smoothstep(.40,.60,position.y));` : ''}
+      transformed.y=mix(transformed.y,min(transformed.y,.46+(transformed.y-.46)*.18),uHat*smoothstep(.40,.60,position.y));
+      /* под шапкой правый язычок пламени прижат к голове */ float ov=max(transformed.x-.34,0.);transformed.x-=uHat*ov*.70;transformed.y=mix(transformed.y,min(transformed.y,.345+(transformed.y-.345)*.15),uHat*smoothstep(.24,.38,position.x));` : ''}
       
 #ifdef USE_INSTANCING
 vN=normalize(normalMatrix*mat3(instanceMatrix)*normal);

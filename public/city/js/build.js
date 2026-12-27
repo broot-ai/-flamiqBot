@@ -35,7 +35,11 @@ export class Builder {
   }
   at(x, y, z, rx = 0, ry = 0, rz = 0, sx = 1, sy = sx, sz = sx) { return new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz)), new THREE.Vector3(sx, sy, sz)); }
   p(k, f) { return this.prim[k] ||= f(); }
-  cyl(x, y, z, r0, r1, h, color, o = {}) { const n = o.n || 14; this.geo(this.p(`c${r0},${r1},${h},${n},${o.open ? 1 : 0}`, () => new THREE.CylinderGeometry(r1, r0, h, n, 1, !!o.open).translate(0, h / 2, 0)), this.at(x, y, z, o.rx, o.ry, o.rz), color, o); if (o.solid !== false) { const r = Math.max(r0, r1) * .86; this.wall(x - r, y, z - r, x + r, y + h, z + r, o); } return this; }
+  cyl(x, y, z, r0, r1, h, color, o = {}) { const n = o.n || 14; this.geo(this.p(`c${r0},${r1},${h},${n},${o.open ? 1 : 0}`, () => new THREE.CylinderGeometry(r1, r0, h, n, 1, !!o.open).translate(0, h / 2, 0)), this.at(x, y, z, o.rx, o.ry, o.rz), color, o); if (o.solid !== false) this.disc(x, z, Math.max(r0, r1), y, y + h, o); return this; }
+  /* Круглое препятствие: полосы по дуге, чтобы у края не проваливаться и не упираться в пустоту */
+  disc(x, z, r, y0, y1, o = {}) { if (r < .7) { const q = r * .88; return this.wall(x - q, y0, z - q, x + q, y1, z + q, o); } const n = Math.min(16, Math.ceil(r / .3)); for (let i = 0; i < n; i++) { const a = -r + 2 * r * i / n, b = a + 2 * r / n, m = (a + b) / 2, d = Math.sqrt(r * r - m * m); this.wall(x + a, y0, z - d, x + b, y1, z + d, o); } }
+  /* Бортик кольцом */
+  ring(x, z, r0, r1, y0, y1) { const n = Math.ceil(r1 * 9); for (let i = 0; i < n; i++) { const u = i / n * 6.2832, m = (r0 + r1) / 2, h = (r1 - r0) / 2 + .04; this.wall(x + Math.cos(u) * m - h, y0, z + Math.sin(u) * m - h, x + Math.cos(u) * m + h, y1, z + Math.sin(u) * m + h); } }
   ball(x, y, z, r, color, o = {}) { return this.geo(this.p('b' + (o.n || 12), () => new THREE.SphereGeometry(1, o.n || 12, (o.n || 12) * .7 | 0)), this.at(x, y, z, 0, 0, 0, r * (o.sx || 1), r * (o.sy || 1), r * (o.sz || 1)), color, o); }
   /* Коробка со скруглёнными рёбрами */
   rb(x, y, z, w, h, d, r, color, o = {}) { this.geo(this.p(`r${w},${h},${d},${r}`, () => round(w, h, d, r)), this.at(x, y, z, 0, o.ry || 0, 0), color, o); if (o.solid) this.wall(x - w / 2, y, z - d / 2, x + w / 2, y + h, z + d / 2, o); return this; }
