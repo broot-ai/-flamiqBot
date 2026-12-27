@@ -1,3 +1,4 @@
+import { L as $t } from './lang.js';
 import { tg, esc } from './tg.js';
 import { meta, botInfo } from './bot.js';
 import { isAdmin as admins } from './userbot.js';
@@ -19,7 +20,7 @@ export async function gate(env, uid, fresh) {
   if (!r.ok ? !/user not found|PARTICIPANT|USER_ID_INVALID/i.test(r.description || '') : isIn(r.result)) { if (r.ok) { if (passed.size > 5000) passed.clear(); passed.set(k, Date.now() + 6e5); } return null; }
   passed.delete(k); return c;
 }
-export const gateMsg = (c, back = '') => ({ c: ['<h3>Подпишитесь на канал Seriychik</h3>', '<p>После этого всё откроется, а ваши огоньки останутся на месте.</p>', [[{ text: 'Открыть канал', url: c.link, style: 'primary' }], [{ text: 'Я подписался', callback_data: ('sub:' + back).slice(0, 64), style: 'success' }]], '<footer>Я сделал бота для вас полностью бесплатным. Оплатить его можно простой подпиской на канал ❤️</footer>'] });
+export const gateMsg = (c, back = '') => ({ c: [$t('<h3>Подпишитесь на канал Seriychik</h3>'), $t('<p>После этого всё откроется, а ваши огоньки останутся на месте.</p>'), [[{ text: $t('Открыть канал'), url: c.link, style: 'primary' }], [{ text: $t('Я подписался'), callback_data: ('sub:' + back).slice(0, 64), style: 'success' }]], $t('<footer>Я сделал бота для вас полностью бесплатным. Оплатить его можно простой подпиской на канал ❤️</footer>')] });
 
 /* Канал запоминаем, когда владелец делает бота администратором. Уже подключённый канал сам не меняется:
    бота могут добавить и в другие. Чтобы сменить, владелец пересылает боту пост из нового */
@@ -38,8 +39,8 @@ export async function fromPost(env, chat) {
 export async function channelAdmin(env, must) {
   let c = await read(env), error = null;
   if (c.id && !await isAdmin(env, c.id)) { c = { ...c, id: null, must: false }; await put(env, c); }
-  if (must === true && !c.id) error = 'Сначала сделайте бота администратором канала.';
+  if (must === true && !c.id) error = $t('Сначала сделайте бота администратором канала.');
   else if (typeof must === 'boolean' && must !== c.must) { c.must = must; await put(env, c); }
   return { ready: !!c.id, title: c.title, must: c.must, link: c.link, add: `https://t.me/${(await botInfo(env)).username}?startchannel&admin=invite_users`, error };
 }
-export const okMsg = title => `✅ <b>Канал подключён</b>\n\n${esc(title)}\n\nОбязательная подписка пока выключена. Включить можно в админке.`;
+export const okMsg = title => $t`✅ <b>Канал подключён</b>\n\n${esc(title)}\n\nОбязательная подписка пока выключена. Включить можно в админке.`;

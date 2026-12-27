@@ -1,3 +1,4 @@
+import { L as $t, T as $T } from './lang.js';
 import { say, app } from './tg.js';
 import * as E from './engine.js';
 import * as M from './msgs.js';
@@ -7,13 +8,13 @@ export const COST = { 3: 20, 7: 60, 14: 150, 30: 350, 50: 700, 100: 1400, 200: 2
 export const DAY = 5;
 /* kind — что считаем, need — сколько за день, p — очки, both — нужны оба в одном чате */
 export const TASKS = {
-  circle: { t: '5 кружочков', d: 'Отправьте друзьям с огоньком', kind: 'circle', need: 5, p: 3 },
-  duet: { t: 'Кружок на кружок', d: 'Отправьте друг другу хотя бы по одному', kind: 'circle', need: 2, p: 3, both: true },
-  voice: { t: '3 голосовых', d: 'Расскажите, как прошёл день', kind: 'voice', need: 3, p: 2 },
-  photo: { t: '3 фото', d: 'Покажите, что вокруг', kind: 'photo', need: 3, p: 2 },
-  song: { t: 'Песня для друга', d: 'Отправьте трек', kind: 'song', need: 1, p: 1 },
-  early: { t: 'Доброе утро', d: 'Напишите другу с 5 до 10 утра', kind: 'early', need: 1, p: 1 },
-  talk: { t: '50 сообщений за день', d: 'Вдвоём в одном чате', kind: 'msg', need: 50, p: 3, both: true }
+  circle: { t: $t('5 кружочков'), d: $t('Отправьте друзьям с огоньком'), kind: 'circle', need: 5, p: 3 },
+  duet: { t: $t('Кружок на кружок'), d: $t('Отправьте друг другу хотя бы по одному'), kind: 'circle', need: 2, p: 3, both: true },
+  voice: { t: $t('3 голосовых'), d: $t('Расскажите, как прошёл день'), kind: 'voice', need: 3, p: 2 },
+  photo: { t: $t('3 фото'), d: $t('Покажите, что вокруг'), kind: 'photo', need: 3, p: 2 },
+  song: { t: $t('Песня для друга'), d: $t('Отправьте трек'), kind: 'song', need: 1, p: 1 },
+  early: { t: $t('Доброе утро'), d: $t('Напишите другу с 5 до 10 утра'), kind: 'early', need: 1, p: 1 },
+  talk: { t: $t('50 сообщений за день'), d: $t('Вдвоём в одном чате'), kind: 'msg', need: 50, p: 3, both: true }
 };
 /* Пересланное не считается: задание — отправить своё */
 export const kindOf = m => m.forward_origin ? null : m.video_note ? 'circle' : m.voice ? 'voice' : m.photo ? 'photo' : m.audio ? 'song' : null;
@@ -24,7 +25,7 @@ export async function give(env, uid, k, n) {
   const sum = await total(env, uid);
   for (const [a, cost] of Object.entries(COST)) if (sum >= cost) {
     const w = await env.DB.prepare("INSERT OR IGNORE INTO awards(uid,n,flame,ts) VALUES(?,?,'',?)").bind(uid, Number(a), Date.now()).run();
-    if (w.meta.changes) { const me = await E.getUser(env, uid); if (me && !me.blocked) await say(env, uid, M.melted((...x) => app(env, ...x), Number(a), sum)); }
+    if (w.meta.changes) { const me = await E.getUser(env, uid); if (me && !me.blocked) await say(env, uid, () => [M.melted((...x) => app(env, ...x), Number(a), sum)]); }
   }
   return true;
 }
@@ -58,7 +59,7 @@ export async function board(env, me) {
   const c = (l, k, f) => l.filter(x => x.kind === k && x.flame === f).reduce((a, x) => a + x.n, 0);
   const tasks = Object.entries(TASKS).map(([id, q]) => {
     let have = q.both ? Math.max(0, ...fl.map(f => { const a = c(mine, q.kind, f.id), b = c(peers.get(f.id), q.kind, f.id); return id === 'duet' ? Math.min(a, 1) + Math.min(b, 1) : a + b; })) : mine.filter(x => x.kind === q.kind).reduce((a, x) => a + x.n, 0);
-    const done = got.has(`t:${id}:${day}`); return { id, t: q.t, d: q.d, need: q.need, p: q.p, have: done ? q.need : Math.min(have, q.need), done };
+    const done = got.has(`t:${id}:${day}`); return { id, t: $T(q.t), d: $T(q.d), need: q.need, p: q.p, have: done ? q.need : Math.min(have, q.need), done };
   });
   return { total: await total(env, me.id), day: DAY, cost: COST, tasks };
 }

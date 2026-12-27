@@ -1,10 +1,11 @@
+import { L as $t, form } from './lang.js';
 /* Вход в аккаунт: синяя шторка, белая карточка и бегущая дорожка знаков вокруг неё.
    Дорожка — только рисунок. Настоящий код и пароль в неё не попадают */
 const calm = matchMedia('(prefers-reduced-motion:reduce)').matches, ABC = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const rnd = () => ABC[crypto.getRandomValues(new Uint8Array(1))[0] % ABC.length];
-export const X = '<button class="lgx" data-a="close" aria-label="Закрыть"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.900" stroke-linecap="round" aria-hidden="true"><path d="M2.500 2.500l11 11M13.500 2.500l-11 11"/></svg></button>';
+export const X = $t('<button class="lgx" data-a="close" aria-label="Закрыть"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.900" stroke-linecap="round" aria-hidden="true"><path d="M2.500 2.500l11 11M13.500 2.500l-11 11"/></svg></button>');
 export const frame = (card, under = '') => `${X}<div class="lgw"><canvas aria-hidden="true"></canvas><div class="lgc">${card}</div></div>${under ? `<div class="lgu">${under}</div>` : ''}`;
-export const cells = n => `<label class="lgn">${'<i></i>'.repeat(n)}<input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="60" aria-label="Код из Telegram, цифр: ${n}"></label>`;
+export const cells = n => $t`<label class="lgn">${'<i></i>'.repeat(n)}<input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="60" aria-label="Код из Telegram, цифр: ${n}"></label>`;
 
 let pulse = 0, mood = '';
 /* Волна света по дорожке: на каждую цифру и на ответ Telegram */

@@ -62,5 +62,5 @@ export async function ensureKids(env) {
     /* Новые ставим в начало набора, с последнего к первому */
     if (!s.own) for (const x of s.all.slice(0, KID_STICKERS.length).reverse()) await tg(env, 'setStickerPositionInSet', { sticker: x.file_id, position: 0 });
   }
-  if (e && !e.more || s && !s.more) { const a = JSON.parse(await meta(env, 'kidemo') || '{}'), b = JSON.parse(await meta(env, 'kidstk') || '{}'); if (a.done && b.done) await say(env, Number(env.ADMIN_ID), M.kids((...x) => app(env, ...x), b.name, a.name)); }
+  if (e && !e.more || s && !s.more) { const a = JSON.parse(await meta(env, 'kidemo') || '{}'), b = JSON.parse(await meta(env, 'kidstk') || '{}'); if (a.done && b.done) await say(env, Number(env.ADMIN_ID), () => [M.kids((...x) => app(env, ...x), b.name, a.name)]); }
 }

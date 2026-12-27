@@ -1,8 +1,9 @@
 /* То, что стоит на улице и сбивается: урны, гидранты, знаки, фонари, столбики. Рисуется копиями, падает по-настоящему, потом возвращается */
+import { L as $t } from '../../lang.js';
 import * as THREE from './three.js';
 import { Builder } from './build.js';
 import { ground, SEA } from './city.js';
-const PI = Math.PI, SG = { stop: ['#c22a22', 'СТОП', '#fff'], forty: ['#f7f4ec', '40', '#17181b'], park: ['#1f58a8', 'P', '#fff'], walk: ['#1f58a8', 'ПЕРЕХОД', '#fff'] };
+const PI = Math.PI, SG = { stop: ['#c22a22', $t('СТОП'), '#fff'], forty: ['#f7f4ec', '40', '#17181b'], park: ['#1f58a8', 'P', '#fff'], walk: ['#1f58a8', $t('ПЕРЕХОД'), '#fff'] };
 /* m — масса, h — высота, hard — с какой скорости машина валит */
 export const KIND = { bin: { m: 1, h: .75, hard: 0, foot: 1 }, hydrant: { m: 3, h: .8, hard: 3 }, stop: { m: 2, h: 2.7, hard: 2, pole: 1 }, forty: { m: 2, h: 2.7, hard: 2, pole: 1 }, park: { m: 2, h: 2.7, hard: 2, pole: 1 }, walk: { m: 2, h: 2.7, hard: 2, pole: 1 }, lamp: { m: 6, h: 4.2, hard: 5, pole: 1 }, post: { m: 1.5, h: .9, hard: 2 }, cone: { m: .5, h: .6, hard: 0, foot: 1 }, pumpkin: { m: 1, h: .5, hard: 0, foot: 1 }, box: { m: 1, h: .6, hard: 0, foot: 1 } };
 const MAKE = {

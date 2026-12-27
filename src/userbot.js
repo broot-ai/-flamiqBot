@@ -1,3 +1,4 @@
+import { L as $t, T as $T, form, speakTo } from './lang.js';
 import { hmac, say, once } from './tg.js';
 import { act } from './points.js';
 import * as E from './engine.js';
@@ -39,10 +40,10 @@ const ERR = {
   API_ID_INVALID: 'Неверный api_id или api_hash. Проверьте их на my.telegram.org.', PHONE_NUMBER_INVALID: 'Неверный номер. Введите его с кодом страны, например +7…', PHONE_NUMBER_BANNED: 'Этот номер заблокирован в Telegram.',
   PHONE_NUMBER_FLOOD: 'Слишком много попыток входа. Подождите сутки.', PHONE_CODE_INVALID: 'Код не подошёл. Проверьте цифры.', PHONE_CODE_EMPTY: 'Введите код.', PHONE_CODE_EXPIRED: 'Код устарел. Начните вход заново.', PASSWORD_HASH_INVALID: 'Пароль не подошёл.', PHONE_NUMBER_UNOCCUPIED: 'На этот номер нет аккаунта Telegram.'
 };
-ERR.SEND_CODE_UNAVAILABLE = 'Telegram больше не шлёт код на этот номер. Войдите по QR-коду или попробуйте через сутки.'; ERR.AUTH_TOKEN_EXPIRED = 'QR-код устарел. Откройте вход заново.';
+ERR.SEND_CODE_UNAVAILABLE = $t('Telegram больше не шлёт код на этот номер. Войдите по QR-коду или попробуйте через сутки.'); ERR.AUTH_TOKEN_EXPIRED = $t('QR-код устарел. Откройте вход заново.');
 /* Куда ушёл код: Telegram решает сам, выбрать способ приложение не может */
 const viaOf = t => { const k = String(t?.className || ''); return /App$/.test(k) ? 'app' : /SetUpEmail/.test(k) ? 'setup' : /Email/.test(k) ? 'email' : /Fragment/.test(k) ? 'fragment' : /Missed/.test(k) ? 'missed' : /Call/.test(k) ? 'call' : 'sms'; };
-const human = e => { const m = String(e?.errorMessage || e?.message || e); return ERR[m] || (e?.seconds ? `Telegram просит подождать ${Math.ceil(e.seconds / 60)} мин.` : 'Telegram ответил ошибкой: ' + m.slice(0, 120)); };
+const human = e => { const m = String(e?.errorMessage || e?.message || e); return $T(ERR[m]) || (e?.seconds ? $t`Telegram просит подождать ${Math.ceil(e.seconds / 60)} мин.` : $t('Telegram ответил ошибкой: ') + m.slice(0, 120)); };
 const DEAD = /AUTH_KEY|SESSION_REVOKED|SESSION_EXPIRED|USER_DEACTIVATED/;
 
 /* Один объект на аккаунт: держит соединение с Telegram и просыпается раз в 45 секунд */
@@ -63,21 +64,23 @@ export class Userbot {
   async open() {
     if (this.d) return this.d;
     const b = await this.st.get('box'); this.d = { stage: 'none' };
-    if (b) try { this.d = JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b.iv }, await this.key(), b.data))); } catch { this.d.error = 'Токен бота сменился, войдите заново.'; }
+    if (b) try { this.d = JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b.iv }, await this.key(), b.data))); } catch { this.d.error = $t('Токен бота сменился, войдите заново.'); }
     return this.d;
   }
   view() { const d = this.d; return { next: d.next || null, stage: d.stage, phone: d.phone ? d.phone.slice(0, 2) + ' ••• ' + d.phone.slice(-2) : null, via: d.via || (d.viaApp ? 'app' : 'sms'), len: d.len || 0, seen: d.seen || null, tagged: d.tagged || 0, skipped: d.skipped || [], pinned: d.pinned || null, live: this.live(), error: d.error || null }; }
 
+  /* Всё, что программа пишет человеку, — на его языке */
+  own(fn) { return speakTo(this.env, this.d?.uid || 0, fn); }
   async fetch(req) {
     const b = await req.json();
     /* Команды идут строго по очереди */
-    const run = async () => {
+    const run = () => speakTo(this.env, b.uid, async () => {
       await this.open(); this.d.uid = b.uid;
       try {
         const r = b.op === 'status' ? null : b.op === 'shield' ? { ...(b.do === 'view' ? null : await this.using(() => Shield.op(this, b))), shield: await Shield.view(this) } : b.op === 'year' ? await this.opYear(b) : b.op === 'yearpic' ? { pic: (await this.unseal(b.k === 'c' ? 'cpics' : 'ypics'))?.[b.i] || null } : b.op === 'wake' ? await this.opWake() : await this.using(() => this[{ close: 'opClose', qr: 'opQr', resend: 'opResend', start: 'opStart', code: 'opCode', password: 'opPassword', sync: 'opSync', add: 'opAdd', restyle: 'opRestyle', wake: 'opWake', name: 'opName', logout: 'opLogout', pin: 'opPin', bio: 'opBio', folder: 'opFolder', greet: 'opGreet', ungreet: 'opUngreet' }[b.op]](b));
         return Response.json({ ...this.view(), ...r });
       } catch (e) { console.warn('userbot', b.op, e?.errorMessage || e?.message); return Response.json({ ...this.view(), fail: human(e) }); }
-    };
+    });
     if (['name', 'status', 'wake', 'year', 'yearpic'].includes(b.op) || b.op === 'shield' && b.do === 'view') return run();
     const p = (this.q || Promise.resolve()).then(run); this.q = p.catch(() => {}); return p;
   }
@@ -90,9 +93,9 @@ export class Userbot {
       try { this.c?.destroy?.().catch(() => {}); } catch {}
       const c = new L.TelegramClient(new L.StringSession(this.d.session || ''), this.d.apiId, this.d.apiHash, { networkSocket: L.Socket, useWSS: false, connectionRetries: 3, requestRetries: 3, timeout: 15, autoReconnect: true, floodSleepThreshold: 20, deviceModel: 'Seriychik', systemVersion: 'Cloudflare', appVersion: '1.0', langCode: 'ru', systemLangCode: 'ru', baseLogger: L.logger });
       guard(c, n => { console.warn('userbot guard', n); this.tick('guard:' + n); }, id => this.peers.has(id) || !!this.yearIds?.has(id) || !!this.closeIds?.has(id), h => h !== '0' && h === this.kicking);
-      if (!await c.connect()) throw new Error('Нет соединения с Telegram');
+      if (!await c.connect()) throw new Error($t('Нет соединения с Telegram'));
       this.c = c;
-      if (this.d.stage === 'on' && this.live()) { c.addEventHandler(e => { if (e?.className === 'UpdateNewAuthorization') Shield.check(this, c, true).catch(x => console.warn('shield', x?.message)); }); c.addEventHandler(e => this.onMessage(e.message).catch(x => console.warn('userbot msg', x?.message)), new L.NewMessage({})); await c.getMe(); }
+      if (this.d.stage === 'on' && this.live()) { c.addEventHandler(e => { if (e?.className === 'UpdateNewAuthorization') this.own(() => Shield.check(this, c, true)).catch(x => console.warn('shield', x?.message)); }); c.addEventHandler(e => this.own(() => this.onMessage(e.message)).catch(x => console.warn('userbot msg', x?.message)), new L.NewMessage({})); await c.getMe(); }
       return c;
     })().finally(() => { this.opening = null; });
   }
@@ -101,20 +104,20 @@ export class Userbot {
   /* ---- вход ---- */
   /* Сколько раз в час можно начинать вход */
   async gate(uid, k, max) {
-    if (this.live()) return null; const n = (await this.env.DB.prepare('SELECT COUNT(*) n FROM users WHERE ub_on=1').first()).n; if (n >= Number(this.env.UB_LIMIT || 100)) return 'Все места заняты. Попробуйте позже.';
-    const h = Math.floor(Date.now() / 36e5); for (let i = 0; i < max; i++) if (await once(this.env, uid, `${k}:${h}:${i}`)) return null; return k === 'login' ? 'Слишком много попыток. Попробуйте через час или войдите по QR-коду.' : 'Слишком много попыток. Попробуйте через час.';
+    if (this.live()) return null; const n = (await this.env.DB.prepare('SELECT COUNT(*) n FROM users WHERE ub_on=1').first()).n; if (n >= Number(this.env.UB_LIMIT || 100)) return $t('Все места заняты. Попробуйте позже.');
+    const h = Math.floor(Date.now() / 36e5); for (let i = 0; i < max; i++) if (await once(this.env, uid, `${k}:${h}:${i}`)) return null; return k === 'login' ? $t('Слишком много попыток. Попробуйте через час или войдите по QR-коду.') : $t('Слишком много попыток. Попробуйте через час.');
   }
   /* Счётчики без имён и номеров: каким путём Telegram отправил код и дошёл ли человек до конца */
   async tick(k) { await this.env.DB.prepare('INSERT INTO meta(k,v) VALUES(?1,1) ON CONFLICT(k) DO UPDATE SET v=CAST(v AS INTEGER)+1').bind('ub:' + k).run().catch(() => {}); }
   /* Код не пришёл: просим следующий способ, если Telegram его предложил, иначе запрашиваем заново */
   async opResend(b) {
-    if (this.d.stage !== 'code') return { fail: 'Начните вход заново.' }; const left = 60 - Math.floor((Date.now() - (this.d.sent || 0)) / 1000); if (left > 0) return { fail: `Подождите ещё ${left} с. Код может прийти с задержкой.` };
+    if (this.d.stage !== 'code') return { fail: $t('Начните вход заново.') }; const left = 60 - Math.floor((Date.now() - (this.d.sent || 0)) / 1000); if (left > 0) return { fail: $t`Подождите ещё ${left} с. Код может прийти с задержкой.` };
     const no = await this.gate(b.uid, 'resend', 4); if (no) return { fail: no }; const c = await this.client(), { Api } = this.lib; await this.tick('resend');
     const r = await c.invoke(this.d.next ? new Api.auth.ResendCode({ phoneNumber: this.d.phone, phoneCodeHash: this.d.hash }) : new Api.auth.SendCode({ phoneNumber: this.d.phone, apiId: this.d.apiId, apiHash: this.d.apiHash, settings: new Api.CodeSettings({}) }));
     if (!r.phoneCodeHash) return { fail: ERR.SEND_CODE_UNAVAILABLE }; await this.sent(c, r); return { again: true };
   }
   async sent(c, r) {
-    const via = viaOf(r.type), next = r.nextType ? viaOf({ className: r.nextType.className.replace('CodeType', 'SentCodeType') }) : null; await this.tick(`sent:${via}:${next || 'нет'}`);
+    const via = viaOf(r.type), next = r.nextType ? viaOf({ className: r.nextType.className.replace('CodeType', 'SentCodeType') }) : null; await this.tick(`sent:${via}:${next || $t('нет')}`);
     Object.assign(this.d, { stage: 'code', hash: r.phoneCodeHash, via, next, sent: Date.now(), len: Number(r.type?.length) || 0, session: c.session.save() }); await this.save(); await this.st.setAlarm(Date.now() + 15 * 6e4);
   }
   /* Вход по QR-коду: кода не нужно, человек подтверждает вход в самом Telegram. Приложение спрашивает раз в 3 секунды */
@@ -122,7 +125,7 @@ export class Userbot {
     if (this.d.stage === 'on' || (this.d.stage === 'password' && !b.fresh)) return;
     const pin = b.pin === true;
     if (!this.qr) {
-      const api = await getApi(this.env); if (!api) return { fail: 'Вход пока не открыт: владелец ещё не настроил его.' }; const no = await this.gate(b.uid, 'qr', 10); if (no) return { fail: no };
+      const api = await getApi(this.env); if (!api) return { fail: $t('Вход пока не открыт: владелец ещё не настроил его.') }; const no = await this.gate(b.uid, 'qr', 10); if (no) return { fail: no };
       await this.drop(); this.d = { uid: b.uid, stage: 'none', apiId: api.apiId, apiHash: api.apiHash, byQr: true, pin }; const c = await this.client(), q = this.qr = { exp: 0 }; await this.tick('qr'); c.addEventHandler(u => { if (u?.className === 'UpdateLoginToken') q.hit = true; });
     }
     await this.st.setAlarm(Date.now() + 9e4); const q = this.qr;
@@ -144,7 +147,7 @@ export class Userbot {
     if (this.d.stage === 'on') return;
     const phone = '+' + String(b.phone || '').replace(/\D/g, ''), own = this.live() && b.api_id;
     const api = own ? { apiId: Number(b.api_id), apiHash: String(b.api_hash || '').trim() } : await getApi(this.env);
-    if (!api) return { fail: 'Вход пока не открыт: владелец ещё не настроил его.' };
+    if (!api) return { fail: $t('Вход пока не открыт: владелец ещё не настроил его.') };
     const { apiId, apiHash } = api;
     if (!Number.isInteger(apiId) || apiId <= 0 || !/^[a-f0-9]{32}$/i.test(apiHash)) return { fail: ERR.API_ID_INVALID };
     if (phone.length < 9) return { fail: ERR.PHONE_NUMBER_INVALID };
@@ -152,14 +155,14 @@ export class Userbot {
     await this.drop(); this.d = { uid: b.uid, stage: 'none', apiId, apiHash, phone, pin: b.pin === true };
     const c = await this.client(), { Api } = this.lib, ask = () => c.invoke(new Api.auth.SendCode({ phoneNumber: phone, apiId, apiHash, settings: new Api.CodeSettings({}) }));
     const r = await ask().catch(e => { if (e?.errorMessage === 'AUTH_RESTART') return ask(); throw e; });
-    if (!r.phoneCodeHash) return { fail: 'Telegram не прислал код. Попробуйте позже.' };
+    if (!r.phoneCodeHash) return { fail: $t('Telegram не прислал код. Попробуйте позже.') };
     if (own) await saveApi(this.env, { apiId, apiHash }); /* Telegram принял ключи — открываем вход всем */
-    if (viaOf(r.type) === 'setup') { await this.tick('sent:setup'); return { fail: 'Telegram просит сначала добавить почту для входа и код не отправил. Войдите по QR-коду.' }; }
+    if (viaOf(r.type) === 'setup') { await this.tick('sent:setup'); return { fail: $t('Telegram просит сначала добавить почту для входа и код не отправил. Войдите по QR-коду.') }; }
     /* Длину кода Telegram сообщает сам: бывает 5 и 6 цифр */
     await this.sent(c, r);
   }
   async opCode(b) {
-    if (this.d.stage !== 'code') return { fail: 'Начните вход заново.' };
+    if (this.d.stage !== 'code') return { fail: $t('Начните вход заново.') };
     const c = await this.client(), { Api } = this.lib;
     try {
       const r = await c.invoke(new Api.auth.SignIn({ phoneNumber: this.d.phone, phoneCodeHash: this.d.hash, phoneCode: String(b.code || '').replace(/\D/g, '') }));
@@ -168,33 +171,34 @@ export class Userbot {
     return this.signedIn();
   }
   async opPassword(b) {
-    if (this.d.stage !== 'password') return { fail: 'Начните вход заново.' };
+    if (this.d.stage !== 'password') return { fail: $t('Начните вход заново.') };
     const c = await this.client(), { Api, computeCheck } = this.lib;
     await c.invoke(new Api.auth.CheckPassword({ password: await computeCheck(await c.invoke(new Api.account.GetPassword()), String(b.password || '')) }));
     return this.signedIn();
   }
   async signedIn() {
     const c = this.c, { Api } = this.lib, me = await c.getMe();
-    if (Number(me.id) !== this.d.uid) { await c.invoke(new Api.auth.LogOut()).catch(() => {}); await this.wipe(); await this.tick('чужой'); const own = (await E.getUser(this.env, this.d.uid))?.first_name; return { fail: `Это другой аккаунт. Вход подтвердил «${String(me.firstName || 'без имени').slice(0, 40)}», а нужен «${own || 'тот, из которого открыли бота'}». Ничего не подключено, лишний вход закрыт.` }; }
-    await this.tick('ok:' + (this.d.byQr ? 'qr' : this.d.via || 'код')); this.d = { uid: this.d.uid, stage: 'on', apiId: this.d.apiId, apiHash: this.d.apiHash, phone: this.d.phone, session: c.session.save(), seen: Date.now(), ...(this.d.pin && { pin: true }) }; await this.save();
+    if (Number(me.id) !== this.d.uid) { await c.invoke(new Api.auth.LogOut()).catch(() => {}); await this.wipe(); await this.tick($t('чужой')); const own = (await E.getUser(this.env, this.d.uid))?.first_name; return { fail: $t`Это другой аккаунт. Вход подтвердил «${String(me.firstName || $t('без имени')).slice(0, 40)}», а нужен «${own || $t('тот, из которого открыли бота')}». Ничего не подключено, лишний вход закрыт.` }; }
+    await this.tick('ok:' + (this.d.byQr ? 'qr' : this.d.via || $t('код'))); this.d = { uid: this.d.uid, stage: 'on', apiId: this.d.apiId, apiHash: this.d.apiHash, phone: this.d.phone, session: c.session.save(), seen: Date.now(), ...(this.d.pin && { pin: true }) }; await this.save();
     await this.env.DB.prepare('UPDATE users SET ub_on=1 WHERE id=?').bind(this.d.uid).run();
     await this.drop(); this.lastSync = 0; await this.st.setAlarm(Date.now() + 500);
   }
   async wipe(error) { this.qr = null; await this.drop(); this.y = null; const uid = this.d.uid; this.d = { uid, stage: 'none', error }; await this.st.deleteAll(); await this.st.deleteAlarm(); await this.env.DB.prepare('UPDATE users SET ub_on=0 WHERE id=?').bind(uid).run(); }
   async opLogout(b) {
     /* force ставит только сервер, когда владелец закрывает доступ */
-    if (!b?.force && this.d.stage === 'on' && this.d.sh?.on) return { fail: 'Сначала выключите защиту аккаунта: Профиль, «Защита аккаунта». Понадобится ваш код защиты.' };
+    if (!b?.force && this.d.stage === 'on' && this.d.sh?.on) return { fail: $t('Сначала выключите защиту аккаунта: Профиль, «Защита аккаунта». Понадобится ваш код защиты.') };
     if (this.d.stage === 'on') try { const c = await this.client(); await this.tagAll(c, true); await this.extras(c, true); const m = await E.getUser(this.env, this.d.uid); if (m?.show_name && !await E.bizOf(this.env, this.d.uid)) { await this.opName({ tag: '' }); await this.env.DB.prepare('UPDATE users SET show_name=0, name_tag=NULL WHERE id=?').bind(this.d.uid).run(); } await c.invoke(new this.lib.Api.auth.LogOut()); } catch (e) { console.warn('userbot logout', e?.message); }
     await this.wipe();
   }
 
   /* ---- работа ---- */
-  async alarm() {
-    await this.open(); if (this.qr) { this.qr = null; await this.drop(); }
+  async alarm() { await this.open(); return this.own(() => this.beat()); }
+  async beat() {
+    if (this.qr) { this.qr = null; await this.drop(); }
     if (this.d.stage !== 'on') { if (this.d.stage !== 'none') await this.wipe(); return; } /* незаконченный вход стираем через 15 минут */
     await this.st.setAlarm(Date.now() + (this.live() ? BEAT : this.d.sh?.on ? Shield.CHECK : VISIT + Math.random() * 6e4));
     await this.shareApi(); await this.note('старт');
-    let t; const stop = new Promise((_, no) => { t = setTimeout(() => no(new Error('Проверка зависла')), 4 * 6e4); });
+    let t; const stop = new Promise((_, no) => { t = setTimeout(() => no(new Error($t('Проверка зависла'))), 4 * 6e4); });
     await this.using(() => Promise.race([this.work(), stop])).catch(async e => { await this.note('сбой: ' + e.message); await this.drop(); }).finally(() => clearTimeout(t));
   }
   /* Служебная отметка о ходе проверки: без имён, номеров и ключей */
@@ -213,7 +217,7 @@ export class Userbot {
     } catch (e) {
       const m = String(e?.errorMessage || e?.message);
       console.warn('userbot alarm', m); await this.note('ошибка: ' + m);
-      if (DEAD.test(m)) { const uid = this.d.uid, told = await Shield.died(this); await this.wipe('Telegram завершил сеанс. Войдите заново.'); if (!told) await say(this.env, uid, 'Огонёк у имён друзей выключился: Telegram завершил сеанс. Включить снова можно в профиле.'); }
+      if (DEAD.test(m)) { const uid = this.d.uid, told = await Shield.died(this); await this.wipe($t('Telegram завершил сеанс. Войдите заново.')); if (!told) await say(this.env, uid, () => [$t('Огонёк у имён друзей выключился: Telegram завершил сеанс. Включить снова можно в профиле.')]); }
       else { this.d.error = human(e); await this.drop(); this.lastSync = Date.now() - SYNC + 2 * 6e4; }
     }
   }
@@ -251,7 +255,7 @@ export class Userbot {
     } catch (e) {
       const m = String(e?.errorMessage || e?.message); if (DEAD.test(m)) throw e;
       await this.note('итоги, сбой: ' + m);
-      if ((j.fail = (j.fail || 0) + 1) > 8) { this.y = { data: this.y.data, error: 'Telegram не отдал историю. Попробуйте позже.' }; await this.seal('year', this.y); return false; }
+      if ((j.fail = (j.fail || 0) + 1) > 8) { this.y = { data: this.y.data, error: $t('Telegram не отдал историю. Попробуйте позже.') }; await this.seal('year', this.y); return false; }
       j.wait = Date.now() + Math.min(600, Math.max(8, Number(e?.seconds) + 2 || 8)) * 1000; await this.seal('year', this.y); await this.drop(); await this.st.setAlarm(j.wait + 500); return true;
     } finally { this.yearing = false; this.yearIds = null; }
   }
@@ -272,7 +276,7 @@ export class Userbot {
     try {
       await c.invoke(new Api.account.ChangeAuthorizationSettings({ hash: 0, encryptedRequestsDisabled: true, callRequestsDisabled: true }));
       const me = (await c.invoke(new Api.account.GetAuthorizations())).authorizations.find(a => a.current);
-      if (!me?.callRequestsDisabled || !me?.encryptedRequestsDisabled) throw new Error('не применилось'); this.d.quiet = 'ok';
+      if (!me?.callRequestsDisabled || !me?.encryptedRequestsDisabled) throw new Error($t('не применилось')); this.d.quiet = 'ok';
     } catch (e) { const m = String(e?.errorMessage || e?.message); if (DEAD.test(m)) throw e; console.warn('userbot quiet', m); this.d.quiet = (this.d.quiet | 0) + 1; await this.tick('quiet:' + m.slice(0, 40)); }
     if (this.d.quiet === 'ok') await this.tick('quiet:ok'); await this.save();
   }
@@ -281,7 +285,7 @@ export class Userbot {
   async pinBot(c) {
     const { Api } = this.lib;
     try {
-      const bot = JSON.parse((await this.env.DB.prepare("SELECT v FROM meta WHERE k='bot'").first())?.v || '{}').username; if (!bot) throw new Error('нет имени бота');
+      const bot = JSON.parse((await this.env.DB.prepare("SELECT v FROM meta WHERE k='bot'").first())?.v || '{}').username; if (!bot) throw new Error($t('нет имени бота'));
       await c.invoke(new Api.messages.ToggleDialogPin({ pinned: true, peer: new Api.InputDialogPeer({ peer: await c.getInputEntity(bot) }) })); this.d.pinned = 'ok';
     } catch (e) { const m = String(e?.errorMessage || e?.message); if (DEAD.test(m)) throw e; console.warn('userbot pin', m); this.d.pinned = m === 'PINNED_DIALOGS_TOO_MUCH' ? 'full' : 'fail'; }
     await this.tick('pin:' + this.d.pinned); await this.save();
@@ -300,19 +304,19 @@ export class Userbot {
     const ids = on ? this.lit().map(([id]) => id).sort((x, y) => x - y) : [], sig = ids.join(); if (on && !fresh && d.folder?.sig === sig) return;
     const r = await c.invoke(new Api.messages.GetDialogFilters()), all = (r.filters || r || []); let cur = d.folder && all.find(x => x.id === d.folder.id && x.className === 'DialogFilter');
     /* После повторного входа узнаём свою прежнюю папку, чтобы не завести вторую */
-    if (!cur && !d.folder && on) { cur = all.find(x => x.className === 'DialogFilter' && (x.title?.text ?? x.title) === 'Огоньки 🔥'); if (cur) d.folder = { id: cur.id, mine: ids }; }
+    if (!cur && !d.folder && on) { cur = all.find(x => x.className === 'DialogFilter' && /^(Огоньки|Flames|Flammen|Flammes) 🔥$/.test(x.title?.text ?? x.title)); if (cur) d.folder = { id: cur.id, mine: ids }; }
     if (d.folder && !cur) { d.folder = null; if (!fresh) { if (on) await this.env.DB.prepare('UPDATE users SET folder=0 WHERE id=?').bind(d.uid).run(); await this.save(); return; } }
     const pid = p => Number(p.userId || 0), mine = new Set(d.folder?.mine || []), foreign = p => !mine.has(pid(p));
     const rest = cur ? cur.includePeers.filter(foreign) : [], pins = cur ? cur.pinnedPeers.filter(p => foreign(p) || ids.includes(pid(p))) : [], have = new Set([...rest, ...pins].map(pid)), add = [], got = [];
     for (const id of ids) { if (have.has(id)) { if (mine.has(id)) got.push(id); continue; } try { add.push(await c.getInputEntity(id)); got.push(id); } catch (e) { console.warn('userbot folder', e?.message); } }
     const id = cur ? cur.id : [...Array(254)].map((_, i) => i + 2).find(i => !all.some(x => x.id === i));
     if (!rest.length && !pins.length && !add.length) { if (cur) await c.invoke(new Api.messages.UpdateDialogFilter({ id })); d.folder = null; await this.save(); return { empty: true }; }
-    const f = cur || new Api.DialogFilter({ id, title: new Api.TextWithEntities({ text: 'Огоньки 🔥', entities: [] }), pinnedPeers: [], includePeers: [], excludePeers: [] }); f.includePeers = [...rest, ...add]; f.pinnedPeers = pins;
+    const f = cur || new Api.DialogFilter({ id, title: new Api.TextWithEntities({ text: $t('Огоньки 🔥'), entities: [] }), pinnedPeers: [], includePeers: [], excludePeers: [] }); f.includePeers = [...rest, ...add]; f.pinnedPeers = pins;
     await c.invoke(new Api.messages.UpdateDialogFilter({ id, filter: f })); d.folder = on ? { id, sig, mine: got } : null; await this.save();
   }
   async opFolder(b) {
-    if (this.d.stage !== 'on') return { fail: 'Сначала войдите.' }; const c = await this.client(), on = !!(await E.getUser(this.env, this.d.uid))?.folder; await this.warm(c);
-    try { return await this.folderSync(c, on, b.fresh); } catch (e) { const m = String(e?.errorMessage || e?.message); if (/TOO_MUCH|TOO_MANY/.test(m)) return { fail: 'В Telegram закончились места для папок. Удалите одну и попробуйте ещё раз.' }; throw e; }
+    if (this.d.stage !== 'on') return { fail: $t('Сначала войдите.') }; const c = await this.client(), on = !!(await E.getUser(this.env, this.d.uid))?.folder; await this.warm(c);
+    try { return await this.folderSync(c, on, b.fresh); } catch (e) { const m = String(e?.errorMessage || e?.message); if (/TOO_MUCH|TOO_MANY/.test(m)) return { fail: $t('В Telegram закончились места для папок. Удалите одну и попробуйте ещё раз.') }; throw e; }
   }
   /* Огонёк в описании: меняем только свой кусок. Убрал его человек руками — считаем, что выключил */
   async bioSync(c, off) {
@@ -320,45 +324,45 @@ export class Userbot {
     const line = r && r.streak > 0 && r.last_day >= E.local(Date.now(), r.tz).day - 2 ? bioLine(r.streak, r.label) : '', old = d.bio || ''; if (line === old) return;
     const about = (await c.invoke(new Api.users.GetFullUser({ id: 'me' }))).fullUser?.about || '';
     if (old && !about.includes(old)) { d.bio = null; if (r) await this.env.DB.prepare('DELETE FROM bios WHERE uid=? AND ts=?').bind(d.uid, r.ts).run(); await this.save(); return { gone: true }; }
-    const base = old ? about.replace(about.includes(' · ' + old) ? ' · ' + old : old, '').trim() : about.replace(/(^|\s*·\s*)🔥 \d+ (день|дня|дней) с [^·]{1,24}$/u, '').trim(), next = line ? (base ? base + ' · ' : '') + line : base, max = (await c.getMe())?.premium ? 140 : 70;
+    const base = old ? about.replace(about.includes(' · ' + old) ? ' · ' + old : old, '').trim() : about.replace(/(^|\s*·\s*)🔥 \d+ (?:(?:день|дня|дней) с|days? with|Tage? mit|jours? avec) [^·]{1,24}$/u, '').trim(), next = line ? (base ? base + ' · ' : '') + line : base, max = (await c.getMe())?.premium ? 140 : 70;
     const over = line ? next.length - max : 0; if (over > 0) { if (old) { await c.invoke(new Api.account.UpdateProfile({ about: base })); d.bio = null; await this.save(); } return { over }; }
     await c.invoke(new Api.account.UpdateProfile({ about: next })); d.bio = line || null; await this.save();
   }
   async opBio() {
-    if (this.d.stage !== 'on') return { fail: 'Сначала войдите.' }; const r = await this.bioSync(await this.client());
-    if (r?.over) { await say(this.env, this.d.uid, `Огонёк не поместился в описание: сократите его на ${r.over} ${r.over % 10 === 1 && r.over % 100 !== 11 ? 'символ' : r.over % 10 > 1 && r.over % 10 < 5 && (r.over % 100 < 12 || r.over % 100 > 14) ? 'символа' : 'символов'}. Потом он встанет сам.`); } return {};
+    if (this.d.stage !== 'on') return { fail: $t('Сначала войдите.') }; const r = await this.bioSync(await this.client());
+    if (r?.over) { await say(this.env, this.d.uid, $t`Огонёк не поместился в описание: сократите его на ${r.over} ${form(r.over, $t('символ'), $t('символа'), $t('символов'))}. Потом он встанет сам.`); } return {};
   }
   /* Поздравление кладём в «Отложенные» самого Telegram: он и отправит. Текст у себя не храним, только номера сообщений */
   async opGreet(b) {
-    if (this.d.stage !== 'on') return { fail: 'Сначала войдите.' }; if (this.d.greet?.at > Date.now()) return { fail: 'Поздравление уже запланировано. Сначала отмените его.' };
+    if (this.d.stage !== 'on') return { fail: $t('Сначала войдите.') }; if (this.d.greet?.at > Date.now()) return { fail: $t('Поздравление уже запланировано. Сначала отмените его.') };
     const c = await this.client(); await this.warm(c); const l = [], missed = []; let stop = null;
     for (const x of b.list) {
-      try { const m = await c.sendMessage(await c.getInputEntity(x.peer), { message: b.text.replaceAll('{имя}', () => x.name), schedule: Math.floor(b.at / 1000), parseMode: false, linkPreview: false }); l.push([x.peer, m?.id || 0]); this.d.greet = { at: b.at, l }; await this.save(); }
+      try { const m = await c.sendMessage(await c.getInputEntity(x.peer), { message: b.text.replace(/\{(имя|name)\}/g, () => x.name), schedule: Math.floor(b.at / 1000), parseMode: false, linkPreview: false }); l.push([x.peer, m?.id || 0]); this.d.greet = { at: b.at, l }; await this.save(); }
       catch (e) { if (DEAD.test(String(e?.errorMessage))) throw e; console.warn('userbot greet', e?.errorMessage || e?.message); missed.push(x.name); if (e?.seconds || /FLOOD/.test(String(e?.errorMessage))) { stop = human(e); break; } }
       await sleep(this.pause / 6);
     }
-    return l.length ? { sent: l.length, missed: missed.slice(0, 10) } : { fail: stop || 'Не нашли чаты с этими друзьями. Напишите им и попробуйте ещё раз.' };
+    return l.length ? { sent: l.length, missed: missed.slice(0, 10) } : { fail: stop || $t('Не нашли чаты с этими друзьями. Напишите им и попробуйте ещё раз.') };
   }
   async opUngreet() {
-    if (this.d.stage !== 'on') return { fail: 'Сначала войдите.' }; const g = this.d.greet; if (!g) return {}; const c = await this.client(), { Api } = this.lib, left = []; await this.warm(c);
-    if (g.at > Date.now()) for (const [peer, id] of g.l) { try { if (!id) throw new Error('нет номера'); await c.invoke(new Api.messages.DeleteScheduledMessages({ peer: await c.getInputEntity(peer), id: [id] })); } catch (e) { const m = String(e?.errorMessage || e?.message); if (DEAD.test(m)) throw e; if (!/MESSAGE_ID_INVALID/.test(m)) left.push([peer, id]); } await sleep(this.pause / 10); }
-    this.d.greet = left.length ? { at: g.at, l: left } : null; await this.save(); if (left.length) return { fail: `Не удалось отменить: ${left.length}. Удалите их в Telegram: чат с другом, «Отложенные сообщения».` };
+    if (this.d.stage !== 'on') return { fail: $t('Сначала войдите.') }; const g = this.d.greet; if (!g) return {}; const c = await this.client(), { Api } = this.lib, left = []; await this.warm(c);
+    if (g.at > Date.now()) for (const [peer, id] of g.l) { try { if (!id) throw new Error($t('нет номера')); await c.invoke(new Api.messages.DeleteScheduledMessages({ peer: await c.getInputEntity(peer), id: [id] })); } catch (e) { const m = String(e?.errorMessage || e?.message); if (DEAD.test(m)) throw e; if (!/MESSAGE_ID_INVALID/.test(m)) left.push([peer, id]); } await sleep(this.pause / 10); }
+    this.d.greet = left.length ? { at: g.at, l: left } : null; await this.save(); if (left.length) return { fail: $t`Не удалось отменить: ${left.length}. Удалите их в Telegram: чат с другом, «Отложенные сообщения».` };
   }
   async opPin() {
-    if (this.d.stage !== 'on') return { fail: 'Сначала войдите.' }; await this.pinBot(await this.client());
-    if (this.d.pinned !== 'ok') return { fail: this.d.pinned === 'full' ? 'В Telegram закончились места для закреплённых чатов. Открепите один и попробуйте ещё раз.' : 'Закрепить не получилось. Попробуйте позже.' };
+    if (this.d.stage !== 'on') return { fail: $t('Сначала войдите.') }; await this.pinBot(await this.client());
+    if (this.d.pinned !== 'ok') return { fail: this.d.pinned === 'full' ? $t('В Telegram закончились места для закреплённых чатов. Открепите один и попробуйте ещё раз.') : $t('Закрепить не получилось. Попробуйте позже.') };
   }
-  async opSync() { if (this.d.stage !== 'on') return { fail: 'Сначала войдите.' }; const c = await this.client(); await this.loadPeers(); await this.warm(c); await this.count(c); await this.totals(c); await this.tagAll(c); this.lastSync = this.d.seen = Date.now(); await this.save(); }
+  async opSync() { if (this.d.stage !== 'on') return { fail: $t('Сначала войдите.') }; const c = await this.client(); await this.loadPeers(); await this.warm(c); await this.count(c); await this.totals(c); await this.tagAll(c); this.lastSync = this.d.seen = Date.now(); await this.save(); }
   /* После входа библиотека ещё не знает чатов: без этого друзья не из контактов не находятся */
   async warm(c) { if (this.warmed === c) return; try { await c.getDialogs({ limit: 200 }); this.warmed = c; } catch (e) { if (DEAD.test(String(e?.errorMessage))) throw e; } }
   /* Друзей с огоньком добавляем в контакты только по просьбе человека: иначе Telegram не даёт подписать имя */
   /* Новый вид огонька разойдётся по контактам сразу, не дожидаясь очередной проверки */
   async opRestyle() { if (this.d.stage === 'on') { this.lastSync = 0; this.full = true; await this.st.setAlarm(Date.now() + 300); } }
   async opAdd() {
-    if (this.d.stage !== 'on') return { fail: 'Сначала войдите.' };
+    if (this.d.stage !== 'on') return { fail: $t('Сначала войдите.') };
     const c = await this.client(); await this.loadPeers(); await this.warm(c); const { Api } = this.lib, r = await c.invoke(new Api.contacts.GetContacts({ hash: bigInt.zero })), have = new Set((r.users || []).map(u => Number(u.id))); let n = 0;
-    for (const peer of this.peers.keys()) if (!have.has(peer) && n < 10) try { const u = await c.getEntity(peer); await c.invoke(new Api.contacts.AddContact({ id: u, firstName: u.firstName || 'Друг', lastName: u.lastName || '', phone: '', addPhonePrivacyException: false })); n++; await sleep(this.pause / 3); } catch (e) { console.warn('userbot add', e?.errorMessage || e?.message); }
-    await this.tagAll(c); await this.save(); if (!n) return { fail: 'Не нашли чат с другом. Напишите ему и попробуйте ещё раз.' };
+    for (const peer of this.peers.keys()) if (!have.has(peer) && n < 10) try { const u = await c.getEntity(peer); await c.invoke(new Api.contacts.AddContact({ id: u, firstName: u.firstName || $t('Друг'), lastName: u.lastName || '', phone: '', addPhonePrivacyException: false })); n++; await sleep(this.pause / 3); } catch (e) { console.warn('userbot add', e?.errorMessage || e?.message); }
+    await this.tagAll(c); await this.save(); if (!n) return { fail: $t('Не нашли чат с другом. Напишите ему и попробуйте ещё раз.') };
   }
   async loadPeers() {
     const l = (await this.env.DB.prepare("SELECT * FROM flames WHERE (a=?1 OR b=?1) AND status='active'").bind(this.d.uid).all()).results;
@@ -430,12 +434,12 @@ ${r.label}: ${r.url}`, linkPreview: false, parseMode: false }); /* без раз
       if (first === nf && last === nl) continue;
       await c.invoke(new Api.contacts.AddContact({ id: u, firstName: nf, lastName: nl, phone: u.phone || '', addPhonePrivacyException: false })); await sleep(this.pause);
     }
-    const names = []; for (const id of this.peers.keys()) if (!have.has(id)) names.push((await E.getUser(this.env, id))?.first_name || 'Без имени');
+    const names = []; for (const id of this.peers.keys()) if (!have.has(id)) names.push((await E.getUser(this.env, id))?.first_name || $t('Без имени'));
     this.d.tagged = tagged; this.d.skipped = names.slice(0, 10);
   }
   /* Огонёк рядом с собственным именем, если Business Mode не подключён */
   async opName(b) {
-    if (this.d.stage !== 'on') return { fail: 'Сначала войдите.' };
+    if (this.d.stage !== 'on') return { fail: $t('Сначала войдите.') };
     const c = await this.client(), me = await c.getMe(), [nf, nl] = E.compose(me.firstName, me.lastName, b.tag || '', b.pos, 'Seriychik');
     if (me.firstName !== nf || (me.lastName || '') !== nl) await c.invoke(new this.lib.Api.account.UpdateProfile({ firstName: nf, lastName: nl }));
     return { done: true };

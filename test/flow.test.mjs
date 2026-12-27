@@ -4,7 +4,7 @@ import { DatabaseSync } from 'node:sqlite'; import { readFileSync } from 'node:f
 import worker from '../src/index.js'; import * as E from '../src/engine.js'; import { dropEmojis, hmac, hex, hookSecret, resetOff, rich, SLOTS } from '../src/tg.js'; import { NUMS } from '../public/nums.js'; import { ensureSetup } from '../src/bot.js'; import { nice, picture } from '../src/promo.js'; import { Userbot, saveApi } from '../src/userbot.js';
 
 function d1() {
-  const db = new DatabaseSync(':memory:'); for (const f of ['0001_init', '0002_userbot', '0003_stories', '0004_admin', '0005_promo', '0006_tag_style', '0007_points', '0008_tree', '0009_mail', '0010_shop', '0011_refs', '0012_look', '0013_trees', '0014_map', '0015_live', '0016_grow', '0017_zov', '0018_raffle', '0019_ban', '0020_ui', '0021_ui_set', '0022_city', '0023_toys', '0024_goods', '0025_city_pass']) db.exec(readFileSync(new URL(`../migrations/${f}.sql`, import.meta.url), 'utf8'));
+  const db = new DatabaseSync(':memory:'); for (const f of ['0001_init', '0002_userbot', '0003_stories', '0004_admin', '0005_promo', '0006_tag_style', '0007_points', '0008_tree', '0009_mail', '0010_shop', '0011_refs', '0012_look', '0013_trees', '0014_map', '0015_live', '0016_grow', '0017_zov', '0018_raffle', '0019_ban', '0020_ui', '0021_ui_set', '0022_city', '0023_toys', '0024_goods', '0025_city_pass', '0026_lang']) db.exec(readFileSync(new URL(`../migrations/${f}.sql`, import.meta.url), 'utf8'));
   const st = (sql, a = []) => ({ bind: (...x) => st(sql, x), first: async () => db.prepare(sql).get(...a) ?? null, all: async () => ({ results: db.prepare(sql).all(...a) }), run: async () => ({ meta: { changes: Number(db.prepare(sql).run(...a).changes) } }) });
   return { prepare: s => st(s), batch: async l => { const r = []; for (const x of l) r.push(await x.run()); return r; }, raw: db };
 }
@@ -859,4 +859,26 @@ test('публикации в рекламной панели: картинки 
   assert.equal((await t.api(2, 'adsend', { key: 'x', post: 'hi' })).s, 400); assert.equal((await t.api(2, 'adsend', { key, post: '__proto__' })).s, 400);
   await t.api(2, 'adsend', { key, post: 'toys' }); assert.equal(last.result.type, 'mpeg4_gif'); assert.equal(last.result.parse_mode, 'HTML'); assert.ok(last.allow_channel_chats); await t.api(2, 'adsend', { key, post: 'chat' }); assert.equal(last.result.type, 'photo');
   const ref = p.posts.find(x => x.k === 'toys').b[0][0].url.split('=')[1]; assert.match(ref, /^r_\w{10}-toys$/); assert.match(ref, /^[A-Za-z0-9_-]{1,64}$/); await t.api(60, 'me', undefined, 'Новый', ref); assert.equal((await t.api(2, 'ads?k=' + key)).came, 1);
+});
+/* ---------- Языки ---------- */
+test('языки: выбор хранится на сервере, каждый получает сообщения на своём языке, команды понимаются на всех четырёх', async () => {
+  at('2026-12-25T10:00:00Z'); const t = mk(); const id = await t.pair(); assert.equal((await t.api(1, 'lang')).lang, null); assert.equal((await t.api(1, 'lang', { lang: 'xx' })).s, 400); assert.equal((await t.api(1, 'lang', { lang: '__proto__' })).s, 400);
+  assert.equal((await t.api(2, 'lang', { lang: 'de' })).lang, 'de'); assert.equal((await t.api(2, 'me')).me.lang, 'de'); assert.equal((await t.api(1, 'me')).me.lang, null);
+  const c = t.calls.filter(x => x[0] === 'setMyCommands'); assert.deepEqual(c.map(x => x[1].language_code || x[1].scope?.chat_id || 'все'), ['все', 'en', 'de', 'fr', 2]); assert.match(c[0][1].commands[0].description, /огоньки/); assert.doesNotMatch(JSON.stringify(c.slice(1).map(x => x[1])), /[а-яё]/i);
+  /* немец отметился — русский получает по-русски, и наоборот */
+  t.calls.length = 0; for (const n of [1, 2]) await t.hook({ message: { chat: { id: n, type: 'private' }, from: { id: n, first_name: 'U' + n, language_code: 'ru' }, text: '/help' } }); const said = n => JSON.stringify(t.calls.filter(x => x[0] === 'sendMessage' && x[1].chat_id === n).map(x => x[1]));
+  assert.match(said(1), /[а-яё]/i); assert.ok(said(2).length > 60); assert.doesNotMatch(said(2), /[а-яё]/i); assert.ok(id);
+  const { parse } = await import('../src/commands.js'); for (const w of ['.огонь', '.fire', '.feuer', '.feu']) assert.deepEqual(parse(w), parse('.огонь'), w); assert.ok(parse('.огонь'));
+});
+test('языки: словари полные, подстановки и разметка на месте, у каждой картинки есть перевод', async () => {
+  const W = JSON.parse(readFileSync(new URL('../scripts/words.json', import.meta.url), 'utf8')), marks = s => (s.replace(/\{name\}/g, '{имя}').match(/\{\d\}|\{(?:имя|друг|серия)\}|<\/?[a-z][^>]*>/g) || []).sort().join(); let n = 0;
+  for (const [k, v] of Object.entries(W)) { assert.equal(v.length, 3, k); for (const x of v) { assert.ok(x, k); assert.equal(marks(x).replace(/ (aria-label|title|alt)="[^"]*"/g, ''), marks(k).replace(/ (aria-label|title|alt)="[^"]*"/g, ''), k); } n++; } assert.ok(n > 3000);
+  const { existsSync } = await import('node:fs'), pub = f => existsSync(new URL('../public/' + f, import.meta.url)), { MEDIA } = await import('../src/posts.js'), { art, cover } = await import('../src/art.js'), { ADS } = await import('../src/ads.js'), { ZOV } = await import('../public/zov.js');
+  for (const l of ['en', 'de', 'fr']) { for (const m of Object.keys(MEDIA)) { assert.ok(pub(art(m, l) + '.jpg') || pub(art(m, l) + '.mp4'), l + m); assert.ok(pub(cover(m, l)), l + m); } for (const a of ADS) if (!a.video) for (const e of ['.jpg', '-l.jpg', '-s.webp']) assert.ok(pub(`${art('promo/' + a.k, l)}${e}`), l + a.k); for (const z of ZOV) assert.ok(pub(`l/${l}/msg/${z.p}.jpg`), z.p); }
+});
+test('языки: готовая рассылка уходит на языке получателя вместе с картинкой, свой текст — как написан', async () => {
+  at('2026-12-25T10:00:00Z'); const t = mk({ tg: { sendPhoto: () => ({ ok: true, result: { photo: [{ file_id: 'RU' }] } }) } }); await t.pair(); await t.api(2, 'lang', { lang: 'fr' }); const { ZOV } = await import('../public/zov.js'), z = ZOV.find(x => x.p === 'lonely'), pic = 'data:image/jpeg;base64,' + Buffer.from([255, 216, 255, 224, 0]).toString('base64');
+  const go = async b => { const r = await t.api(1, 'admin/mail/test', b); assert.ok(r.id, r.error); t.calls.length = 0; const x = await t.api(1, 'admin/mail/send', { id: r.id, seg: 'all' }); assert.equal(x.s, 200, x.error); await new Promise(f => setTimeout(f, 400)); return n => t.calls.find(c => c[1].chat_id === n)?.[1]; };
+  let got = await go({ text: z.t, pic, p: z.p, btns: z.b }); assert.equal(got(1).photo, 'RU'); assert.match(got(1).caption, /[а-яё]/i); assert.equal(got(2).photo, 'https://x.test/l/fr/msg/lonely.jpg'); assert.doesNotMatch(got(2).caption + JSON.stringify(got(2).reply_markup), /[а-яё]/i);
+  await t.env.DB.prepare("UPDATE mailings SET status='done'").run(); got = await go({ text: 'Свой текст', btns: [] }); assert.equal(got(2).text, 'Свой текст');
 });

@@ -1,3 +1,4 @@
+import { L as $t, form, speakTo } from './lang.js';
 import widths from './widths.js';
 import { tg, say, esc, app, emojis, paint, buttons } from './tg.js';
 import * as E from './engine.js';
@@ -13,7 +14,7 @@ const wide = s => [...s].reduce((a, c) => a + (widths[c] || .6), 0);
 /* В шрифте нет эмодзи и редких символов: убираем их, а если от имени ничего не осталось, берём username */
 export function nice(name, username) {
   const clean = s => [...String(s || '')].filter(c => widths[c]).join('').replace(/\s+/g, ' ').trim();
-  let n = clean(name); if (!/[\p{L}\p{N}]/u.test(n)) n = clean(username) || 'Ваш друг';
+  let n = clean(name); if (!/[\p{L}\p{N}]/u.test(n)) n = clean(username) || $t('Ваш друг');
   if (wide(n) > 9) { const a = [...n]; while (wide(a.join('')) > 8.5) a.pop(); n = a.join('').trim() + '…'; } return n;
 }
 const b64 = b => { const u = new Uint8Array(b); let s = ''; for (let i = 0; i < u.length; i += 8192) s += String.fromCharCode(...u.subarray(i, i + 8192)); return btoa(s); };
@@ -21,7 +22,7 @@ const b64 = b => { const u = new Uint8Array(b); let s = ''; for (let i = 0; i < 
 export function picture({ name, streak, photo, fire }) {
   const x = 292, w = wide(name) * 50, fx = x + w + 44, num = String(streak), nw = wide(num) * 33, cx = fx + (46 + nw) / 2 + 2, rx = (46 + nw) / 2 + 30, ex = cx + rx + 12;
   const row = (y, a, b) => `<circle cx="205" cy="${y}" r="50" fill="#342b2d"/><rect x="292" y="${y - 34}" width="${a}" height="26" rx="13" fill="#3a3032"/><rect x="292" y="${y + 12}" width="${b}" height="20" rx="10" fill="#2f2729"/>`;
-  return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 1200 900" font-family="Inter">
+  return $t`<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 1200 900" font-family="Inter">
 <defs><radialGradient id="g" cx=".5" cy=".56" r=".62"><stop offset="0" stop-color="#7a3014"/><stop offset=".55" stop-color="#341c17"/><stop offset="1" stop-color="#171315"/></radialGradient><linearGradient id="r" x1="0" x2="1"><stop offset="0" stop-color="#6b2f17"/><stop offset="1" stop-color="#3a2320"/></linearGradient><clipPath id="c"><circle cx="205" cy="528" r="60"/></clipPath></defs>
 <rect width="1200" height="900" fill="url(#g)"/>
 <text x="600" y="128" font-size="88" font-weight="800" fill="#fff4ea" text-anchor="middle">Хотите так же?</text>
@@ -47,12 +48,13 @@ export async function promoImage(env, peer, streak) {
   return draw(env, picture({ name: nice(peer.first_name, peer.username), streak, photo: ph && b64(await ph.arrayBuffer()), fire: b64(await fire.arrayBuffer()) }));
 }
 /* После первого огонька показываем, как он выглядит у имени друга. Один раз на человека */
-export async function sendPromo(env, uid, f) {
+export const sendPromo = (env, uid, f) => speakTo(env, uid, () => offerNames(env, uid, f));
+async function offerNames(env, uid, f) {
   const me = await E.getUser(env, uid), peer = await E.getUser(env, E.other(f, uid));
   if (!me || !peer || me.blocked || me.ub_on || me.ub_skip || me.promo || !await getApi(env)) return;
   if (!(await env.DB.prepare('UPDATE users SET promo=? WHERE id=? AND promo IS NULL').bind(Date.now(), uid).run()).meta.changes) return;
-  const caption = `🔥 <b>Хотите видеть огонёк рядом с именем друга?</b>\n\nВ списке чатов будет «${esc(peer.first_name)} ${E.tagOf(f.streak)}», а число обновится само. Для этого нужно один раз войти в свой аккаунт в приложении.`;
-  const rows = [[app(env, '🔥 Включить', '?ub=1')], [{ text: 'Не интересно', callback_data: 'nopromo' }]];
+  const caption = $t`🔥 <b>Хотите видеть огонёк рядом с именем друга?</b>\n\nВ списке чатов будет «${esc(peer.first_name)} ${E.tagOf(f.streak)}», а число обновится само. Для этого нужно один раз войти в свой аккаунт в приложении.`;
+  const rows = [[app(env, $t('🔥 Включить'), '?ub=1')], [{ text: $t('Не интересно'), callback_data: 'nopromo' }]];
   try {
     const img = new Blob([await promoImage(env, peer, f.streak)], { type: 'image/png' }), { map } = await emojis(env);
     for (const m of Object.keys(map).length ? [map, {}] : [{}]) {
@@ -67,7 +69,7 @@ export async function sendPromo(env, uid, f) {
 const KIND = { lit: ['orange', '#7a3014', '#ff7a2f'], cup: ['gold', '#6d4a0c', '#ffc22e'], ice: ['blue', '#1c4668', '#5fb4e0'], ash: ['ash', '#3f383a', '#a99d98'] };
 export async function banner(env, k, n) {
   const [img, glow, c] = KIND[k], r = await env.ASSETS.fetch(new Request(`${env.PUBLIC_URL}/emoji/${img}.png`)); if (!r.ok) throw new Error(img);
-  const a = n % 10, h = n % 100, w = a === 1 && h !== 11 ? 'день' : a > 1 && a < 5 && (h < 12 || h > 14) ? 'дня' : 'дней', sub = { lit: ' вместе', cup: ' без пропусков', ice: ', и огонёк погас', ash: '' }[k];
-  const text = n ? `<text x="520" y="262" font-size="210" font-weight="800" fill="#fff4ea" letter-spacing="-6">${n}</text><text x="528" y="336" font-size="50" font-weight="500" fill="#e9d3c5">${w}${sub}</text>` : `<text x="520" y="205" font-size="88" font-weight="800" fill="#fff4ea">${k === 'ash' ? 'Нужны двое' : 'Огонёк'}</text><text x="520" y="${k === 'ash' ? 275 : 300}" font-size="${k === 'ash' ? 46 : 88}" font-weight="${k === 'ash' ? 500 : 800}" fill="${k === 'ash' ? '#cfc2bb' : '#fff4ea'}">${k === 'ash' ? 'чтобы зажечь огонёк' : 'на двоих'}</text>`;
+  const a = n % 10, h = n % 100, w = form(n, $t('день'), $t('дня'), $t('дней')), sub = { lit: $t(' вместе'), cup: $t(' без пропусков'), ice: $t(', и огонёк погас'), ash: '' }[k];
+  const text = n ? `<text x="520" y="262" font-size="210" font-weight="800" fill="#fff4ea" letter-spacing="-6">${n}</text><text x="528" y="336" font-size="50" font-weight="500" fill="#e9d3c5">${w}${sub}</text>` : `<text x="520" y="205" font-size="88" font-weight="800" fill="#fff4ea">${k === 'ash' ? $t('Нужны двое') : $t('Огонёк')}</text><text x="520" y="${k === 'ash' ? 275 : 300}" font-size="${k === 'ash' ? 46 : 88}" font-weight="${k === 'ash' ? 500 : 800}" fill="${k === 'ash' ? '#cfc2bb' : '#fff4ea'}">${k === 'ash' ? $t('чтобы зажечь огонёк') : $t('на двоих')}</text>`;
   return draw(env, `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 1200 440" font-family="Inter"><defs><radialGradient id="g" cx=".22" cy=".5" r=".75"><stop offset="0" stop-color="${glow}"/><stop offset="1" stop-color="#171315"/></radialGradient></defs><rect width="1200" height="440" fill="url(#g)"/><image x="80" y="30" width="380" height="380" xlink:href="data:image/png;base64,${b64(await r.arrayBuffer())}"/>${text}<rect x="0" y="432" width="1200" height="8" fill="${c}"/></svg>`);
 }

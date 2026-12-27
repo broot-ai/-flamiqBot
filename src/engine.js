@@ -1,3 +1,4 @@
+import { L as $t, guess } from './lang.js';
 import * as Grow from './grow.js';
 import { ANY, DEF, flameOf } from '../public/nums.js';
 import { rid, say, once, esc, days, app, tg } from './tg.js';
@@ -22,9 +23,9 @@ export function local(ts, tz) {
 export const getUser = (env, id) => env.DB.prepare('SELECT * FROM users WHERE id=?').bind(id).first();
 export async function touchUser(env, u, alive) {
   const now = Date.now();
-  await env.DB.prepare(`INSERT INTO users(id,first_name,username,link,link_exp,created,seen,tag_num) VALUES(?1,?2,?3,?4,?5,?6,?6,'${DEF}')
+  await env.DB.prepare(`INSERT INTO users(id,first_name,username,link,link_exp,created,seen,tag_num,code) VALUES(?1,?2,?3,?4,?5,?6,?6,'${DEF}',?7)
     ON CONFLICT(id) DO UPDATE SET first_name=?2, username=?3, seen=?6${alive ? ', blocked=0' : ''}`)
-    .bind(u.id, (stripTag(u.first_name) || u.username || 'Без имени').slice(0, 64), u.username || null, rid(16), now + LINK_LIFE, now).run();
+    .bind(u.id, (stripTag(u.first_name) || u.username || $t('Без имени')).slice(0, 64), u.username || null, rid(16), now + LINK_LIFE, now, guess(u.language_code)).run();
   let me = await getUser(env, u.id);
   if (me.link_exp < now) me = await newLink(env, u.id);
   return me;
@@ -58,7 +59,7 @@ export async function settle(env, f, today) {
     const A = (...x) => app(env, ...x);
     if (saved || lost) for (const uid of [f.a, f.b]) {
       const me = await getUser(env, uid), p = await getUser(env, other(f, uid));
-      if (me && !me.blocked && (me.notify || me.remind)) await say(env, uid, saved ? M.frozen(A, p?.first_name, f, f.freezes - miss) : M.lost(A, p?.first_name, f));
+      if (me && !me.blocked && (me.notify || me.remind)) await say(env, uid, () => [saved ? M.frozen(A, p?.first_name, f, f.freezes - miss) : M.lost(A, p?.first_name, f)]);
       if (lost) await syncName(env, uid);
     }
   }
@@ -100,7 +101,7 @@ async function onDay(env, f, day) {
     for (const uid of [f.a, f.b]) {
       const me = await getUser(env, uid), p = await getUser(env, other(f, uid));
       if (me && !me.blocked && await once(env, uid, `ms:${f.id}:${day}`))
-        await say(env, uid, M.award((...x) => app(env, ...x), p?.first_name, f));
+        await say(env, uid, () => [M.award((...x) => app(env, ...x), p?.first_name, f)]);
     }
   }
   for (const uid of [f.a, f.b]) await syncName(env, uid);
@@ -113,7 +114,7 @@ export const seenMsg = (env, f, day, obs) => env.DB.prepare('INSERT INTO counts(
 export async function proof(env, me) {
   const l = await env.DB.prepare("SELECT v.flame, v.day FROM activity v JOIN flames f ON f.id=v.flame WHERE (f.a=?1 OR f.b=?1) AND f.status='active' ORDER BY v.day DESC, v.ts DESC LIMIT 1").bind(me.id).first(); if (!l) return { rows: [] };
   const f = await getFlame(env, l.flame), peer = await getUser(env, other(f, me.id)), A = (await env.DB.prepare('SELECT uid, ts FROM activity WHERE flame=? AND day=?').bind(f.id, l.day).all()).results, K = (await env.DB.prepare('SELECT uid, kind, MAX(n) n FROM acts WHERE flame=? AND day=? GROUP BY uid, kind').bind(f.id, l.day).all()).results;
-  return { day: l.day, today: l.day === local(Date.now(), f.tz).day, rows: [me.id, peer?.id].filter(Boolean).map(id => ({ name: id === me.id ? null : peer.first_name || 'Друг', ts: A.find(x => x.uid === id)?.ts || null, n: Object.fromEntries(K.filter(x => x.uid === id && x.kind !== 'early').map(x => [x.kind, x.n])) })) };
+  return { day: l.day, today: l.day === local(Date.now(), f.tz).day, rows: [me.id, peer?.id].filter(Boolean).map(id => ({ name: id === me.id ? null : peer.first_name || $t('Друг'), ts: A.find(x => x.uid === id)?.ts || null, n: Object.fromEntries(K.filter(x => x.uid === id && x.kind !== 'early').map(x => [x.kind, x.n])) })) };
 }
 export async function stats(env, f) {
   const c = await env.DB.prepare('SELECT SUM(m) n FROM (SELECT MAX(n) m FROM counts WHERE flame=? GROUP BY day)').bind(f.id).first();
@@ -126,16 +127,16 @@ export async function slugOf(env, u) {
 export const bySlug = (env, s) => /^[A-Za-z0-9]{10}$/.test(s || '') ? env.DB.prepare('SELECT * FROM users WHERE slug=? AND id NOT IN (SELECT uid FROM bans)').bind(s).first() : null;
 
 export async function accept(env, me, owner) {
-  if (owner.id === me.id) return { error: 'Это ваша собственная ссылка. Отправьте её другу.' };
+  if (owner.id === me.id) return { error: $t('Это ваша собственная ссылка. Отправьте её другу.') };
   const old = await pairFlame(env, me.id, owner.id);
   if (old) return { flame: old, dup: true };
   for (const id of [me.id, owner.id]) {
     const c = await env.DB.prepare("SELECT COUNT(*) c FROM flames WHERE (a=?1 OR b=?1) AND status='active'").bind(id).first();
-    if (c.c >= MAX_FLAMES) return { error: `Больше ${MAX_FLAMES} огоньков одновременно вести нельзя.` };
+    if (c.c >= MAX_FLAMES) return { error: $t`Больше ${MAX_FLAMES} огоньков одновременно вести нельзя.` };
   }
   /* Зажечь заново с тем же человеком — не чаще трёх раз в сутки: каждый раз ему приходит сообщение */
   const d0 = Math.floor(Date.now() / 864e5), pk = `pair:${Math.min(me.id, owner.id)}:${Math.max(me.id, owner.id)}:${d0}`; let free = false; for (let i = 0; i < 3 && !free; i++) free = await once(env, me.id, `${pk}:${i}`);
-  if (!free) return { error: 'С этим человеком сегодня уже зажигали огонёк несколько раз. Попробуйте завтра.' };
+  if (!free) return { error: $t('С этим человеком сегодня уже зажигали огонёк несколько раз. Попробуйте завтра.') };
   const fresh = await Grow.isNew(env, me);
   const id = rid(12), now = Date.now(), today = local(now, owner.tz).day;
   const r = await env.DB.prepare('INSERT OR IGNORE INTO flames(id,a,b,tz,last_day,created,inviter,fresh) VALUES(?,?,?,?,?,?,?,?)')
@@ -146,7 +147,7 @@ export async function accept(env, me, owner) {
   await mark(env, f, owner.id, now, 'start');
   f = (await mark(env, f, me.id, now, 'start')).flame;
   const got = fresh ? await Grow.reward(env, f.id, [me.id, owner.id]) : [];
-  await say(env, owner.id, M.lit((...x) => app(env, ...x), me.first_name, f, true, got.includes(owner.id)));
+  await say(env, owner.id, () => [M.lit((...x) => app(env, ...x), me.first_name, f, true, got.includes(owner.id))]);
   return { flame: f, gift: got.includes(me.id) };
 }
 export async function endFlame(env, f, uid) {
@@ -154,7 +155,7 @@ export async function endFlame(env, f, uid) {
   if (!r.meta.changes) return;
   await env.DB.prepare('DELETE FROM bios WHERE flame=?').bind(f.id).run();
   const me = await getUser(env, uid), p = await getUser(env, other(f, uid));
-  if (p && !p.blocked) await say(env, p.id, M.ended((...x) => app(env, ...x), me?.first_name, f));
+  if (p && !p.blocked) await say(env, p.id, () => [M.ended((...x) => app(env, ...x), me?.first_name, f)]);
   await syncName(env, f.a); await syncName(env, f.b);
 }
 
@@ -165,7 +166,7 @@ export const stripTag = s => String(s || '').replace(TAIL, '').replace(HEAD, '')
 export const tagOf = flameOf;
 const cut = (s, n) => [...s].slice(0, n).join('');
 /* Чистые имя и фамилия + огонёк -> [имя, фамилия] */
-export function compose(first, last, tag, pos, none = 'Друг') {
+export function compose(first, last, tag, pos, none = $t('Друг')) {
   const f = stripTag(first) || none, l = stripTag(last);
   if (!tag) return [f, l]; if (pos === 'start') return [tag + ' ' + cut(f, 52), l]; return [f, l ? cut(l, 52) + ' ' + tag : tag];
 }
@@ -210,9 +211,9 @@ async function lastChance(env, now) {
       WHERE f.status='active' AND f.streak>0 AND f.tz=?1 AND f.last_day<?2 AND u.remind=1 AND u.blocked=0
       AND NOT EXISTS(SELECT 1 FROM activity x WHERE x.flame=f.id AND x.day=?2 AND x.uid=u.id)
       AND NOT EXISTS(SELECT 1 FROM sent s WHERE s.uid=u.id AND (s.k='last:'||?2 OR (s.k LIKE 'rem:%' AND s.ts>?3))) LIMIT 1000`).bind(tz, t.day, now - 54e5).all()).results;
-    for (const r of rows) { const h = local(now, r.utz).min / 60; if (h >= 1 && h < 8) continue; const x = per.get(r.uid) || per.set(r.uid, { day: t.day, left: 1440 - t.min, l: [] }).get(r.uid); x.l.push({ id: r.id, pname: r.pname || 'Друг', username: r.username, streak: r.streak, both: !r.peer, auto: !!r.auto }); }
+    for (const r of rows) { const h = local(now, r.utz).min / 60; if (h >= 1 && h < 8) continue; const x = per.get(r.uid) || per.set(r.uid, { day: t.day, left: 1440 - t.min, l: [] }).get(r.uid); x.l.push({ id: r.id, pname: r.pname || $t('Друг'), username: r.username, streak: r.streak, both: !r.peer, auto: !!r.auto }); }
   }
-  for (const [uid, x] of per) { if (!await once(env, uid, 'last:' + x.day)) continue; x.l.sort((a, b) => a.both - b.both || b.streak - a.streak); await say(env, uid, M.lastCall((...a) => app(env, ...a), x.l.slice(0, 6), Math.max(0, x.l.length - 6), x.left, x.day)); }
+  for (const [uid, x] of per) { if (!await once(env, uid, 'last:' + x.day)) continue; x.l.sort((a, b) => a.both - b.both || b.streak - a.streak); await say(env, uid, () => [M.lastCall((...a) => app(env, ...a), x.l.slice(0, 6), Math.max(0, x.l.length - 6), x.left, x.day)]); }
 }
 /* ---- по расписанию ---- */
 export async function cron(env) {
@@ -240,7 +241,7 @@ export async function cron(env) {
       if (!await once(env, uid, 'rem:' + local(now, tz).day)) continue;
       l.sort((x, y) => y.streak - x.streak);
       const top = l.slice(0, 8);
-      await say(env, uid, M.remind((...x) => app(env, ...x), top, Math.max(0, l.length - 8), l[0].left));
+      await say(env, uid, () => [M.remind((...x) => app(env, ...x), top, Math.max(0, l.length - 8), l[0].left)]);
     }
   }
   await lastChance(env, now).catch(e => console.error('last', e.message));

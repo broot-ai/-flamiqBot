@@ -1,3 +1,4 @@
+import { L as $t } from './lang.js';
 import * as E from './engine.js';
 import bigInt from 'big-integer';
 /* Итоги года. Из истории берём только дату, направление и вид сообщения. Тексты не читаем и никуда не пишем.
@@ -27,7 +28,7 @@ export function finish(y, st, list) {
 }
 /* Кого считаем: самые частые собеседники по версии Telegram и друзья по огонькам */
 export async function people(c, Api, uid, flames) {
-  const out = new Map(), put = u => { const id = Number(u?.id); if (!id || id === uid || id === 777000 || u.bot || u.deleted || u.self || out.has(id) || !u.accessHash || out.size >= CHATS) return; out.set(id, { id, h: String(u.accessHash), name: (E.compose(u.firstName, u.lastName, '')[0] || 'Друг').slice(0, 40), user: u.username || u.usernames?.find(x => x.active)?.username || null, ...chat() }); };
+  const out = new Map(), put = u => { const id = Number(u?.id); if (!id || id === uid || id === 777000 || u.bot || u.deleted || u.self || out.has(id) || !u.accessHash || out.size >= CHATS) return; out.set(id, { id, h: String(u.accessHash), name: (E.compose(u.firstName, u.lastName, '')[0] || $t('Друг')).slice(0, 40), user: u.username || u.usernames?.find(x => x.active)?.username || null, ...chat() }); };
   try { const r = await c.invoke(new Api.contacts.GetTopPeers({ correspondents: true, offset: 0, limit: 10, hash: bigInt.zero })), us = new Map((r.users || []).map(u => [Number(u.id), u])); for (const x of r.categories?.[0]?.peers || []) put(us.get(Number(x.peer?.userId))); } catch (e) { if (/AUTH|SESSION/.test(String(e?.errorMessage))) throw e; }
   if (out.size < 5) for (const x of await c.getDialogs({ limit: 60 })) if (x.isUser) put(x.entity);
   for (const id of flames) if (!out.has(id) && out.size < CHATS) try { put(await c.getEntity(id)); } catch {}

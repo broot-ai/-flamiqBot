@@ -1,3 +1,4 @@
+import { L as $t, form, locale } from './lang.js';
 /* Страница ёлки: игрушки в виде подарков Telegram висят на 3D-ёлке и крутятся вместе с ней */
 import { treeScene } from './fire.js';
 import { showGifts, stopGifts, loopGift, still } from './anim.js';
@@ -14,12 +15,12 @@ function free(list, sc, front) {
     const d = Math.min(.5, ...P.map(q => Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]))); if (d > top) { top = d; best = t; } }
   return best || { a: Math.PI / 2, y: -.2 };
 }
-const ONLY = `<p class="only"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.800 7 8.500h2.200L5.300 14h2.500L3.500 19.500h7V22h3v-2.500h7L16.200 14h2.500l-3.900-5.500H17z" fill="currentColor"/></svg>Подарки висят только на ёлке. В профиле Telegram они не отображаются.</p>`;
+const ONLY = $t`<p class="only"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1.800 7 8.500h2.200L5.300 14h2.500L3.500 19.500h7V22h3v-2.500h7L16.200 14h2.500l-3.900-5.500H17z" fill="currentColor"/></svg>Подарки висят только на ёлке. В профиле Telegram они не отображаются.</p>`;
 export function treePage(c, root, slug) {
   const { call, esc, inits, sheet, closeSheet, hap, toast, run, pts, STAR, gan, invoice, share, ask, tgLink } = c;
   let T = null, sc = null, G = null, ghost = null, live = true, list = [];
   const $ = s => root.querySelector(s), q = slug ? '?p=' + encodeURIComponent(slug) : '';
-  const count = n => { const a = n % 10, b = n % 100; return n + ' ' + (a === 1 && b !== 11 ? 'игрушка' : a > 1 && a < 5 && (b < 12 || b > 14) ? 'игрушки' : 'игрушек'); };
+  const count = n => { const a = n % 10, b = n % 100; return n + ' ' + (form(n, $t('игрушка'), $t('игрушки'), $t('игрушек'))); };
   root.classList.add('yolka'); document.body.classList.add('still');
   root.innerHTML = `<canvas class="snow" aria-hidden="true"></canvas><div class="who2"></div><div class="firbox"><div class="fir"></div></div><canvas class="snow near" aria-hidden="true"></canvas><div class="ybody"></div>`;
   /* Экран стоит на месте: прокручивается только то, что помечено .pan */
@@ -61,33 +62,33 @@ export function treePage(c, root, slug) {
     for (const t of list) if (t.x != null) { const d = Math.hypot(t.x - x, t.yy - y); if (d < Math.max(24, t.z * .55) && d - (+t.el.style.zIndex) * .1 < z) { z = d - (+t.el.style.zIndex) * .1; hit = t; } } if (hit) open(hit);
   };
   function open(t) {
-    hap(); sc.face(t.a); const d = new Date(t.ts).toLocaleDateString('ru', { day: 'numeric', month: 'long' });
-    sheet(`<div class="bigaw">${gan({ id: t.gift, kind: t.kind, e: t.e }, 'big')}</div><div class="from">${t.anon ? '<span class="av"><i>?</i></span>' : face('', 'photo?t=' + t.id, t.from)}<span class="t"><span class="dim small">Подарил(а)</span><b>${esc(t.from)}</b></span></div>${t.text ? `<blockquote class="wish">${esc(t.text)}</blockquote>` : ''}<p class="dim small mid">${d}, ${t.stars} ${STAR}</p>
-      ${t.username ? `<button class="btn" data-y="write">Написать</button>` : ''}${T.self || t.mine ? `<button class="btn${t.username ? ' alt' : ''}" data-y="move">Перевесить</button><button class="btn alt redt" data-y="off">Снять с ёлки</button>` : ''}<button class="btn alt" data-a="close">Закрыть</button>`);
+    hap(); sc.face(t.a); const d = new Date(t.ts).toLocaleDateString(locale(), { day: 'numeric', month: 'long' });
+    sheet($t`<div class="bigaw">${gan({ id: t.gift, kind: t.kind, e: t.e }, 'big')}</div><div class="from">${t.anon ? '<span class="av"><i>?</i></span>' : face('', 'photo?t=' + t.id, t.from)}<span class="t"><span class="dim small">Подарил(а)</span><b>${esc(t.from)}</b></span></div>${t.text ? `<blockquote class="wish">${esc(t.text)}</blockquote>` : ''}<p class="dim small mid">${d}, ${t.stars} ${STAR}</p>
+      ${t.username ? $t`<button class="btn" data-y="write">Написать</button>` : ''}${T.self || t.mine ? $t`<button class="btn${t.username ? ' alt' : ''}" data-y="move">Перевесить</button><button class="btn alt redt" data-y="off">Снять с ёлки</button>` : ''}<button class="btn alt" data-a="close">Закрыть</button>`);
     const s = document.querySelector('#sheet'); faces(s); loopGift(s.querySelector('.gan'));
     s.querySelector('[data-y=write]')?.addEventListener('click', () => tgLink('https://t.me/' + t.username));
     s.querySelector('[data-y=move]')?.addEventListener('click', () => { closeSheet(); move(t); });
-    s.querySelector('[data-y=off]')?.addEventListener('click', async e => { if (await ask('Снять игрушку? Вернуть её на ёлку нельзя. Звёзды не возвращаются.')) run(e.target, async () => { await call('takeoff', { id: t.id }); hap('ok'); closeSheet(); await load(); toast('Игрушка снята'); }); });
+    s.querySelector('[data-y=off]')?.addEventListener('click', async e => { if (await ask($t('Снять игрушку? Вернуть её на ёлку нельзя. Звёзды не возвращаются.'))) run(e.target, async () => { await call('takeoff', { id: t.id }); hap('ok'); closeSheet(); await load(); toast($t('Игрушка снята')); }); });
   }
   /* ---- низ страницы ---- */
   function body() {
     root.classList.remove('deco', 'mv'); document.body.classList.remove('dressing'); ghost = null; const n = T.toys.length;
-    $('.who2').innerHTML = `${face('', 'photo?p=' + T.slug, T.name)}<span><h1>${T.self ? 'Моя ёлка' : 'Ёлка: ' + esc(T.name)}</h1><p>${n ? count(n) : T.self ? 'Позовите друзей наряжать' : 'Повесьте первую игрушку'}</p></span>`;
-    const L = n ? `<button class="btn alt" data-y="list">Игрушки</button>` : '';
-    $('.ybody').innerHTML = `<div class="ybtn">${T.self ? `<div class="two"><button class="btn" data-y="share">Позвать друзей</button><button class="btn" data-y="trees">Другие ёлки</button></div><div class="many">${L}<button class="btn alt" data-y="deco">Повесить</button><button class="btn alt" data-y="story">В сторис</button></div>` : `<button class="btn" data-y="deco">Повесить подарок</button><div class="many">${L}<button class="btn alt" data-y="share">Поделиться</button><button class="btn alt" data-a="tab" data-k="tree">Моя ёлка</button></div>`}</div>`;
+    $('.who2').innerHTML = `${face('', 'photo?p=' + T.slug, T.name)}<span><h1>${T.self ? $t('Моя ёлка') : $t('Ёлка: ') + esc(T.name)}</h1><p>${n ? count(n) : T.self ? $t('Позовите друзей наряжать') : $t('Повесьте первую игрушку')}</p></span>`;
+    const L = n ? $t`<button class="btn alt" data-y="list">Игрушки</button>` : '';
+    $('.ybody').innerHTML = `<div class="ybtn">${T.self ? $t`<div class="two"><button class="btn" data-y="share">Позвать друзей</button><button class="btn" data-y="trees">Другие ёлки</button></div><div class="many">${L}<button class="btn alt" data-y="deco">Повесить</button><button class="btn alt" data-y="story">В сторис</button></div>` : $t`<button class="btn" data-y="deco">Повесить подарок</button><div class="many">${L}<button class="btn alt" data-y="share">Поделиться</button><button class="btn alt" data-a="tab" data-k="tree">Моя ёлка</button></div>`}</div>`;
     faces(root);
   }
   function toyList() {
-    hap(); sheet(`<h2 class="mid big">${count(T.toys.length)}</h2><div class="ylist">${T.toys.map((t, i) => `<button class="row" data-i="${i}"><span class="ti" data-g="${t.gift}" data-kind="${t.kind}">${esc(t.e)}</span><span class="t"><b>${esc(t.from)}</b><span class="dim small wrap">${t.text ? esc(t.text) : new Date(t.ts).toLocaleDateString('ru', { day: 'numeric', month: 'long' })}</span></span><span class="n">${t.stars} ${STAR}</span></button>`).join('')}</div>`);
+    hap(); sheet(`<h2 class="mid big">${count(T.toys.length)}</h2><div class="ylist">${T.toys.map((t, i) => `<button class="row" data-i="${i}"><span class="ti" data-g="${t.gift}" data-kind="${t.kind}">${esc(t.e)}</span><span class="t"><b>${esc(t.from)}</b><span class="dim small wrap">${t.text ? esc(t.text) : new Date(t.ts).toLocaleDateString(locale(), { day: 'numeric', month: 'long' })}</span></span><span class="n">${t.stars} ${STAR}</span></button>`).join('')}</div>`);
     const b = document.querySelector('#sheet .ylist'); b.addEventListener('click', e => { const x = e.target.closest('[data-i]'); if (x) open(T.toys[+x.dataset.i]); });
     b.querySelectorAll('.ti').forEach(async e => { const u = await still(e.dataset.g, e.dataset.kind); if (u) e.innerHTML = `<img src="${u}" alt="">`; });
   }
   async function deco() {
     hap(); root.classList.add('deco'); document.body.classList.add('dressing'); const box = $('.ybody'); box.innerHTML = '<div class="pan half"></div>';
     try { G ||= await c.catalog(); } catch (e) { toast(e.message); return body(); } if (!live) return;
-    if (!G.length) { toast('Telegram сейчас не отдаёт подарки. Попробуйте позже.'); return body(); }
+    if (!G.length) { toast($t('Telegram сейчас не отдаёт подарки. Попробуйте позже.')); return body(); }
     ghost?.el.remove(); ghost = null;
-    box.innerHTML = `<div class="pan half"><div class="phead"><button class="x" data-y="cancel" aria-label="Закрыть">×</button><b>Выберите игрушку</b></div>${ONLY}${[['Коллекционные', G.filter(g => g.nft)], ['Обычные', G.filter(g => !g.nft)]].map(([h, l], i, a) => l.length ? `${a.every(x => x[1].length) ? `<h3 class="gh3">${h}</h3>` : ''}<div class="ggrid">${l.map(g => `<button data-y="pick" data-k="${g.id}" aria-label="Игрушка ${esc(g.name || g.e)}, ${g.stars} звёзд"${g.nft ? ' class="nft"' : ''}>${gan(g)}${g.name ? `<span class="gname">${esc(g.name)}</span>` : ''}<span class="price">${STAR}${g.stars}</span></button>`).join('')}</div>` : '').join('')}</div>`; showGifts(box);
+    box.innerHTML = $t`<div class="pan half"><div class="phead"><button class="x" data-y="cancel" aria-label="Закрыть">×</button><b>Выберите игрушку</b></div>${ONLY}${[[$t('Коллекционные'), G.filter(g => g.nft)], [$t('Обычные'), G.filter(g => !g.nft)]].map(([h, l], i, a) => l.length ? `${a.every(x => x[1].length) ? `<h3 class="gh3">${h}</h3>` : ''}<div class="ggrid">${l.map(g => $t`<button data-y="pick" data-k="${g.id}" aria-label="Игрушка ${esc(g.name || g.e)}, ${g.stars} звёзд"${g.nft ? ' class="nft"' : ''}>${gan(g)}${g.name ? `<span class="gname">${esc(g.name)}</span>` : ''}<span class="price">${STAR}${g.stars}</span></button>`).join('')}</div>` : '').join('')}</div>`; showGifts(box);
   }
   /* Игрушка, которую можно тянуть пальцем */
   function float(g) {
@@ -98,23 +99,23 @@ export function treePage(c, root, slug) {
     for (const k of ['pointerup', 'pointercancel']) ghost.el.addEventListener(k, e => { if (e.pointerId !== id) return; e.stopPropagation(); id = null; G0.held = false; hap(); });
   }
   function move(t) {
-    if (!sc?.mat) return toast('На этом телефоне ёлка не крутится, перевесить не получится.');
+    if (!sc?.mat) return toast($t('На этом телефоне ёлка не крутится, перевесить не получится.'));
     hap('medium'); root.classList.add('deco', 'mv'); document.body.classList.add('dressing'); const old = list.find(x => x.id === t.id); if (old) { old.el.remove(); list = list.filter(x => x !== old); }
     float({ a: t.a ?? 0, y: t.y ?? 0, gift: t.gift, kind: t.kind, e: t.e, id: t.id }); sc.face(ghost.a);
-    $('.ybody').innerHTML = `<div class="pan"><div class="phead"><button class="x" data-y="cancel" aria-label="Закрыть">×</button><b>Перевесьте игрушку</b></div><p class="dim small mid">Тяните её пальцем. Ёлку можно крутить.</p><button class="btn" data-y="moved">Готово</button></div>`;
+    $('.ybody').innerHTML = $t`<div class="pan"><div class="phead"><button class="x" data-y="cancel" aria-label="Закрыть">×</button><b>Перевесьте игрушку</b></div><p class="dim small mid">Тяните её пальцем. Ёлку можно крутить.</p><button class="btn" data-y="moved">Готово</button></div>`;
   }
-  async function moved() { const { id, a, y } = ghost; await call('movetoy', { id, a, y }); hap('ok'); await load(); const n = list.find(t => t.id === id); if (n) { sc.face(n.a); n.el.classList.add('pop'); } toast('Игрушка перевешена'); }
+  async function moved() { const { id, a, y } = ghost; await call('movetoy', { id, a, y }); hap('ok'); await load(); const n = list.find(t => t.id === id); if (n) { sc.face(n.a); n.el.classList.add('pop'); } toast($t('Игрушка перевешена')); }
   function place(g) {
     hap('medium'); stopGifts(); float({ ...free(list, sc, true), gift: g.id, kind: g.kind, e: g.e });
-    $('.ybody').innerHTML = `<div class="pan"><div class="phead"><button class="x" data-y="deco" aria-label="Назад">‹</button><b>Повесьте на ветку</b></div><p class="dim small mid">Тяните игрушку пальцем. Ёлку можно крутить.</p>
+    $('.ybody').innerHTML = $t`<div class="pan"><div class="phead"><button class="x" data-y="deco" aria-label="Назад">‹</button><b>Повесьте на ветку</b></div><p class="dim small mid">Тяните игрушку пальцем. Ёлку можно крутить.</p>
       <label class="fld"><span>Пожелание. Его увидят все, кто откроет ёлку</span><input name="wish" maxlength="80" placeholder="С Новым годом!" enterkeyhint="done"></label>
-      ${T.self ? '' : '<button class="row anon" role="switch" aria-checked="false" data-y="anon"><span class="t">Скрыть моё имя</span><span class="sw"></span></button>'}
-      <button class="btn" data-y="buy" data-k="${g.id}">Повесить за ${g.stars} ${STAR}</button><p class="dim small mid" style="margin:10px 0 0">Висит только на ёлке, в профиле не отображается.${T.self ? '' : ` Вам +${pts(g.stars)} к наградам.`}</p></div>`;
+      ${T.self ? '' : $t('<button class="row anon" role="switch" aria-checked="false" data-y="anon"><span class="t">Скрыть моё имя</span><span class="sw"></span></button>')}
+      <button class="btn" data-y="buy" data-k="${g.id}">Повесить за ${g.stars} ${STAR}</button><p class="dim small mid" style="margin:10px 0 0">Висит только на ёлке, в профиле не отображается.${T.self ? '' : $t` Вам +${pts(g.stars)} к наградам.`}</p></div>`;
   }
   async function buy(b) {
     const g = G.find(x => x.id === b.dataset.k), x = ghost, st = await invoice(b, chat => call('hang', { p: T.slug, gift: g.id, stars: g.stars, a: x.a, y: x.y, text: $('[name=wish]')?.value || '', anon: $('[data-y=anon]')?.getAttribute('aria-checked') === 'true', ...(chat && { chat: true }) }));
-    if (st === 'cancelled') return; if (st === 'chat') { toast('Счёт отправлен в чат с ботом'); return body(); }
-    await load(); if (st === 'sent') { hap('ok'); const n = list.find(t => t.mine && Math.abs(t.a - x.a) < .01) || list[0]; if (n) { sc.face(n.a); n.el.classList.add('pop'); } toast('Готово! Игрушка на ёлке'); } else if (st === 'refunded') { hap('err'); toast('Игрушка не повисла, звёзды вернулись'); } else toast('Вешаем игрушку. Скоро появится на ёлке');
+    if (st === 'cancelled') return; if (st === 'chat') { toast($t('Счёт отправлен в чат с ботом')); return body(); }
+    await load(); if (st === 'sent') { hap('ok'); const n = list.find(t => t.mine && Math.abs(t.a - x.a) < .01) || list[0]; if (n) { sc.face(n.a); n.el.classList.add('pop'); } toast($t('Готово! Игрушка на ёлке')); } else if (st === 'refunded') { hap('err'); toast($t('Игрушка не повисла, звёзды вернулись')); } else toast($t('Вешаем игрушку. Скоро появится на ёлке'));
   }
   /* Ёлка для сторис с прозрачным фоном. Подарки могут висеть сзади, поэтому для картинки собираем их все на видимой стороне */
   async function portrait() {
@@ -133,7 +134,7 @@ export function treePage(c, root, slug) {
     const big = []; for (const t of T.toys) { if (big.length >= 6) break; const img = await image(t); if (img) big.push({ img, from: t.from }); }
     const d = { tree: await portrait(), flakes: sprites(), n: T.toys.length, name: T.name, bot: c.bot(), nolink: prem, left: left <= 45 ? left : 0, big }, all = TREES.filter(t => !t.ok || t.ok(d)), done = {}; if (!all.some(t => t.id === tpl)) tpl = all[0].id;
     const pic = () => done[tpl] ||= paintTree(all.find(t => t.id === tpl), d);
-    sheet(`<h2 class="mid big">Сторис с ёлкой</h2><div class="prev tprev"></div><div class="tpls" role="tablist">${all.map(t => `<button role="tab" data-t="${t.id}">${t.name}</button>`).join('')}</div><button class="btn" data-t="go">Выложить в сторис</button>${prem ? '<p class="dim small mid" style="margin:10px 0 0">Кнопка «Повесить подарок» встанет на пустое место.</p>' : ''}`);
+    sheet($t`<h2 class="mid big">Сторис с ёлкой</h2><div class="prev tprev"></div><div class="tpls" role="tablist">${all.map(t => `<button role="tab" data-t="${t.id}">${t.name}</button>`).join('')}</div><button class="btn" data-t="go">Выложить в сторис</button>${prem ? $t('<p class="dim small mid" style="margin:10px 0 0">Кнопка «Повесить подарок» встанет на пустое место.</p>') : ''}`);
     const s = document.querySelector('#sheet'), show = () => { s.querySelector('.prev').replaceChildren(pic()); s.querySelectorAll('.tpls button').forEach(b => { const on = b.dataset.t === tpl; b.setAttribute('aria-selected', on); if (on) b.scrollIntoView({ block: 'nearest', inline: 'center' }); }); };
     s.firstElementChild.addEventListener('click', e => { const b = e.target.closest('[data-t]'); if (!b || b.disabled) return; if (b.dataset.t === 'go') return run(b, () => c.story(pic(), T)); hap(); tpl = b.dataset.t; show(); }); show();
   }
@@ -145,7 +146,7 @@ export function treePage(c, root, slug) {
   async function load() { T = await call('tree' + q); if (!live) return; ghost?.el.remove(); ghost = null; if (sc) await hang(); body(); }
   (async () => {
     try { const [, s] = await Promise.all([load(), treeScene()]); if (!live) return; sc = s; $('.fir').append(sc.el); sc.onTick(sc.mat ? frame : null); sc.el.addEventListener('pointerdown', down); sc.el.addEventListener('pointerup', up); await hang(); }
-    catch (e) { if (live && !e.gate) $('.ybody').innerHTML = `<p class="dim mid">${esc(e.message)}</p><button class="btn alt" data-a="tab" data-k="tree">Моя ёлка</button>`; }
+    catch (e) { if (live && !e.gate) $('.ybody').innerHTML = $t`<p class="dim mid">${esc(e.message)}</p><button class="btn alt" data-a="tab" data-k="tree">Моя ёлка</button>`; }
   })();
   return { end() { live = false; root.classList.remove('deco', 'mv', 'yolka'); document.body.classList.remove('still', 'dressing'); root.removeEventListener('touchstart', ts); root.removeEventListener('touchmove', tm); root.removeEventListener('focusout', unshift); root.removeEventListener('click', click); stopGifts(); if (sc) { sc.onTick(null); sc.el.removeEventListener('pointerdown', down); sc.el.removeEventListener('pointerup', up); sc.el.querySelector('.toys')?.remove(); } }, back() { if (!root.classList.contains('deco')) return false; acts.cancel(); return true; }, busy: () => root.classList.contains('deco') };
 }

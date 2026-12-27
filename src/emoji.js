@@ -28,6 +28,6 @@ export async function ensurePack(env) {
   const ids = Object.fromEntries(keys.map((k, i) => [k, set.result.stickers[i]?.custom_emoji_id]).filter(x => x[1]));
   if (Object.keys(ids).length < keys.length) return fail('в наборе не все эмодзи');
   await put(env, 'pack', JSON.stringify({ name, ids })); dropEmojis(env);
-  const m = await say(env, Number(env.ADMIN_ID), M.pack((...x) => app(env, ...x), name));
+  const m = await say(env, Number(env.ADMIN_ID), () => [M.pack((...x) => app(env, ...x), name)]);
   await put(env, 'msgtest', `${m.via || ''} ${m.ok ? 'ok' : m.error_code + ' ' + m.description}`);
 }

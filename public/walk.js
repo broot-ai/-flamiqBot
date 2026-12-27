@@ -1,3 +1,4 @@
+import { L as $t, form } from './lang.js';
 /* Карта, по которой идут: Серийчик шагает по тропе, камера летит за ним. Мир собран заранее (map/world.bin), тени запечены.
    Чистый WebGL2, без библиотек. Не вышло — map.js покажет плоскую карту */
 import { LEVELS, levelOf } from './levels.js';
@@ -82,7 +83,7 @@ export async function walk(cv, { best, frames, faces, onLevel, tick, step, alive
   const dA = gl.createVertexArray(); gl.bindVertexArray(dA); const ND = calm ? 60 : 170; buf(new Float32Array(Array.from({ length: ND * 4 }, Math.random))); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 4, gl.FLOAT, false, 0, 0); gl.bindVertexArray(null);
   /* призы: рисунок и подпись в одной текстуре */
   let live = true; const lv = levelOf(best), at = document.createElement('canvas'), g = at.getContext('2d'); at.width = 1024; at.height = 768;
-  icons.forEach((m, i) => { const x = i % 4 * 256, y = Math.floor(i / 4) * 256, k = Math.min(200 / m.naturalWidth, 176 / m.naturalHeight), w = m.naturalWidth * k, h = m.naturalHeight * k; g.drawImage(m, x + 128 - w / 2, y + 184 - h, w, h); g.font = '800 34px system-ui'; g.textAlign = 'center'; g.textBaseline = 'middle'; const t = 'Ур. ' + (i + 1), tw = g.measureText(t).width + 40; g.fillStyle = 'rgba(20,16,40,.72)'; g.beginPath(); g.arc(x + 128 - tw / 2 + 24, y + 222, 24, Math.PI / 2, Math.PI * 1.5); g.arc(x + 128 + tw / 2 - 24, y + 222, 24, -Math.PI / 2, Math.PI / 2); g.fill(); g.fillStyle = '#fff'; g.fillText(t, x + 128, y + 224); });
+  icons.forEach((m, i) => { const x = i % 4 * 256, y = Math.floor(i / 4) * 256, k = Math.min(200 / m.naturalWidth, 176 / m.naturalHeight), w = m.naturalWidth * k, h = m.naturalHeight * k; g.drawImage(m, x + 128 - w / 2, y + 184 - h, w, h); g.font = '800 34px system-ui'; g.textAlign = 'center'; g.textBaseline = 'middle'; const t = $t('Ур. ') + (i + 1), tw = g.measureText(t).width + 40; g.fillStyle = 'rgba(20,16,40,.72)'; g.beginPath(); g.arc(x + 128 - tw / 2 + 24, y + 222, 24, Math.PI / 2, Math.PI * 1.5); g.arc(x + 128 + tw / 2 - 24, y + 222, 24, -Math.PI / 2, Math.PI / 2); g.fill(); g.fillStyle = '#fff'; g.fillText(t, x + 128, y + 224); });
   const tIcon = tex(at), tShade = tex(shade); let tKid = tex(await img('/kid.webp')), nKid = 1, tFace = null; const dress = () => frames().then(c => { if (c && live) { gl.deleteTexture(tKid); tKid = tex(c); nKid = 24; } }).catch(e => console.warn('walk kid', e?.message)); faces().then(c => { if (c && live) tFace = tex(c); }).catch(() => {});
   dress();
   /* тропа */

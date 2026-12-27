@@ -1,3 +1,4 @@
+import { L as $t, T as $T } from './lang.js';
 /* Кофейня, ресторан, цветы и попкорн: цены, счёт в звёздах, выдача, подарок другому игроку */
 import { tg, rid } from './tg.js';
 import { GOODS, GOOD, isGood, isFlower } from '../public/goods.js';
@@ -14,24 +15,24 @@ export async function give(env, from, to, k, name) {
   await env.DB.prepare('INSERT INTO city_gifts(id,uid,k,n,ts) VALUES(?,?,?,?,?)').bind(rid(12), to, k, String(name).slice(0, 40), Date.now()).run(); return true;
 }
 export async function setPrice(env, { id, price: p, off }) {
-  const k = String(id || '').slice(5), n = price(p); if (!isGood(k)) return { error: 'Такого товара нет.' }; if (!n) return { error: `Цена — целое число от 1 до ${MAX}.` };
+  const k = String(id || '').slice(5), n = price(p); if (!isGood(k)) return { error: $t('Такого товара нет.') }; if (!n) return { error: $t`Цена — целое число от 1 до ${MAX}.` };
   await env.DB.prepare('INSERT INTO shop(id,price,off,created) VALUES(?1,?2,?3,?4) ON CONFLICT(id) DO UPDATE SET price=?2, off=?3').bind(KEY(k), n, off ? 1 : 0, Date.now()).run(); return {};
 }
 const get = (env, id) => env.DB.prepare('SELECT * FROM goodbuys WHERE id=?').bind(id).first();
 export const status = async (env, uid, id) => { const o = await get(env, id); return o?.uid === uid ? o.status : null; };
 export async function order(env, me, k, stars) {
-  const g = isGood(k) && (await list(env)).find(x => x.k === k); if (!g) return { error: 'Это сейчас не продаётся.' }; if (stars && stars !== g.stars) return { error: 'Цена изменилась. Откройте меню заново.' };
-  const now = Date.now(); if ((await env.DB.prepare('SELECT COUNT(*) n FROM goodbuys WHERE uid=? AND created>?').bind(me.id, now - 36e5).first()).n >= 60) return { error: 'Слишком много попыток. Попробуйте через час.' };
+  const g = isGood(k) && (await list(env)).find(x => x.k === k); if (!g) return { error: $t('Это сейчас не продаётся.') }; if (stars && stars !== g.stars) return { error: $t('Цена изменилась. Откройте меню заново.') };
+  const now = Date.now(); if ((await env.DB.prepare('SELECT COUNT(*) n FROM goodbuys WHERE uid=? AND created>?').bind(me.id, now - 36e5).first()).n >= 60) return { error: $t('Слишком много попыток. Попробуйте через час.') };
   const id = rid(16); await env.DB.prepare('INSERT INTO goodbuys(id,uid,k,stars,created,updated) VALUES(?,?,?,?,?,?)').bind(id, me.id, k, g.stars, now, now).run();
-  return { id, bill: { title: GOOD[k].n, description: 'Покупка в городе Серийчика. Живёт только внутри игры.', payload: KEY(id), currency: 'XTR', prices: [{ label: GOOD[k].n, amount: g.stars }] } };
+  return { id, bill: { title: $T(GOOD[k].n), description: $t('Покупка в городе Серийчика. Живёт только внутри игры.'), payload: KEY(id), currency: 'XTR', prices: [{ label: $T(GOOD[k].n), amount: g.stars }] } };
 }
 export const isEat = k => isGood(k) && !isFlower(k);
 export const isBill = p => String(p || '').startsWith('good:');
 export async function preCheckout(env, q) {
   const o = await get(env, String(q.invoice_payload).slice(5)), no = t => tg(env, 'answerPreCheckoutQuery', { pre_checkout_query_id: q.id, ok: false, error_message: t });
-  if (!o || o.uid !== q.from.id || q.currency !== 'XTR' || q.total_amount !== o.stars) return no('Счёт не найден. Создайте его заново в игре.');
-  if (o.status !== 'new' || Date.now() - o.created > FRESH) return no('Этот счёт уже использован или устарел. Откройте меню ещё раз.');
-  if (!(await list(env)).some(x => x.k === o.k)) return no('Это сейчас не продаётся.');
+  if (!o || o.uid !== q.from.id || q.currency !== 'XTR' || q.total_amount !== o.stars) return no($t('Счёт не найден. Создайте его заново в игре.'));
+  if (o.status !== 'new' || Date.now() - o.created > FRESH) return no($t('Этот счёт уже использован или устарел. Откройте меню ещё раз.'));
+  if (!(await list(env)).some(x => x.k === o.k)) return no($t('Это сейчас не продаётся.'));
   return tg(env, 'answerPreCheckoutQuery', { pre_checkout_query_id: q.id, ok: true });
 }
 export async function onPaid(env, m) {

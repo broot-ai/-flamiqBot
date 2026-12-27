@@ -1,3 +1,4 @@
+import { L as $t, lang, guess, speak } from './lang.js';
 import { hookSecret, same, esc } from './tg.js';
 import { cron, bySlug } from './engine.js';
 import { ensureSetup, onUpdate, botInfo, meta, profileUrl } from './bot.js';
@@ -16,6 +17,14 @@ export { City } from './city.js';
 /* Лишние пробелы и переносы при вставке токена не должны ломать бота */
 const clean = env => env.BOT_TOKEN ? Object.create(env, { BOT_TOKEN: { value: env.BOT_TOKEN.trim() } }) : env;
 
+/* Страница профиля */
+async function profile(env, url) {
+  const prof = /^\/u\/([A-Za-z0-9]{10})$/.exec(url.pathname);
+    const u = prof && await bySlug(env, prof[1]); if (!u) return new Response($t('Профиль не найден'), { status: 404, headers: { 'content-type': 'text/plain; charset=utf-8' } });
+  const name = esc(u.first_name), to = esc(await profileUrl(env, u)), t = $t`${name} держит огонёк в Seriychik`, d = $t('Пишите друг другу каждый день, и он не погаснет');
+  return new Response($t`<!doctype html><html lang="${lang()}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${t}</title><meta property="og:title" content="${t}"><meta property="og:description" content="${d}"><meta property="og:image" content="${env.PUBLIC_URL}/og.jpg"><meta name="twitter:card" content="summary_large_image"><link rel="stylesheet" href="/style.css"></head><body><main class="empty"><img src="/flame-big.webp" alt="" style="width:min(70vw,300px)"><h1>${t}</h1><p class="dim">${d}</p><a class="btn" style="text-decoration:none" href="${to}">Открыть в Telegram</a></main></body></html>`, { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'content-security-policy': "default-src 'self'; style-src 'self' 'unsafe-inline'" } });
+}
+
 export default {
   async fetch(req, env, ctx) {
     const later = p => ctx?.waitUntil ? ctx.waitUntil(p) : p;
@@ -24,49 +33,47 @@ export default {
     try {
       if (url.pathname === '/tg' && req.method === 'POST') {
         if (!env.BOT_TOKEN || !same(await hookSecret(env), req.headers.get('x-telegram-bot-api-secret-token'))) return new Response('no', { status: 403 });
-        await onUpdate(env, await req.json(), later);
+        { const up = await req.json(); await speak('ru', () => onUpdate(env, up, later)); }
         return new Response('ok');
       }
       if (url.pathname === '/api/city/ws') return await socket(env, req);
-      if (url.pathname.startsWith('/api/')) return await api(env, req, url, later);
+      if (url.pathname.startsWith('/api/')) return await speak(guess(req.headers.get('accept-language')), () => api(env, req, url, later));
       /* «Скачать» в рекламной панели: Telegram просит эти заголовки */
       const ad = /^\/s\/promo\/([a-z]{2,12}(?:-l)?\.(?:jpg|mp4))$/.exec(url.pathname);
-      if (ad) { const r = await env.ASSETS.fetch(new Request(`${env.PUBLIC_URL}/promo/${ad[1]}`)); if (!r.ok) return new Response('Нет такого файла', { status: 404 }); const h = new Headers(r.headers); h.set('content-disposition', `attachment; filename="seriychik-${ad[1]}"`); h.set('access-control-allow-origin', 'https://web.telegram.org'); return new Response(r.body, { headers: h }); }
+      if (ad) { const r = await env.ASSETS.fetch(new Request(`${env.PUBLIC_URL}/promo/${ad[1]}`)); if (!r.ok) return new Response($t('Нет такого файла'), { status: 404 }); const h = new Headers(r.headers); h.set('content-disposition', `attachment; filename="seriychik-${ad[1]}"`); h.set('access-control-allow-origin', 'https://web.telegram.org'); return new Response(r.body, { headers: h }); }
+      /* То же для картинок на других языках */
+      const lf = /^\/s\/get\/((?:l\/(?:en|de|fr)\/)?(?:(?:gif|msg|prem|promo)\/)?([a-z0-9]{2,12}(?:-l)?\.(?:jpg|mp4)))$/.exec(url.pathname);
+      if (lf) { const r = await env.ASSETS.fetch(new Request(`${env.PUBLIC_URL}/${lf[1]}`)); if (!r.ok) return new Response($t('Нет такого файла'), { status: 404 }); const h = new Headers(r.headers); h.set('content-disposition', `attachment; filename="seriychik-${lf[2]}"`); h.set('access-control-allow-origin', 'https://web.telegram.org'); return new Response(r.body, { headers: h }); }
       const pf = /^\/s\/post\/(?:(gif|msg|prem)-)?([a-z0-9]{2,12})\.(jpg|mp4)$/.exec(url.pathname);
-      if (pf) { const r = await env.ASSETS.fetch(new Request(`${env.PUBLIC_URL}/${pf[1] ? pf[1] + '/' : ''}${pf[2]}.${pf[3]}`)); if (!r.ok) return new Response('Нет такого файла', { status: 404 }); const h = new Headers(r.headers); h.set('content-disposition', `attachment; filename="seriychik-${pf[2]}.${pf[3]}"`); h.set('access-control-allow-origin', 'https://web.telegram.org'); return new Response(r.body, { headers: h }); }
+      if (pf) { const r = await env.ASSETS.fetch(new Request(`${env.PUBLIC_URL}/${pf[1] ? pf[1] + '/' : ''}${pf[2]}.${pf[3]}`)); if (!r.ok) return new Response($t('Нет такого файла'), { status: 404 }); const h = new Headers(r.headers); h.set('content-disposition', `attachment; filename="seriychik-${pf[2]}.${pf[3]}"`); h.set('access-control-allow-origin', 'https://web.telegram.org'); return new Response(r.body, { headers: h }); }
       const card = /^\/s\/([A-Za-z0-9]{20})\.jpg$/.exec(url.pathname);
       if (card) {
-        const r = await env.DB.prepare('SELECT data FROM cards WHERE id=?').bind(card[1]).first(); if (!r) return new Response('Карточка устарела', { status: 404 });
+        const r = await env.DB.prepare('SELECT data FROM cards WHERE id=?').bind(card[1]).first(); if (!r) return new Response($t('Карточка устарела'), { status: 404 });
         return new Response(new Uint8Array(r.data), { headers: { 'content-type': 'image/jpeg', 'cache-control': 'public, max-age=86400', 'x-content-type-options': 'nosniff', 'access-control-allow-origin': 'https://web.telegram.org', ...(url.searchParams.has('dl') && { 'content-disposition': 'attachment; filename="seriychik.jpg"' }) } });
       }
       const gift = /^\/g\/(\d{5,25}|[A-Za-z]{3,40}-\d{1,7})$/.exec(url.pathname);
       if (gift) {
-        const { giftFile } = await import('./gifts.js'), x = await giftFile(env, gift[1]); if (!x) return new Response('Нет такого подарка', { status: 404 });
+        const { giftFile } = await import('./gifts.js'), x = await giftFile(env, gift[1]); if (!x) return new Response($t('Нет такого подарка'), { status: 404 });
         return new Response(x.data, { headers: { 'content-type': x.type, 'cache-control': 'public, max-age=2592000, immutable', 'x-content-type-options': 'nosniff' } });
       }
-      const pic = /^\/b\/(lit|cup|ice|ash)-(\d{1,4})\.png$/.exec(url.pathname);
+      const pic = /^\/b\/(lit|cup|ice|ash)-(\d{1,4})(?:-(en|de|fr))?\.png$/.exec(url.pathname);
       if (pic && Number(pic[2]) <= 3660) {
         const store = globalThis.caches?.default, key = new Request(env.PUBLIC_URL + url.pathname), hit = await store?.match(key); if (hit) return hit;
-        const { banner } = await import('./promo.js'), res = new Response(await banner(env, pic[1], Number(pic[2])), { headers: { 'content-type': 'image/png', 'cache-control': 'public, max-age=604800', 'x-content-type-options': 'nosniff' } });
+        const { banner } = await import('./promo.js'), res = new Response(await speak(pic[3], () => banner(env, pic[1], Number(pic[2]))), { headers: { 'content-type': 'image/png', 'cache-control': 'public, max-age=604800', 'x-content-type-options': 'nosniff' } });
         if (store) later(store.put(key, res.clone())); return res;
       }
       /* Ссылка на профиль для соцсетей: карточка с превью ведёт в Telegram */
-      const prof = /^\/u\/([A-Za-z0-9]{10})$/.exec(url.pathname);
-      if (prof) {
-        const u = await bySlug(env, prof[1]); if (!u) return new Response('Профиль не найден', { status: 404, headers: { 'content-type': 'text/plain; charset=utf-8' } });
-        const name = esc(u.first_name), to = esc(await profileUrl(env, u)), t = `${name} держит огонёк в Seriychik`, d = 'Пишите друг другу каждый день, и он не погаснет';
-        return new Response(`<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${t}</title><meta property="og:title" content="${t}"><meta property="og:description" content="${d}"><meta property="og:image" content="${env.PUBLIC_URL}/og.jpg"><meta name="twitter:card" content="summary_large_image"><link rel="stylesheet" href="/style.css"></head><body><main class="empty"><img src="/flame-big.webp" alt="" style="width:min(70vw,300px)"><h1>${t}</h1><p class="dim">${d}</p><a class="btn" style="text-decoration:none" href="${to}">Открыть в Telegram</a></main></body></html>`, { headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'content-security-policy': "default-src 'self'; style-src 'self' 'unsafe-inline'" } });
-      }
+      if (url.pathname.startsWith('/u/')) return await speak(guess(req.headers.get('accept-language')), () => profile(env, url));
       if (url.pathname === '/health') {
         let error = null;
-        if (env.BOT_TOKEN && !(await meta(env, 'setup'))) { const r = await ensureSetup(env); if (r !== true) error = r || 'неизвестная ошибка'; }
+        if (env.BOT_TOKEN && !(await meta(env, 'setup'))) { const r = await ensureSetup(env); if (r !== true) error = r || $t('неизвестная ошибка'); }
         const b = await botInfo(env);
         return Response.json({ ok: !!env.BOT_TOKEN && !!b.username, token: !!env.BOT_TOKEN, bot: b.username || null, business_mode: !!b.biz, inline_mode: !!b.inline, main_app: !!b.app, error });
       }
       return env.ASSETS.fetch(req);
     } catch (e) {
       console.error(url.pathname, e.stack || e.message);
-      return Response.json({ error: 'Сбой на сервере. Попробуйте ещё раз.' }, { status: 500 });
+      return Response.json({ error: $t('Сбой на сервере. Попробуйте ещё раз.') }, { status: 500 });
     }
   },
   async scheduled(ev, env) {

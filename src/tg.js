@@ -1,3 +1,4 @@
+import { L as $t, form, lang, speakTo } from './lang.js';
 const enc = new TextEncoder();
 export const hex = b => [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
 export async function hmac(key, msg) {
@@ -19,7 +20,7 @@ export const rid = (n = 16) => {
   return s;
 };
 export const esc = s => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-export const days = n => { const a = n % 10, b = n % 100; return n + ' ' + (a === 1 && b !== 11 ? 'день' : a > 1 && a < 5 && (b < 12 || b > 14) ? 'дня' : 'дней'); };
+export const days = n => n + ' ' + form(n, $t('день'), $t('дня'), $t('дней'));
 
 export async function tg(env, method, body = {}) {
   for (let i = 0; ; i++) {
@@ -91,13 +92,14 @@ async function chain(env, tries) {
 async function forms(env, m, rows) {
   const { map } = await emojis(env), o = typeof m === 'object';
   const text = o ? basic(m.c.filter(x => typeof x === 'string').join('')) : m; if (o) rows = [...(m.alt || []), ...m.c.filter(Array.isArray).flat()];
-  const kb = x => ({ reply_markup: buttons(rows || [], x) }), html = o ? m.c.map(x => typeof x === 'string' ? x : inner(x)).join('') : rich(text), pic = o && m.img ? `<img src="${env.PUBLIC_URL}/${m.img.includes('.') ? m.img : `b/${m.img}.png`}"/>` : '';
+  const kb = x => ({ reply_markup: buttons(rows || [], x) }), html = o ? m.c.map(x => typeof x === 'string' ? x : inner(x)).join('') : rich(text), pic = o && m.img ? `<img src="${env.PUBLIC_URL}/${m.img.includes('.') ? m.img : `b/${m.img}${lang() === 'ru' ? '' : '-' + lang()}.png`}"/>` : '';
   const full = o ? {} : kb(map), r = x => ({ rich_message: { html: x } });
   return { map, kb, text, rich: [...(pic ? [{ ...r(pic + paint(html, map)), ...full }] : []), { ...r(paint(html, map)), ...full }, { ...r(o ? rich(text) : html), ...kb() }],
     plain: [...(Object.keys(map).length ? [map] : []), null].map(x => ({ text: paint(text, x || {}), parse_mode: 'HTML', link_preview_options: { is_disabled: true }, ...kb(x) })) };
 }
 /* Живая карточка (bubble.js) → Rich Message → обычный текст */
 export async function say(env, uid, m, rows) {
+  if (typeof m === 'function') return speakTo(env, uid, async () => { [m, rows] = await m(); return say(env, uid, m, rows); });
   const f = await forms(env, m, rows), tries = [];
   if (m.card) { const { bubble } = await import('./bubble.js'); tries.push(['sendWidget', { html: bubble(m.card), caption: paint(f.text, f.map), parse_mode: 'HTML', ...f.kb(f.map) }]); }
   tries.push(...f.rich.map(x => ['sendRichMessage', x]), ...f.plain.map(x => ['sendMessage', x]));

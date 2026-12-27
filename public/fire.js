@@ -1,9 +1,10 @@
+import { L as $t } from './lang.js';
 /* Две 3D-сцены: пламя, пока серия жива, и кубик льда с двумя фото, когда она прервалась.
    Обе крутятся пальцем, мышью и стрелками. */
 import { FLAME, ICE, FREE, FROZEN } from './shaders.js';
 import { TONES } from './tone.js';
 export { TONES };
-export const NAMES = { 3: 'Огонёк', 7: 'Золотое пламя', 14: 'Розовое пламя', 30: 'Алый костёр', 50: 'Белый жар', 100: 'Голубое пламя', 200: 'Медное пламя', 365: 'Фиолетовое пламя' };
+export const NAMES = { 3: $t('Огонёк'), 7: $t('Золотое пламя'), 14: $t('Розовое пламя'), 30: $t('Алый костёр'), 50: $t('Белый жар'), 100: $t('Голубое пламя'), 200: $t('Медное пламя'), 365: $t('Фиолетовое пламя') };
 /* От тени к свету. Медь горит зелёным, поэтому «Медное пламя» изумрудное */
 export const HUES = {
   3: ['#5c0002', '#d8300a', '#ff7a14', '#ffc62e', '#fff6cc'], 7: ['#5a2a00', '#c87405', '#ffb31a', '#ffe063', '#fffbe0'], 14: ['#5a0030', '#d01470', '#ff4fa0', '#ff9fcb', '#fff0f7'], 30: ['#3a0008', '#a00014', '#ee1c2a', '#ff6a5a', '#ffe2d8'],
@@ -131,7 +132,7 @@ function flameSpots() {
   return spots;
 }
 const fireScene = {
-  label: 'Огонёк. Вращается пальцем', fallback: icon('still'), fs: FLAME, value: 'lit', start: 0, F: .24, HOME: .06, TURN: -.30, star: ['255,240,190', '255,190,90', '255,120,40'], big: [.74, .90, .07], small: .055, shine: v => ss(.35, .9, v), spots: flameSpots(),
+  label: $t('Огонёк. Вращается пальцем'), fallback: icon('still'), fs: FLAME, value: 'lit', start: 0, F: .24, HOME: .06, TURN: -.30, star: ['255,240,190', '255,190,90', '255,120,40'], big: [.74, .90, .07], small: .055, shine: v => ss(.35, .9, v), spots: flameSpots(),
   async load() {
     const img = new Image(); img.src = '/flame-glow.jpg';
     const [b] = await Promise.all([fetch('/flame.bin').then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); }), img.decode()]);
@@ -161,15 +162,15 @@ function mist(g2,t,W){for(let i=0;i<22;i++){const a=i*2.399,life=((t*.075+i*.618
     g2.globalAlpha=.75*Math.sin(Math.PI*l)*Math.pow(.5+.5*Math.sin(t*2.3+i*2),2);g2.fillStyle='#e9f7ff';g2.beginPath();g2.arc(x*W,y*W,W*.0022*(1+i%3*.5),0,7);g2.fill()}
   g2.globalAlpha=1}
 const iceScene = {
-  label: 'Кубик льда с вашими фотографиями. Вращается пальцем', fallback: '<div class="still iced">🧊</div>', fs: ICE, value: 'cold', start: 0, still: true, F: .226, HOME: .20, TURN: -.28, star: ['235,250,255', '150,220,255', '110,200,255'], big: [.80, .95, .055], small: .034, shine: () => 1, spots: iceSpots(),
+  label: $t('Кубик льда с вашими фотографиями. Вращается пальцем'), fallback: '<div class="still iced">🧊</div>', fs: ICE, value: 'cold', start: 0, still: true, F: .226, HOME: .20, TURN: -.28, star: ['235,250,255', '150,220,255', '110,200,255'], big: [.80, .95, .055], small: .034, shine: () => 1, spots: iceSpots(),
   air: (g2, t, W) => mist(g2, calm ? 3 : t, W), async load() {},
   textures(gl, tex, src) { tex(0, 'pic', true); if (src()) this.upload(gl, src()); else gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([90, 130, 160, 255])); },
   upload(gl, c) { gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, c); gl.generateMipmap(gl.TEXTURE_2D); }
 };
 /* Награды: те же сцены, но с палитрой. Жест приходит снаружи, от плитки в сетке */
 const load = async () => { if (!sdf) await fireScene.load(); };
-const freeScene = { ...fireScene, label: 'Награда. Вращается пальцем', fs: FREE, star: ['255,255,255', '255,255,255', '255,255,255'], hue: true, remote: true, wrap: true, start: 1, TURN: -.30, load, still: false };
-const frozenScene = { ...iceScene, label: 'Огонёк во льду. Вращается пальцем', fs: FROZEN, low: .75, hue: true, remote: true, wrap: true, start: .55, load, textures(gl, tex) { fireScene.textures(gl, tex); } };
+const freeScene = { ...fireScene, label: $t('Награда. Вращается пальцем'), fs: FREE, star: ['255,255,255', '255,255,255', '255,255,255'], hue: true, remote: true, wrap: true, start: 1, TURN: -.30, load, still: false };
+const frozenScene = { ...iceScene, label: $t('Огонёк во льду. Вращается пальцем'), fs: FROZEN, low: .75, hue: true, remote: true, wrap: true, start: .55, load, textures(gl, tex) { fireScene.textures(gl, tex); } };
 let W, Z;
 export const awardScene = free => free ? W ||= make(freeScene) : Z ||= make(frozenScene);
 /* Стеклянная ёлка: крутится свободно и остаётся там, где её оставили */
@@ -182,7 +183,7 @@ const treeSpots = () => [...[1, -1].map(z => ({ p: [-.075 * z, .955, z * .085], 
 let X;
 export async function treeScene() {
   TREE ||= (await import('./tree-shader.js')).TREE;
-  return X ||= make({ label: 'Новогодняя 3D-ёлка. Вращается пальцем', fallback: '<div class="still iced">🎄</div>', fs: TREE, value: 'none', start: 1, free: true, low: .82, F: .190, HOME: .15, TURN: 0, star: ['255,255,235', '255,240,170', '255,225,120'], big: [.74, .90, .034], small: .05, shine: () => 1, spots: treeSpots(), async load() {},
+  return X ||= make({ label: $t('Новогодняя 3D-ёлка. Вращается пальцем'), fallback: '<div class="still iced">🎄</div>', fs: TREE, value: 'none', start: 1, free: true, low: .82, F: .190, HOME: .15, TURN: 0, star: ['255,255,235', '255,240,170', '255,225,120'], big: [.74, .90, .034], small: .05, shine: () => 1, spots: treeSpots(), async load() {},
     textures(gl, tex, src, prog) { gl.uniform4fv(gl.getUniformLocation(prog, 'lamp'), LAMP.flat()); } });
 }
 /* По одной сцене на приложение: при смене экрана они переезжают на новое место */
@@ -205,9 +206,9 @@ function smoke(g, m, t, W, proj, from = [[[.14, .90, 0], 34, .11, .055, .040, 0]
 }
 const KID = { fallback: '<img class="still" src="/kid.webp" alt="">', start: 1, HOME: .05, TURN: -.10, big: [1, 2, 0], shine: () => 1 };
 const kids = {
-  live: () => ({ ...KID, ...kidTex('live'), label: 'Огонёк с глазами. Вращается пальцем', value: 'lit', F: .196, small: .055, star: ['255,240,190', '255,190,90', '255,120,40'], spots: kidSpots([[-.02, .72, .10], [-.40, .10, .30], [.50, .36, .10], [.62, -.22, .12], [-.62, -.60, .10], [.64, -.66, .12], [-.30, -.80, .30], [.28, -.84, .30], [.31, .42, .07]]),
+  live: () => ({ ...KID, ...kidTex('live'), label: $t('Огонёк с глазами. Вращается пальцем'), value: 'lit', F: .196, small: .055, star: ['255,240,190', '255,190,90', '255,120,40'], spots: kidSpots([[-.02, .72, .10], [-.40, .10, .30], [.50, .36, .10], [.62, -.22, .12], [-.62, -.60, .10], [.64, -.66, .12], [-.30, -.80, .30], [.28, -.84, .30], [.31, .42, .07]]),
     wink(t) { const b = t % 4.3, q = b < .32 ? b : b > .5 && b < .8 && (t / 4.3 | 0) % 3 === 1 ? b - .5 : 9; return q > .32 ? 0 : Math.sin(Math.PI * q / .32); } }),
-  sad: () => ({ ...KID, fallback: '<img class="still" src="/kid-out.webp" alt="">', ...kidTex('sad'), label: 'Потухающий огонёк. Вращается пальцем', value: 'none', F: .212, dy: .09, small: .018, star: ['255,255,255', '225,228,240', '200,205,220'], spots: kidSpots([[.02, .62, .08], [-.52, .02, .10], [.55, -.55, .12], [-.10, -.88, .30], [.40, .40, .10]]), back: smoke,
+  sad: () => ({ ...KID, fallback: '<img class="still" src="/kid-out.webp" alt="">', ...kidTex('sad'), label: $t('Потухающий огонёк. Вращается пальцем'), value: 'none', F: .212, dy: .09, small: .018, star: ['255,255,255', '225,228,240', '200,205,220'], spots: kidSpots([[.02, .62, .08], [-.52, .02, .10], [.55, -.55, .12], [-.10, -.88, .30], [.40, .40, .10]]), back: smoke,
     wink(t) { const b = t % 5.2; return b > .95 ? 0 : Math.pow(Math.sin(Math.PI * b / .95), .7); } }) };
 const KS = {};
 /* Значок «Горит с 2026» из артефакта: огонёк, стеклянная линза, гирлянда и лента. Объём огонька тот же, что у Серийчика */
@@ -223,7 +224,7 @@ function lamps(g, t, W, m, proj) {
 let HN;
 export function hornScene() {
   const k = kids.live(), tx = kidTex('live');
-  return HN ||= make({ ...k, label: 'Серийчик в стеклянных рожках. Вращается пальцем', fallback: '<img class="still" src="/map/g-horns.webp" alt="">', value: 'none', F: .212, TURN: -.16, wrap: true, small: .042,
+  return HN ||= make({ ...k, label: $t('Серийчик в стеклянных рожках. Вращается пальцем'), fallback: '<img class="still" src="/map/g-horns.webp" alt="">', value: 'none', F: .212, TURN: -.16, wrap: true, small: .042,
     spots: [[-.42, -.10, .30], [.62, -.22, .12], [-.62, -.60, .10], [.28, -.84, .30], [.47, 1.02, .22], [-.70, .74, .24]].map(([x, y, z], i) => ({ p: [x, y, z], n: [x * .3, y * .15, 1], ph: i * 2.3 })),
     async load() { const [s] = await Promise.all([import('./horns-shader.js'), tx.load()]); this.fs = s.HORNS; },
     textures(gl, tex, src, prog) { tx.textures(gl, tex); gl.uniform1f(gl.getUniformLocation(prog, 'FOV'), this.F); gl.uniform1f(gl.getUniformLocation(prog, 'solo'), 0); } });
@@ -232,7 +233,7 @@ export function hornScene() {
 let SD;
 export function shieldScene() {
   const k = kids.live(), tx = kidTex('live');
-  return SD ||= make({ ...k, label: 'Серийчик в очках на стеклянном щите. Вращается пальцем', fallback: '<img class="still" src="/map/g-shield.webp" alt="">', value: 'none', F: .222, HOME: .04, TURN: -.12, wrap: true, small: .042,
+  return SD ||= make({ ...k, label: $t('Серийчик в очках на стеклянном щите. Вращается пальцем'), fallback: '<img class="still" src="/map/g-shield.webp" alt="">', value: 'none', F: .222, HOME: .04, TURN: -.12, wrap: true, small: .042,
     spots: [[-.80, .74, -.17], [.82, .20, -.17], [.02, -1.14, -.17], [-.42, -.42, .30], [.42, -.52, .30]].map(([x, y, z], i) => ({ p: [x, y, z], n: [x * .3, y * .15, 1], ph: i * 2.3 })), wink: () => 0,
     async load() { const [s] = await Promise.all([import('./shield-shader.js'), tx.load()]); this.fs = s.SHIELD; },
     textures(gl, tex, src, prog) { tx.textures(gl, tex); gl.uniform1f(gl.getUniformLocation(prog, 'FOV'), this.F); } });
@@ -240,14 +241,14 @@ export function shieldScene() {
 /* Стеклянный знак «вход закрыт» */
 let BN;
 export function banScene() {
-  return BN ||= make({ label: 'Стеклянный знак «вход закрыт». Вращается пальцем', fallback: '<img class="still" src="/map/g-ban.webp" alt="">', value: 'none', start: 1, F: .186, HOME: .05, TURN: -.16, wrap: true, star: ['255,235,230', '255,150,130', '255,70,60'], big: [1, 2, 0], small: .05, shine: () => 1,
+  return BN ||= make({ label: $t('Стеклянный знак «вход закрыт». Вращается пальцем'), fallback: '<img class="still" src="/map/g-ban.webp" alt="">', value: 'none', start: 1, F: .186, HOME: .05, TURN: -.16, wrap: true, star: ['255,235,230', '255,150,130', '255,70,60'], big: [1, 2, 0], small: .05, shine: () => 1,
     spots: [[-.56, .60, .20], [.80, .10, .20], [.10, -.80, .20], [-.80, -.18, .20], [.24, -.20, .20]].map(([x, y, z], i) => ({ p: [x, y, z], n: [x * .3, y * .15, 1], ph: i * 2.3 })),
     async load() { this.fs = (await import('./ban-shader.js')).BAN; }, textures(gl, tex, src, prog) { gl.uniform1f(gl.getUniformLocation(prog, 'FOV'), this.F); } });
 }
 let BG;
 export function badgeScene() {
   const k = kids.live(), tx = kidTex('live');
-  return BG ||= make({ ...k, label: 'Значок «Горит с 2026». Вращается пальцем', fallback: '<img class="still" src="/map/g-y26.webp" alt="">', value: 'none', F: .208, HOME: .06, TURN: -.22, wrap: true, small: .042, air: lamps,
+  return BG ||= make({ ...k, label: $t('Значок «Горит с 2026». Вращается пальцем'), fallback: '<img class="still" src="/map/g-y26.webp" alt="">', value: 'none', F: .208, HOME: .06, TURN: -.22, wrap: true, small: .042, air: lamps,
     spots: [[-.27, .29, .36], [-.42, -.17, .24], [.20, -.35, .40], [.30, .42, .27], [-.70, .68, .09], [.78, -.60, .21]].map(([x, y, z]) => ({ p: [x, y, z], n: [x * .3, y * .2, 1], ph: x * 9 + y * 5 })),
     async load() {
       const [s, b] = await Promise.all([import('./badge-shader.js'), fetch('/badge-dig.bin').then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); }), tx.load()]);
@@ -261,7 +262,7 @@ const mixc = (a, b, k) => a.map((v, i) => v + (b[i] - v) * k), COAL = [.045, .04
 const hoodPal = k => PAL[k] ||= k === 'fire' ? ['#0c090e', '#1a0c11', '#5c1408', '#cd3404', '#fa680a', '#ff9e1c', '#ffcd46', '#ffeb96'].flatMap(rgb) : (c => [mixc(COAL, c, .02), mixc(COAL, c, .07), mixc(COAL, c, .30), mixc(COAL, c, .76), c, mixc(c, SNOW, .34), mixc(c, SNOW, .64), mixc(c, SNOW, .88)].flat())(rgb(TONES[k][4]));
 async function hoodScene() {
   const { HOOD } = await import('./hood-shader.js');
-  return HD ||= make({ label: 'Серийчик в худи. Вращается пальцем', fallback: '<img class="still" src="/hood.webp" alt="">', fs: HOOD, value: 'lit', start: 1, F: .192, HOME: .04, TURN: 0, star: ['255,240,190', '255,190,90', '255,120,40'], big: [1, 2, 0], small: 0, shine: () => 0, spots: [], low: .9,
+  return HD ||= make({ label: $t('Серийчик в худи. Вращается пальцем'), fallback: '<img class="still" src="/hood.webp" alt="">', fs: HOOD, value: 'lit', start: 1, F: .192, HOME: .04, TURN: 0, star: ['255,240,190', '255,190,90', '255,120,40'], big: [1, 2, 0], small: 0, shine: () => 0, spots: [], low: .9,
     async load() {
       const im = n => { const i = new Image(); i.src = `/${n}.webp`; return i.decode().then(() => i); }, [b, a, c] = await Promise.all([fetch('/hood.bin').then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); }), im('hood-pic'), im('hood-icon')]);
       const d = new DataView(b); this.geo = new Float32Array(b.byteLength / 2); for (let i = 0; i < this.geo.length; i++) this.geo[i] = d.getInt16(i * 2, true) / (i % 2 ? 8000 : 20000); this.pics = [a, c];
