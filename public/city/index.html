@@ -79,6 +79,8 @@ button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:poin
 #turn{display:none;position:fixed;inset:0;z-index:60;background:#17131a;padding:calc(24px + var(--st)) 28px calc(24px + var(--sb));flex-direction:column;align-items:center;justify-content:center;text-align:center}@media(orientation:portrait) and (pointer:coarse){#turn{display:flex}}
 #turn .ph{display:grid;place-items:center;width:min(84vw,340px);aspect-ratio:1;margin-bottom:22px}#turn img{height:min(84vw,340px);animation:turn 3.6s cubic-bezier(.6,0,.2,1) infinite}@keyframes turn{0%,18%{transform:none;opacity:1}48%,90%{transform:rotate(90deg);opacity:1}100%{transform:rotate(90deg);opacity:0}}#turn b{font-size:27px;font-weight:900;line-height:1.1}#turn p{margin:10px 0 0;max-width:30ch;font-size:16.5px;color:var(--dim)}#turn small{margin-top:14px;max-width:32ch;font-size:14px;color:var(--dim)}
 @media(prefers-reduced-motion:reduce){#turn img{transform:rotate(90deg)}}
+.ms{overflow:auto;border-radius:18px;width:min(78vw,900px);height:calc(var(--vh,600px) - 118px);-webkit-overflow-scrolling:touch;touch-action:pan-x pan-y}.low .ms{height:calc(var(--vh,390px) - 78px)}#panel .ms .mp{width:1180px;height:auto;max-width:none;aspect-ratio:620/545;border-radius:0}
+.low #who{max-width:50%}
 </style>
 </head>
 <body>

@@ -33,7 +33,7 @@ export function place(scene, b, U) {
     for (const n in by) MODELS[n].forEach((e, j) => { const g = geom(n, j).clone(), l = by[n]; g.setAttribute('iL', new THREE.InstancedBufferAttribute(Float32Array.from(l, q => q.lit ? 1 : 0), 1)); const m = new THREE.InstancedMesh(g, fmat(e, U), l.length); l.forEach((q, i) => { m.setMatrixAt(i, q.m); if (l.some(z => z.tint)) m.setColorAt(i, k.set(q.tint || '#fff')); }); m.computeBoundingSphere(); m.boundingSphere.radius += 3; m.castShadow = !r.in; m.receiveShadow = true; G.add(m); });
     scene.add(G); out.push({ G, r });
   }
-  return (x, z, far) => { for (const { G, r } of out) { const d = Math.hypot(Math.max(r.x0 - x, 0, x - r.x1), Math.max(r.z0 - z, 0, z - r.z1)); G.visible = d < (r.in ? 24 : 70) * far; } };
+  return (x, z, far) => { for (const { G, r } of out) { const d = Math.hypot(Math.max(r.x0 - x, 0, x - r.x1), Math.max(r.z0 - z, 0, z - r.z1)); G.visible = d < (r.in ? 15 : 48) * far; if (!r.in) { const s = d < 9; if (s !== G.userData.s) { G.userData.s = s; for (const m of G.children) m.castShadow = s; } } } };
 }
 /* ---------- техника: машины, поезд, лодки ---------- */
 const TY = { sedan: { wz: [1.40, -1.36], wx: .79, r: .335, d: [.92, -.255, -1.12], y: [.33, .98], belt: 1.0 }, suv: { wz: [1.38, -1.36], wx: .82, r: .38, d: [.82, -.175, -1.10], y: [.36, 1.10] }, sport: { wz: [1.36, -1.26], wx: .82, r: .345, d: [.86, -.42, 9], y: [.30, .84] }, van: { wz: [1.72, -1.62], wx: .87, r: .36, d: [1.62, .48, -.9], y: [.36, 2.15] } };

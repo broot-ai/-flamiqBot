@@ -148,11 +148,11 @@ export class City {
     if (typeof raw !== 'string' || raw.length > 1200) return; const m = J(raw, null); if (!Array.isArray(m)) return; const f = { g: 'arcade', p: 'pos', c: 'say', e: 'emote', w: 'wear', i: 'item', s: 'spark', b: 'buy', k: 'car', r: 'join', h: 'hit', a: 'as', x: 'report', z: 'mod', d: 'duo' }[m[0]]; if (f) await this[f](p, m, now); if (!this.timer) this.start();
   }
   pos(p, [, x, y, z, yaw, mode, ex = 0, ex2 = 0], now) {
-    if (!num(x, -260, 300) || !num(y, -6, 90) || !num(z, -260, 260) || !num(yaw, -7, 7) || !Number.isInteger(mode) || mode < 0 || mode > 8 || !num(ex, -200, 200) || !num(ex2, -200, 200)) return;
+    if (!num(x, -480, 340) || !num(y, -6, 110) || !num(z, -510, 310) || !num(yaw, -7, 7) || !Number.isInteger(mode) || mode < 0 || mode > 8 || !num(ex, -200, 200) || !num(ex2, -200, 200)) return;
     const q = [r2(x), r2(y), r2(z), r2(yaw), mode, r2(ex), r2(ex2)], dt = Math.min(5, (now - (p.pt || now)) / 1000); if (p.p) { const jump = dist(p.p, q); if (jump > 30 * dt + 9) p.tp = now; } else p.tp = now;
     p.p = q; p.pt = now; p.up = 1; p.moved = now;
     if (mode === 5) { const c = this.cars[ex | 0]; if (c?.d === p.id) { if (c.p && c.x !== undefined) { c.run = (c.run || 0) + Math.min(6, Math.hypot(x - c.x, z - c.z)); if (c.run > 60 && !c.told) { c.told = 1; this.quest(p, 'ride'); const o = this.P.get(c.p); if (o) this.quest(o, 'ride'); } } Object.assign(c, { x: q[0], z: q[2], y: q[1], yaw: q[3] }); } }
-    const bx = Math.round(x / 52), bz = Math.round(z / 52); if (Math.abs(bx) < 3 && Math.abs(bz) < 3 && Math.abs(x - bx * 52) < 21 && Math.abs(z - bz * 52) < 21) { const k = bx + ':' + bz; if (!p.seenZ.has(k)) { p.seenZ.add(k); if (p.seenZ.size > 1) this.quest(p, 'visit'); } }
+    const bx = Math.round(x / 52), bz = Math.round(z / 52); if (bx > -7 && bx < 3 && bz > -7 && bz < 3 && Math.abs(x - bx * 52) < 21 && Math.abs(z - bz * 52) < 21) { const k = bx + ':' + bz; if (!p.seenZ.has(k)) { p.seenZ.add(k); if (p.seenZ.size > 1) this.quest(p, 'visit'); } }
   }
   async say(p, [, raw, near], now) {
     if (p.mute > now) return this.note(p, `Вам закрыли чат ещё на ${Math.ceil((p.mute - now) / 6e4)} мин.`); const c = check(raw, [...this.P.values()].map(x => x.nick).filter(Boolean)); if (!c.s) return c.no && this.note(p, c.no);
@@ -184,7 +184,7 @@ export class City {
   async quest(p, k, n = 1) { const r = await this.prog(p), q = await questState(r, this.now()); if (!questsOf(q.d).includes(k)) return; const of = QUESTS[k][1]; q.n[k] = Math.min(of, (q.n[k] || 0) + n); p.dirty = 1; if (q.n[k] >= of && !q.paid.includes(k)) { q.paid.push(k); this.send(p, { t: 'done', k, s: QUESTS[k][0], pay: PAY }); this.money(p, PAY); } this.send(p, { t: 'q', q: questView(q) }); }
   /* Машины общие: один за рулём, второй рядом. seat: 1 руль, 2 место рядом, 0 выйти */
   car(p, [, i, seat, at]) {
-    if (!Number.isInteger(i) || i < 0 || i > 60) return; const mine = Object.entries(this.cars).filter(([, c]) => c.d === p.id || c.p === p.id); for (const [k, c] of mine) { if (c.d === p.id) c.d = 0; if (c.p === p.id) { c.p = 0; } c.run = 0; c.told = 0; this.all({ t: 'k', i: +k, c }); }
+    if (!Number.isInteger(i) || i < 0 || i > 120) return; const mine = Object.entries(this.cars).filter(([, c]) => c.d === p.id || c.p === p.id); for (const [k, c] of mine) { if (c.d === p.id) c.d = 0; if (c.p === p.id) { c.p = 0; } c.run = 0; c.told = 0; this.all({ t: 'k', i: +k, c }); }
     if (!seat) return; const c = this.cars[i] ||= { d: 0, p: 0 }, k = seat === 1 ? 'd' : 'p', busy = this.round?.who.has(p.id) && this.round.st !== 'wait'; if (c[k] && this.P.has(c[k]) || busy || seat === 2 && !c.d) return this.send(p, { t: 'k', i, c, no: 1 });
     c[k] = p.id; if (seat === 1 && Array.isArray(at) && c.x === undefined && at.length === 3 && at.every(v => num(v, -260, 300))) Object.assign(c, { x: at[0], z: at[1], yaw: at[2], y: 0 }); c.run = 0; c.told = 0; this.all({ t: 'k', i, c });
   }
