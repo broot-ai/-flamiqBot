@@ -33,10 +33,14 @@ async function grow(env, key, { main, alt, dir, list, type, title, ext }) {
 }
 /* Отдельный набор: Серийчик в худи во весь квадрат. Рисунок векторный, поэтому чёткий при любом увеличении */
 export const HOODS = [['fire', '🔥'], ['blue', '💙'], ['gold', '💛'], ['red', '❤️'], ['pink', '🩷'], ['violet', '💜'], ['mint', '🩵'], ['green', '💚'], ['burg', '🍒']];
+/* Белый силуэт огонька: просто форма, без стекла и цвета */
+export const WHITE = [['white', '🤍']];
 export async function ensureHoods(env) {
   if (!env.ASSETS) return; const bot = (await botInfo(env)).username; if (!bot) return;
-  if (!await meta(env, 'hoodemo')) await put(env, 'hoodemo', { name: `seriychik_hood_by_${bot}`, base: 0, n: 0 });
-  const r = await grow(env, 'hoodemo', { dir: 'hood', list: HOODS, type: 'custom_emoji', title: `Серийчик в худи @${bot}`, ext: 'tgs' }); if (r) await r.save({ done: true });
+  for (const [key, name, list, title] of [['hoodemo', 'seriychik_hood', HOODS, 'Серийчик в худи'], ['whiteemo', 'seriychik_white', WHITE, 'Белый огонёк']]) {
+    if (!await meta(env, key)) await put(env, key, { name: `${name}_by_${bot}`, base: 0, n: 0 });
+    const r = await grow(env, key, { dir: 'hood', list, type: 'custom_emoji', title: `${title} @${bot}`, ext: 'tgs' }); if (r) await r.save({ done: true });
+  }
 }
 /* Бота переименовали: заголовки наборов и имя должны совпадать с новым. Адреса наборов Telegram менять не даёт */
 export async function ensureNames(env) {
