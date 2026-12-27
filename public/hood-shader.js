@@ -17,7 +17,7 @@ float cap2(vec2 p,vec2 a,vec2 b){vec2 v=b-a;return length(p-a-v*clamp(dot(p-a,v)
 vec3 breathe(vec3 p){float s=1.+.009*sin(A*2.);p.y=-1.02+(p.y+1.02)/s;p.xz*=1.-.008*sin(A*2.);return p;}
 vec2 headPx(vec3 p){                          // точка -> пиксель рисунка головы
   vec2 v=vec2(.071,-.08); p.xy-=vec2(0.,.010*sin(A*2.-.6)); p.xy=v+R(radians(2.8*sin(A+.4)))*(p.xy-v);
-  vec2 q=C0+vec2(p.x,-p.y)*K; if(q.x>868.&&q.y<250.)q.y+=9.*sin(A*2.+1.);
+  vec2 q=C0+vec2(p.x,-p.y)*K; q.y+=9.*sin(A*2.+1.)*smoothstep(858.,886.,q.x)*smoothstep(266.,236.,q.y);
   float h=clamp((470.-q.y)/420.,0.,1.1),w=pow(h,1.5); float z=p.z*2.;
   q+=w*vec2(16.*sin(A*3.+q.y*.016+z)+7.*sin(A*5.-q.y*.028+1.),9.*sin(A*4.)+6.*sin(A*3.+q.x*.012));
   q.x+=smoothstep(880.,1000.,q.x)*clamp((650.-q.y)/200.,0.,1.)*4.*sin(A*4.+q.y*.03); return q;}
@@ -128,7 +128,7 @@ void main(){
     col=fab(hood,nv,rot*p,f,ao);
     // значок на груди
     vec3 bp=breathe(p); if(bp.z>.12){vec2 c=(C0+vec2(bp.x,-bp.y)*K-vec2(490.,720.))/vec2(230.,210.); float gl=exp(-dot(bp.xy-vec2(.009,-.389),bp.xy-vec2(.009,-.389))*50.);col+=F[3]*gl*.26*(1.+.35*sin(A*2.));
-      if(c.x>0.&&c.x<1.&&c.y>0.&&c.y<1.){vec4 k=texture(icon,c);float y=dot(k.rgb,vec3(.25,.65,.1));vec3 m=fire(.42+y*.60);float nr=1.-smoothstep(.34,.66,distance(hood,F[4]));m=mix(m,mix(F[6],vec3(1.),.35+.6*y),nr*.94);col=mix(col,m*(.90+.10*nv.z)*(1.+.1*sin(A*2.)),k.a);}}
+      if(c.x>0.&&c.x<1.&&c.y>0.&&c.y<1.){vec4 k=textureLod(icon,c,clamp(log2(px*560.),0.,4.));float y=dot(k.rgb,vec3(.25,.65,.1));vec3 m=fire(.42+y*.60);float nr=1.-smoothstep(.34,.66,distance(hood,F[4]));m=mix(m,mix(F[6],vec3(1.),.35+.6*y),nr*.94);col=mix(col,m*(.90+.10*nv.z)*(1.+.1*sin(A*2.)),k.a);}}
   }else if(id==3.){col=fab(mix(hood*1.12,vec3(.5),.08),nv,rot*p,f,ao);}
   else col=mix(F[5],F[6],.35*pow(f,2.))*(.92+.12*f);
   col=clamp(col,0.,1.); col=mix(vec3(dot(col,vec3(.42,.48,.10)))*vec3(.80,.81,.86),col,.06+.94*lit); o=vec4(col*al,al)+halo*(1.-al);
