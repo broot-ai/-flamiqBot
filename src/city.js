@@ -5,7 +5,7 @@ import * as E from './engine.js';
 import { isAdmin, isOwner } from './userbot.js';
 import { check, mask, plain } from './cityword.js';
 import { SPOTS, SPARKS, LAND } from './citymap.js';
-import { ITEMS, CLASSIC, HIDDEN, GRANTED, SLOT, FIRE, EMO, FREE, GAMES, ORDER, ZONES, RACES, RING, MASKS, QUESTS, questsOf, PAY, VARSITY, PLATES, cityDay, cityHour } from '../public/city/js/play.js';
+import { ITEMS, CLASSIC, HIDDEN, GRANTED, SLOT, FIRE, EMO, FREE, GAMES, ORDER, ZONES, RACES, RING, MASKS, QUESTS, questsOf, PAY, VARSITY, PLATES, cityDay, cityHour, cleanStyle } from '../public/city/js/play.js';
 
 export const FULL = 20, ROOMS = 3;
 /* Потолок на сутки: примерно 40% бесплатной нормы Cloudflare. Остальное всегда остаётся боту */
@@ -28,7 +28,7 @@ export async function row(env, uid, make) {
 /* Надеть можно только найденное */
 export function cleanLook(l, items) {
   const on = {}; for (const [s, id] of Object.entries(l?.on || {})) if (SLOT[id] === s && items.includes(id)) on[s] = id;
-  const all = CLASSIC.every(i => items.includes(i)); return { on, fire: all && FIRE.includes(l?.fire) ? l.fire : 'fire' };
+  const all = CLASSIC.every(i => items.includes(i)), c = cleanStyle(l?.c); return { on, fire: FIRE.includes(l?.fire) && (all || l.fire !== 'gold') ? l.fire : 'fire', ...(Object.keys(c).length && { c }) };
 }
 export const nameOf = (u, anon) => !anon && u.username ? '@' + u.username : mask(plain(u.first_name, 20)) || 'Серийчик';
 async function questState(r, now = Date.now()) { const d = cityDay(now); if (r.quest.d !== d) r.quest = { d, n: {}, paid: [] }; return r.quest; }

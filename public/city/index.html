@@ -81,6 +81,9 @@ button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:poin
 @media(prefers-reduced-motion:reduce){#turn img{transform:rotate(90deg)}}
 .ms{overflow:auto;border-radius:18px;width:min(78vw,900px);height:calc(var(--vh,600px) - 118px);-webkit-overflow-scrolling:touch;touch-action:pan-x pan-y}.low .ms{height:calc(var(--vh,390px) - 78px)}#panel .ms .mp{width:1180px;height:auto;max-width:none;aspect-ratio:620/545;border-radius:0}
 .low #who{max-width:50%}
+#mt,#solo{position:absolute;left:50%;transform:translateX(-50%);top:calc(62px + var(--t));z-index:4;border-radius:22px;background:var(--hood);font-size:14.5px;box-shadow:0 3px 0 #0004}#mt{display:flex;align-items:center;gap:8px;padding:6px 6px 6px 16px;max-width:min(92%,620px)}#mt[hidden],#solo[hidden]{display:none}#mt b{color:var(--gold)}#mt{width:max-content;box-sizing:border-box}#mt button{flex:none;min-height:36px;padding:0 14px;border-radius:18px;background:var(--knit);white-space:nowrap}#mt button:first-of-type{background:var(--fire);color:#2a1206;font-weight:700}#solo{min-height:42px;padding:0 18px;font-weight:700}.chat #mt,.studio .hud,.studio #mt,.studio #tags,.studio #log,.studio #joy,.studio #toast,.studio #place,.studio #got,.studio #say{visibility:hidden}body:has(#rd:not([hidden])) #pers{display:none}
+#panel.stud{background:none;display:flex;justify-content:flex-end;align-items:stretch;padding:0;touch-action:none}#panel.stud[hidden]{display:none}#panel.stud .in{width:min(56%,520px);max-width:none;max-height:none;height:100%;margin:0;border-radius:26px 0 0 26px;padding:calc(12px + var(--t)) calc(16px + var(--r)) calc(12px + var(--b)) 18px;display:flex;flex-direction:column;gap:10px;box-sizing:border-box}.stud h2{margin:0 44px 0 0;font-size:21px}.tb{display:flex;gap:5px;flex-wrap:wrap}.tb button{min-height:36px;padding:0 10px;border-radius:18px;background:var(--knit);font-size:14px;font-weight:700}.tb .on,.pl.on{background:var(--gold);color:#2a1a06}.bd{flex:1;overflow:auto;display:flex;flex-wrap:wrap;gap:8px;align-content:flex-start;touch-action:pan-y}.bd p{margin:2px 0;color:var(--dim);font-size:14px;width:100%}.dots{display:flex;flex-wrap:wrap;gap:12px;width:100%;padding:4px}.dot{width:46px;height:46px;border-radius:50%;background:var(--c);box-shadow:inset 0 -4px 0 #0003}.dot.on{outline:4px solid var(--ink);outline-offset:3px}.dot.no{opacity:.3}.pl{min-height:44px;padding:0 16px;border-radius:22px;background:var(--knit);font-size:14.5px;font-weight:700}.th2{display:flex;align-items:center;gap:6px;padding-left:8px}.th2 .th{width:34px;height:34px}.sv{display:flex;gap:10px}.sv button{min-height:48px;border-radius:24px;padding:0 20px;background:var(--knit);font-weight:700;margin:0}.sv .big{flex:1;background:var(--fire);color:#2a1206}
+@media(max-aspect-ratio:1/1){#panel.stud{align-items:flex-end}#panel.stud .in{width:100%;height:56%;border-radius:26px 26px 0 0}}
 </style>
 </head>
 <body>
@@ -88,6 +91,7 @@ button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:poin
   <canvas id="c" aria-label="Город Серийчика"></canvas>
   <button id="mini" class="hud" aria-label="Открыть карту"><div id="heat"></div><canvas width="188" height="188"></canvas><span id="ht">Холодно</span></button>
   <div id="top" class="hud">
+    <button id="pers" class="chip" aria-label="Настроить персонажа"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="7" r="4.600"/><path d="M3 21c0-5 4-8 9-8s9 3 9 8z"/></svg><span>Мой вид</span></button>
     <button id="ward" class="chip" aria-label="Гардероб"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M9 3h6l6 5-2.500 4L17 11v10H7V11l-1.500 1L3 8z"/></svg><span id="nw">0 из 32</span></button>
     <div class="chip"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 2l5 10-5 10-5-10z"/></svg><span id="ns">0</span></div>
     <button id="todo" class="chip net-only" aria-label="Дела на сегодня"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.600" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6l2 2 3-4M4 14l2 2 3-4M13 7h7M13 15h7"/></svg><b></b></button>
@@ -95,6 +99,7 @@ button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:poin
   </div>
   <button id="talk" class="hud net-only" aria-label="Чат"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M5 3h14a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3h-7l-5.500 4.500V17H5a3 3 0 0 1-3-3V6a3 3 0 0 1 3-3z"/></svg><b hidden></b></button><div id="log"></div>
   <div id="rd" class="net-only" hidden></div><div id="mk" class="net-only" hidden></div><div id="rs" hidden></div>
+  <div id="mt" class="net-only" hidden></div><button id="solo" class="hud" hidden>Вы гуляете один. Выйти к людям</button>
   <div id="joy"><i></i></div>
   <button id="emo" class="hud" aria-label="Стикеры" hidden><svg viewBox="0 0 36 36"><circle cx="18" cy="18" r="15" fill="#ffc62e"/><path d="M9 16q3-5 6 0M21 16q3-5 6 0" fill="none" stroke="#2a1206" stroke-width="2.600" stroke-linecap="round"/><path d="M10 21h16a8 8 0 0 1-16 0z" fill="#2a1206"/></svg></button><div id="eg" hidden></div>
   <button id="act" class="hud" hidden><i>E</i><span></span></button>

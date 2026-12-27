@@ -5,6 +5,12 @@ export const HIDDEN = ['santa', 'chef', 'bowtie', 'ninja', 'medal', 'snorkel', '
 export const ITEMS = [...CLASSIC, ...HIDDEN], VARSITY = 40, GRANTED = ['goldhood', 'laurel', 'twin'];
 export const SLOT = { cap: 'head', shades: 'face', kicks: 'feet', phones: 'ears', scarf: 'neck', pack: 'back', helmet: 'head', tophat: 'head', cape: 'back', coat: 'body', ring: 'waist', pirate: 'head', skates: 'feet', varsity: 'body', wings: 'back', crown: 'head', santa: 'head', chef: 'head', bowtie: 'neck', ninja: 'face', medal: 'neck', snorkel: 'face', nightcap: 'head', fins: 'feet', propeller: 'head', aviator: 'face', halo: 'head', viking: 'head', jet: 'back', goldhood: 'body', laurel: 'head', twin: 'neck' };
 export const FIRE = ['fire', 'gold', 'red', 'pink', 'violet', 'blue', 'mint', 'green'];
+/* Внешность героя. Это бесплатно и с самого начала; золотое пламя — награда за первые 16 вещей */
+export const HOODS = { graphite: '#403c40', white: '#e9e5dc', red: '#c43a30', orange: '#e0762a', yellow: '#e0b02e', green: '#3f8a52', mint: '#4fb8a8', blue: '#2f6cb8', night: '#25324f', violet: '#7450b8', pink: '#e07aa4', brown: '#7a4e34' };
+export const ICONS = { fire: 'Огонёк', heart: 'Сердце', star: 'Звезда', bolt: 'Молния', smile: 'Улыбка', crown: 'Корона', moon: 'Луна', none: 'Без рисунка' };
+export const EYES = { std: 'Обычные', cool: 'Крутой', love: 'Влюблённый', five: 'Звёздный', wow: 'Удивлённый', angry: 'Сердитый', sleep: 'Сонный', yes: 'Подмигивает' };
+export const SIZES = { s: ['Малыш', .86], m: ['Обычный', 1], l: ['Большой', 1.13] };
+export const cleanStyle = c => { const o = {}; if (c && typeof c === 'object') for (const [k, L, d] of [['h', HOODS, 'graphite'], ['i', ICONS, 'fire'], ['e', EYES, 'std'], ['z', SIZES, 'm']]) if (typeof c[k] === 'string' && Object.hasOwn(L, c[k]) && c[k] !== d) o[k] = c[k]; return o; };
 /* Стикеры: первые десять есть у всех, остальные открываются за искры */
 export const EMO = [['hi', 'Привет'], ['lol', 'Ха-ха'], ['love', 'Люблю'], ['wow', 'Ого'], ['cry', 'Плачу'], ['angry', 'Злюсь'], ['yes', 'Да'], ['no', 'Нет'], ['come', 'За мной'], ['five', 'Дай пять'], ['cool', 'Круто', 25], ['dance', 'Танцую', 25], ['sleep', 'Сплю', 25], ['think', 'Думаю', 25], ['scared', 'Страшно', 25], ['party', 'Ура', 25]];
 export const FREE = EMO.filter(e => !e[2]).map(e => e[0]);

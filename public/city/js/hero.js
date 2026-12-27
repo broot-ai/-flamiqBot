@@ -1,4 +1,5 @@
 /* Серийчик: форма, материалы и живая походка. Ни одного готового движения: всё считается из скорости, прыжка и пружин */
+import { HOODS, SIZES } from './play.js';
 import * as THREE from './three.js';
 import { PARTS, DATA } from './body.js';
 
@@ -82,6 +83,10 @@ let FT; const faceTex = () => { if (!FT) { FT = new THREE.CanvasTexture(faces())
 const POSE = { lol: (s, t) => [-.75 + .06 * Math.sin(t * 20), .12, -1.55], love: (s, t) => [-1.02, .02 + .05 * Math.sin(t * 5), -1.75], wow: s => [-1.55, .45, -1.75], cry: (s, t) => [-1.72 + .06 * Math.sin(t * 9 + s), .10, -1.5], angry: (s, t) => [-.1 + .10 * Math.sin(t * 26 + s), .85, -1.1], yes: s => s < 0 ? [-1.55, .05, -.25] : [-.1, .5, -.5], no: (s, t) => [-1.0, .0 + .04 * Math.sin(t * 9), -1.65], come: (s, t) => s < 0 ? [-1.35 + .55 * Math.sin(t * 9), .15, -1.0 + .5 * Math.sin(t * 9)] : [-.1, .45, -.4], five: s => s < 0 ? [-2.55, .12, -.10] : [-.15, .5, -.5], cool: s => [-.55, .75, -1.55], sleep: s => [-.15, .10, -.2], think: s => s < 0 ? [-1.35, .02, -1.95] : [-.95, .02, -1.5], scared: (s, t) => [-1.5 + .06 * Math.sin(t * 50), .10, -1.7], party: (s, t) => [-.15, 2.6 + .22 * Math.sin(t * 14 + s), -.2] };
 const HEADT = { yes: t => [.18 * Math.sin(t * 10), 0, 0], no: t => [0, .38 * Math.sin(t * 9), 0], sleep: t => [.30 + .04 * Math.sin(t * 2), 0, .16], think: () => [-.12, .15, .14], cry: t => [.22, 0, .06 * Math.sin(t * 6)], lol: t => [-.22 + .05 * Math.sin(t * 20), 0, 0], love: t => [0, 0, .14 * Math.sin(t * 4)], angry: t => [.12, 0, .03 * Math.sin(t * 28)], cool: () => [-.08, .18, -.08], wow: () => [-.15, 0, 0] };
 const HOP = { party: 9, lol: 16, five: 7, dance: 8, angry: 13 };
+/* Рисунки на худи */
+const IT = {}, iconGeo = () => { const g = new THREE.PlaneGeometry(.41, .375, 10, 8), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i); p.setZ(i, .372 - x * x * 1.05 + .05 * y - Math.max(0, y - .09) * -.55); } return g; };
+const SIGN = { heart: ['#ff4a78', 'M50 84C6 56 10 20 32 18c10 0 16 8 18 14 2-6 8-14 18-14 22 2 26 38-18 66z'], star: ['#ffd23a', 'M50 12l11 25 27 3-20 18 6 27-24-14-24 14 6-27-20-18 27-3z'], bolt: ['#ffe24a', 'M58 8L22 56h22l-8 36 40-52H53z'], crown: ['#ffc83a', 'M14 76L8 28l22 18 20-32 20 32 22-18-6 48z'], moon: ['#cfe0ff', 'M62 12a40 40 0 1 0 26 56A34 34 0 0 1 62 12z'] };
+export function iconTex(k) { if (IT[k]) return IT[k]; let t; if (k === 'fire') t = new THREE.TextureLoader().load('icon.png'); else { const c = document.createElement('canvas'); c.width = c.height = 256; const x = c.getContext('2d'); x.translate(48, 48); x.scale(1.6, 1.6); if (k === 'smile') { x.fillStyle = '#ffd23a'; x.beginPath(); x.arc(50, 50, 40, 0, 7); x.fill(); x.strokeStyle = '#2a1206'; x.lineWidth = 7; x.lineCap = 'round'; x.stroke(new Path2D('M30 46q6-12 13 0M57 46q6-12 13 0M28 60q22 24 44 0')); } else { x.fillStyle = SIGN[k][0]; x.fill(new Path2D(SIGN[k][1])); } t = new THREE.CanvasTexture(c); t.anisotropy = 4; } t.colorSpace = THREE.SRGBColorSpace; return IT[k] = t; }
 /* Водители и пассажиры: только голова и худи, все одним рисунком */
 export class Riders {
   constructor(scene, max = 60) { this.max = max; this.o = new THREE.Object3D(); this.P = ['fire', 'pink', 'blue'].map((f, i) => { const U = { uT: { value: i * 3 }, uHeat: { value: 0 }, uBlink: { value: 0 }, uMood: { value: 0 }, uFace: { value: -1 }, uHat: { value: 0 }, uSway: { value: new THREE.Vector2() }, F: { value: FIRES[f] } }, h = new THREE.InstancedMesh(part('head1'), fireMat('head', U), max), b = new THREE.InstancedMesh(part('torso1'), clothMat(['#403c40', '#2f4a5f', '#7a4a34'][i], U, 0), max); for (const m of [h, b]) { m.frustumCulled = false; m.count = 0; scene.add(m); } return { U, h, b, n: 0 }; }); }
@@ -103,7 +108,7 @@ export class Hero {
     /* Шнурки: два звена на пружинах. Значок на груди */
     if (!lod) {
       const cm = new THREE.MeshStandardMaterial({ color: '#6b666c', roughness: .8 }); this.cords = [1, -1].map(s => { const g = el(this.chest, s * .142, -.165, .352), c = pop(new THREE.CapsuleGeometry(.0135, .27, 3, 6).translate(0, -.15, 0), cm, false), t = pop(new THREE.CapsuleGeometry(.021, .035, 3, 8).translate(0, -.31, 0), cm, false), r = pop(new THREE.TorusGeometry(.023, .009, 6, 14), cm, false); g.add(c, t); r.position.copy(g.position).add(new THREE.Vector3(0, .012, -.004)); r.rotation.x = -.45; this.chest.add(r); this.cm = cm; return { g, x: new Spring(60, 5), z: new Spring(60, 5) }; });
-      const t = new THREE.TextureLoader().load('icon.png'); t.colorSpace = THREE.SRGBColorSpace; const ig = new THREE.PlaneGeometry(.41, .375, 10, 8), ip = ig.attributes.position; for (let i = 0; i < ip.count; i++) { const x = ip.getX(i), y = ip.getY(i); ip.setZ(i, .372 - x * x * 1.05 + .05 * y - Math.max(0, y - .09) * -.55); } this.icon = pop(ig, new THREE.MeshBasicMaterial({ map: t, transparent: true, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -2 }), false); this.icon.position.set(.009, -.41, 0); this.chest.add(this.icon);
+      this.icon = pop(iconGeo(), new THREE.MeshBasicMaterial({ map: iconTex('fire'), transparent: true, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -2 }), false); this.icon.position.set(.009, -.41, 0); this.chest.add(this.icon);
       /* Корона из фломастера, как на рисунке. Прячется, когда на голове шапка */
       const dm = new THREE.MeshBasicMaterial({ color: '#ffab2b', toneMapped: false }), line = (P, closed) => { const g = new THREE.Group(), n = P.length; for (let i = 0; i < n - (closed ? 0 : 1); i++) { const a = new THREE.Vector3(...P[i], 0), b = new THREE.Vector3(...P[(i + 1) % n], 0), m = pop(new THREE.CapsuleGeometry(.011, a.distanceTo(b), 2, 6), dm, false); m.position.copy(a).lerp(b, .5); m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), b.clone().sub(a).normalize()); g.add(m); } return g; };
       this.doodle = el(this.head, 0, .05, .05); this.dm = dm; const cr = line([[-.125, .028], [-.046, -.02], [-.023, .114], [.056, .019], [.099, .121], [.122, -.038], [-.05, -.113]], true); cr.position.set(-.42, .688, 0); this.doodle.add(cr, line([[-.616, .566], [-.546, .507]]), line([[-.636, .445], [-.573, .445]])); this.crown0 = cr;
@@ -112,7 +117,13 @@ export class Hero {
   }
   setFire(k) { this.U.F.value = FIRES[k] || FIRES.fire; if (this.dm) this.dm.color.copy(this.U.F.value[5]); }
   setHood(c) { for (const k of ['cloth', 'sleeve', 'plain']) this.mats[k].color.set(c); }
-  play(name, sec = 1.6) { this.U.uFace.value = -1; this.act = name; this.actT = sec; this.actL = sec; }
+  /* Внешность: цвет худи, рисунок на груди, глаза, рост */
+  setStyle(c = {}) {
+    this.baseHood = HOODS[c.h] || HOODS.graphite; if (!this.on.body) this.setHood(this.baseHood); this.big = SIZES[c.z]?.[1] || 1; const f = FACES.indexOf(c.e); this.face = f < 0 ? -1 : f; if (!this.act) this.U.uFace.value = this.face; const i = c.i || 'fire'; if (i === this.ic) return; this.ic = i;
+    if (!this.icon) { if (i === 'none') return; this.icon = pop(iconGeo(), new THREE.MeshBasicMaterial({ transparent: true, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -2 }), false); this.icon.position.set(.009, -.41, 0); this.chest.add(this.icon); }
+    this.icon.visible = i !== 'none'; if (i !== 'none') { this.icon.material.map = iconTex(i); this.icon.material.needsUpdate = true; }
+  }
+  play(name, sec = 1.6) { this.U.uFace.value = this.face ?? -1; this.act = name; this.actT = sec; this.actL = sec; }
   emote(k, sec = 3.6) { this.play({ hi: 'wave' }[k] || k, sec); this.U.uFace.value = FACES.indexOf(k); }
   land(v) { this.sq.v -= Math.min(9, v * .75); }
   /* st: скорость вперёд и вбок (м/с), ускорение, земля, vy, поворот, режим */
@@ -120,9 +131,9 @@ export class Hero {
     dt = Math.min(dt, .05); this.t += dt; const U = this.U, t = this.t, v = Math.hypot(st.fwd, st.side || 0), run = Math.min(1, v / 7); U.uT.value += dt * (1 + run * .5);
     this.gait = damp(this.gait, st.ground && v > .25 ? Math.min(1, .35 + v / 6) : 0, 12, dt); this.ph += dt * (v > .25 ? 4.6 + v * 1.55 : 0) * (st.mode === 'skate' ? .45 : 1);
     const g = this.gait, s = Math.sin(this.ph), c = Math.cos(this.ph), sit = st.mode === 'sit' || st.mode === 'drive', swim = st.mode === 'swim', glide = st.mode === 'glide', skate = st.mode === 'skate'; this.air = damp(this.air, st.ground || sit || swim ? 0 : 1, 14, dt);
-    if (this.act && (this.actT -= dt) <= 0) { this.act = null; U.uFace.value = -1; } const A = this.act, ak = A ? Math.min(1, (this.actL - this.actT) * 7, this.actT * 7) : 0;
+    if (this.act && (this.actT -= dt) <= 0) { this.act = null; U.uFace.value = this.face ?? -1; } const A = this.act, ak = A ? Math.min(1, (this.actL - this.actT) * 7, this.actT * 7) : 0;
     /* Тело: приседание пружиной, покачивание, наклон по ускорению и в поворот */
-    const sq = this.sq.to(st.crouch ? -.16 : 0, dt), breath = .010 * Math.sin(t * 2.2) * (1 - g); this.size.scale.set(.85 * (1 - sq * .55), .85 * (1 + sq + breath), .85 * (1 - sq * .55));
+    const sq = this.sq.to(st.crouch ? -.16 : 0, dt), breath = .010 * Math.sin(t * 2.2) * (1 - g); { const Z = .85 * (this.big || 1); this.size.scale.set(Z * (1 - sq * .55), Z * (1 + sq + breath), Z * (1 - sq * .55)); };
     const lean = this.lx.to(Math.max(-.3, Math.min(.34, st.acc * .018 + run * .16 + (glide ? .85 : 0) + (swim ? .5 : 0))), dt), roll = this.lz.to(Math.max(-.3, Math.min(.3, -(st.turn || 0) * .045 * (0.4 + run))), dt);
     this.hips.rotation.set(lean + (sit ? -.12 : 0), s * .13 * g, roll + s * .055 * g); this.hips.position.set(s * .022 * g, -.62 + Math.abs(c) * .055 * g - (sit ? .06 : 0), 0);
     /* Ноги: шаг с подъёмом, в воздухе поджаты */
