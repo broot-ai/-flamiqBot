@@ -4,7 +4,7 @@ import { DatabaseSync } from 'node:sqlite'; import { readFileSync } from 'node:f
 import worker from '../src/index.js'; import * as E from '../src/engine.js'; import { dropEmojis, hmac, hex, hookSecret, resetOff, rich, SLOTS } from '../src/tg.js'; import { NUMS } from '../public/nums.js'; import { ensureSetup } from '../src/bot.js'; import { nice, picture } from '../src/promo.js'; import { Userbot, saveApi } from '../src/userbot.js';
 
 function d1() {
-  const db = new DatabaseSync(':memory:'); for (const f of ['0001_init', '0002_userbot', '0003_stories', '0004_admin', '0005_promo', '0006_tag_style', '0007_points', '0008_tree', '0009_mail', '0010_shop', '0011_refs', '0012_look', '0013_trees', '0014_map', '0015_live', '0016_grow', '0017_zov', '0018_raffle', '0019_ban', '0020_ui', '0021_ui_set', '0022_city', '0023_toys', '0024_goods']) db.exec(readFileSync(new URL(`../migrations/${f}.sql`, import.meta.url), 'utf8'));
+  const db = new DatabaseSync(':memory:'); for (const f of ['0001_init', '0002_userbot', '0003_stories', '0004_admin', '0005_promo', '0006_tag_style', '0007_points', '0008_tree', '0009_mail', '0010_shop', '0011_refs', '0012_look', '0013_trees', '0014_map', '0015_live', '0016_grow', '0017_zov', '0018_raffle', '0019_ban', '0020_ui', '0021_ui_set', '0022_city', '0023_toys', '0024_goods', '0025_city_pass']) db.exec(readFileSync(new URL(`../migrations/${f}.sql`, import.meta.url), 'utf8'));
   const st = (sql, a = []) => ({ bind: (...x) => st(sql, x), first: async () => db.prepare(sql).get(...a) ?? null, all: async () => ({ results: db.prepare(sql).all(...a) }), run: async () => ({ meta: { changes: Number(db.prepare(sql).run(...a).changes) } }) });
   return { prepare: s => st(s), batch: async l => { const r = []; for (const x of l) r.push(await x.run()); return r; }, raw: db };
 }
@@ -748,6 +748,13 @@ test('город закрыт: пускает только администра�
   const a = await t.api(3, 'me'); assert.equal(a.city.open, false); assert.equal((await t.api(3, 'city')).open, false); assert.ok((await t.api(3, 'city/enter', {})).ticket);
   const alien = await Town.ticket(t.env, 2, 'city-1'); assert.equal((await Town.socket(t.env, new Request('https://x.test/api/city/ws', { headers: { upgrade: 'websocket', origin: new URL(t.env.PUBLIC_URL).origin, 'sec-websocket-protocol': 'seriychik, ' + alien } }))).status, 403);
   delete t.env.ADMINS; t.env.CITY_OPEN = '1'; assert.equal((await t.api(2, 'city')).s, 200);
+});
+test('город по ссылке: пускает того, кто знает ключ, чужой ключ и закрытая ссылка не работают', async () => {
+  at(T0); const t = mk(); await t.pair(); t.env.ADMINS = '3'; await t.api(3, 'me'); assert.equal((await t.api(2, 'admin/city')).s, 404); assert.equal((await t.api(3, 'admin/city', { op: 'new' })).s, 403); assert.equal((await t.api(1, 'admin/city')).key, null);
+  const k = (await t.api(1, 'admin/city', { op: 'new' })).key; assert.match(k, /^\w{12}$/); assert.equal((await t.api(3, 'admin/city')).key, k); await t.api(2, 'me', undefined, 'Аня', 'play_aaaaaaaaaaaa'); assert.equal((await t.api(2, 'city')).s, 403);
+  const m = await t.api(2, 'me', undefined, 'Аня', 'play_' + k); assert.equal(m.city.open, true); assert.equal(m.city.key, k); assert.ok((await t.api(2, 'city/enter', {})).ticket); await t.api(60, 'me'); assert.equal((await t.api(60, 'me')).city, null);
+  const k2 = (await t.api(1, 'admin/city', { op: 'new' })).key; assert.notEqual(k2, k); assert.equal((await t.api(2, 'city')).s, 200); await t.api(60, 'me', undefined, 'Б', 'play_' + k); assert.equal((await t.api(60, 'city')).s, 403);
+  await t.api(1, 'admin/city', { op: 'off' }); assert.equal((await t.api(2, 'city')).s, 403); assert.equal((await t.api(2, 'me')).city, null); assert.equal((await t.api(3, 'city')).s, 200);
 });
 test('город: билет одноразовый, чужой и старый не подходят, без Telegram не войти', async () => {
   at(T0); const t = mk(), r = room(t); await t.pair(); const e = await t.api(1, 'city/enter', {}); assert.deepEqual((await Town.readTicket(t.env, e.ticket)).uid, 1); assert.equal(await Town.readTicket(t.env, e.ticket.replace(/^1\./, '2.')), null); assert.equal(await Town.readTicket(t.env, e.ticket.slice(0, -1) + (e.ticket.endsWith('0') ? '1' : '0')), null);

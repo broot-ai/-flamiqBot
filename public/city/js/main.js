@@ -256,7 +256,7 @@ $('#solo').onclick = async () => { const b = $('#solo'); if (b.disabled) return;
 cv.addEventListener('webglcontextrestored', () => location.reload());
 try { WA?.ready(); WA?.expand(); WA?.disableVerticalSwipes?.(); WA?.unlockOrientation?.(); WA?.BackButton?.show(); WA?.BackButton?.onClick(() => { town.leave(); location.href = '/?home&go=city'; }); WA?.setHeaderColor?.('#17131a'); WA?.setBackgroundColor?.('#17131a'); WA?.setBottomBarColor?.('#17131a');
 } catch { }
-if (!INIT && !/^(localhost|127\.)/.test(location.hostname)) UI.title(false, null, { stop: 'Город сейчас дорабатывается. Скоро откроем.', back: () => { location.href = 'https://t.me/SeriychikApp'; } }); else if (!INIT) UI.title(fresh, go); else {
+if (!INIT && !/^(localhost|127\.)/.test(location.hostname)) UI.title(false, null, { stop: 'Откройте игру внутри Telegram по ссылке от друга.', back: () => { location.href = 'https://t.me/SeriychikApp'; } }); else if (!INIT) UI.title(fresh, go); else {
   let r; try { r = await api('city/enter', { solo: true }); } catch (e) { r = e; }
   if (r.shut || r.ban || r.gate || r instanceof Error) UI.title(false, null, { stop: r.message, back: () => { location.href = '/?home&go=city'; } });
   else { adopt(r); if (r.toys) { Object.assign(T3, r.toys); holdToy(T3.on); $('#toyb').hidden = false; } market.set(r.goods); town.emo = r.emo; town.wins = r.wins; UI.title(false, null, { you: r.you, anon: r.anon, solo: () => { S.anon = r.anon; go(); }, both: async anon => { S.anon = anon; UI.load(1, 'Ищем свободный город'); await town.join(anon); go(); } }); }

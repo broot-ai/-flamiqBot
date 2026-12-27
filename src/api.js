@@ -72,7 +72,7 @@ export async function api(env, req, url, later = p => p) {
   if (await Ban.banned(env, u.id) && !(url.pathname === '/api/delete' && req.method === 'POST')) return json({ error: Ban.CLOSED, ban: true }, 403);
   let me = await E.touchUser(env, u, u.allows_write_to_pm);
   const read = async (max = 65536) => { const d = await take(req, max); try { const x = JSON.parse(new TextDecoder().decode(d)); return x && typeof x === 'object' && !Array.isArray(x) ? x : {}; } catch { return {}; } };
-  const path = url.pathname.slice(5), post = req.method === 'POST'; if (u.start) await Ads.came(env, me, u.start);
+  const path = url.pathname.slice(5), post = req.method === 'POST'; if (u.start) { await Ads.came(env, me, u.start); if (path === 'me' || path.startsWith('city')) await City.welcome(env, me.id, u.start); }
   if (path === 'admin/stories' && isOwner(env, me.id)) { if (post) await setNote(env, (await read()).on === true); return json({ on: await noteOn(env) }); }
   if (path === 'admin/channel' && isAdmin(env, me.id)) { const r = await channelAdmin(env, post ? (await read()).must : undefined); return r.error ? bad(r.error) : json(r); }
   /* У розыгрыша своя проверка подписки */
@@ -83,7 +83,7 @@ export async function api(env, req, url, later = p => p) {
   /* Удалить свои данные можно и без подписки */
   if (path !== 'delete') { const g = await gate(env, me.id, url.searchParams.has('fresh')); if (g) return json({ error: 'Подпишитесь на канал Seriychik.', gate: g.link }, 403); }
   /* Город Серийчика */
-  if ((path === 'city' || path.startsWith('city/')) && !City.allowed(env, me.id)) return json({ error: City.SHUT, shut: true }, 403);
+  if ((path === 'city' || path.startsWith('city/')) && !await City.allowed(env, me.id)) return json({ error: City.SHUT, shut: true }, 403);
   if (path === 'city') return json(await City.cityState(env, me));
   if (path === 'city/enter' && post) return json(await City.enter(env, me, await read(4096)));
   if (path === 'city/solo' && post) { const r = await City.solo(env, me, await read(4096)); return r.error ? bad(r.error) : json(r); }
@@ -99,6 +99,7 @@ export async function api(env, req, url, later = p => p) {
     let r; for (const m of [await flamesMsg(env, me), M.award(A, 'Аня', demo), M.remind(A, [{ id: 'demo', pname: 'Аня', streak: 12 }, { id: 'demo', pname: 'Мурад', streak: 5 }], 0, 225), M.lost(A, 'Аня', demo)]) r = await say(env, me.id, m);
     return r.ok ? json({ ok: true }) : bad('Не отправилось: ' + r.description);
   }
+  if (path === 'admin/city' && isAdmin(env, me.id)) { if (post && !isOwner(env, me.id)) return bad('Сменить или закрыть ссылку может только владелец.', 403); return json(await City.cityLink(env, post ? (await read()).op : undefined)); }
   if (path === 'admin/ads' && isAdmin(env, me.id)) { if (post && !isOwner(env, me.id)) return bad('Сменить ссылку может только владелец.', 403); return json(await Ads.adsAdmin(env, post)); }
   /* Цены и витрина ёлки: деньги, поэтому тоже только владелец */
   if (path.startsWith('admin/toys')) {
@@ -192,7 +193,7 @@ export async function api(env, req, url, later = p => p) {
     }
     /* Покупки в городе: пока он открыт только администраторам, покупать могут тоже только они */
     case 'goodbuy': {
-      if (!City.allowed(env, me.id)) return bad('Город сейчас дорабатывается.', 403); const o = await Goods.order(env, me, body.k, Number(body.stars) || 0); if (o.error) return bad(o.error);
+      if (!await City.allowed(env, me.id)) return bad(City.SHUT, 403); const o = await Goods.order(env, me, body.k, Number(body.stars) || 0); if (o.error) return bad(o.error);
       const r = await tg(env, 'createInvoiceLink', o.bill); return r.ok ? json({ id: o.id, link: r.result }) : bad('Telegram не создал счёт. Попробуйте ещё раз.');
     }
     case 'gooduse': return Goods.isEat(body.k) && await Goods.take(env, me.id, body.k) ? json({ own: await Goods.own(env, me.id) }) : bad('Этого у вас сейчас нет.');
@@ -311,7 +312,7 @@ export async function api(env, req, url, later = p => p) {
         if (f.status === 'active') await E.endFlame(env, f, me.id);
         await env.DB.batch(['DELETE FROM activity WHERE flame=?', 'DELETE FROM counts WHERE flame=?', 'DELETE FROM events WHERE flame=?', 'DELETE FROM flames WHERE id=?'].map(s => env.DB.prepare(s).bind(f.id)));
       }
-      await env.DB.batch(['DELETE FROM awards WHERE uid=?', 'DELETE FROM unlocks WHERE uid=?', 'DELETE FROM invsent WHERE uid=?', 'DELETE FROM invopen WHERE uid=?1 OR peer=?1', 'DELETE FROM bios WHERE uid=?1 OR peer=?1', 'DELETE FROM refs WHERE uid=?1 OR by=?1', 'DELETE FROM points WHERE uid=?', 'DELETE FROM acts WHERE uid=?', "UPDATE gifts SET text='' WHERE uid=?", 'DELETE FROM cards WHERE uid=?', 'DELETE FROM city WHERE uid=?', 'DELETE FROM toys WHERE uid=?', 'DELETE FROM biz WHERE uid=?', "DELETE FROM sent WHERE uid=? AND k NOT LIKE 'login:%' AND k NOT LIKE 'resend:%' AND k NOT LIKE 'qr:%' AND k NOT LIKE 'pair:%'", 'DELETE FROM users WHERE id=?'].map(s => env.DB.prepare(s).bind(me.id)));
+      await env.DB.batch(['DELETE FROM awards WHERE uid=?', 'DELETE FROM city_pass WHERE uid=?', 'DELETE FROM city_goods WHERE uid=?', 'DELETE FROM city_gifts WHERE uid=?', 'DELETE FROM unlocks WHERE uid=?', 'DELETE FROM invsent WHERE uid=?', 'DELETE FROM invopen WHERE uid=?1 OR peer=?1', 'DELETE FROM bios WHERE uid=?1 OR peer=?1', 'DELETE FROM refs WHERE uid=?1 OR by=?1', 'DELETE FROM points WHERE uid=?', 'DELETE FROM acts WHERE uid=?', "UPDATE gifts SET text='' WHERE uid=?", 'DELETE FROM cards WHERE uid=?', 'DELETE FROM city WHERE uid=?', 'DELETE FROM toys WHERE uid=?', 'DELETE FROM biz WHERE uid=?', "DELETE FROM sent WHERE uid=? AND k NOT LIKE 'login:%' AND k NOT LIKE 'resend:%' AND k NOT LIKE 'qr:%' AND k NOT LIKE 'pair:%'", 'DELETE FROM users WHERE id=?'].map(s => env.DB.prepare(s).bind(me.id)));
       return json({ ok: true });
     }
   }

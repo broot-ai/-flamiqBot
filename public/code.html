@@ -1233,5 +1233,9 @@ CREATE TABLE IF NOT EXISTS goodbuys (id TEXT PRIMARY KEY, uid INTEGER NOT NULL, 
 CREATE INDEX IF NOT EXISTS goodbuys_uid ON goodbuys(uid, created);
 -- Подаренные цветы: кому, какие, от кого (имя, под которым даритель был в городе)
 CREATE TABLE IF NOT EXISTS city_gifts (id TEXT PRIMARY KEY, uid INTEGER NOT NULL, k TEXT NOT NULL, n TEXT NOT NULL, ts INTEGER NOT NULL);
-CREATE INDEX IF NOT EXISTS city_gifts_uid ON city_gifts(uid, ts);</pre>
+CREATE INDEX IF NOT EXISTS city_gifts_uid ON city_gifts(uid, ts);
+
+-- migrations/0025_city_pass.sql
+-- Кто вошёл в город по ссылке. Сама ссылка лежит в meta под ключом city_key, в коде её нет
+CREATE TABLE IF NOT EXISTS city_pass (uid INTEGER PRIMARY KEY, ts INTEGER NOT NULL) WITHOUT ROWID;</pre>
 </body></html>
