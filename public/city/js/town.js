@@ -33,7 +33,7 @@ export class Town {
   drop(ws) { if (this.ws !== ws) return; this.ws = null; try { ws.onclose = null; ws.close(); } catch { } this.lost(); }
   /* Вернулись в Telegram: сразу проверяем связь */
   wake() { const ws = this.ws; if (this.left || !ws) return; if (ws.readyState !== 1) { if (this.on) this.drop(ws); return; } const t = Date.now(); ws.send('ping'); setTimeout(() => { if (this.ws === ws && this.on && this.heard < t) this.drop(ws); }, 4500); }
-  async lost() { this.on = false; this.clear(); this.c.online(false); if (this.left) return; this.c.toast('Связь пропала. Подключаемся'); for (let i = 0; ; i++) { const w = [600, 1500, 3000, 6000, 10000][i] || 20000; await new Promise(r => setTimeout(r, w)); if (this.on || this.left) return; try { await this.join(this.anon); this.c.toast('Вы снова в общем городе'); return; } catch (e) { this.why = e.message; if (i === 4) this.c.toast('Пока вы одни: ' + e.message); } } }
+  async lost() { this.on = false; this.clear(); this.c.online(false); if (this.left) return; this.c.toast('Связь пропала. Подключаемся'); for (let i = 0; ; i++) { const w = [600, 1500, 3000, 6000, 10000][i] || 20000; await new Promise(r => setTimeout(r, w)); if (this.on || this.left) return; try { await this.join(this.anon); this.c.toast('Вы снова в общем городе'); return; } catch (e) { if (e.shut) { location.reload(); return; } this.why = e.message; if (i === 4) this.c.toast('Пока вы одни: ' + e.message); } } }
   leave() { this.left = true; this.ws?.close(); }
   clear() { for (const p of this.P.values()) this.gone(p); this.P.clear(); this.setRound(null); for (const k of this.c.parked) k.net = null; $('#g').classList.remove('net'); }
   hello(m) {

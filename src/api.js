@@ -81,6 +81,7 @@ export async function api(env, req, url, later = p => p) {
   /* Удалить свои данные можно и без подписки */
   if (path !== 'delete') { const g = await gate(env, me.id, url.searchParams.has('fresh')); if (g) return json({ error: 'Подпишитесь на канал Seriychik.', gate: g.link }, 403); }
   /* Город Серийчика */
+  if ((path === 'city' || path.startsWith('city/')) && !City.allowed(env, me.id)) return json({ error: City.SHUT, shut: true }, 403);
   if (path === 'city') return json(await City.cityState(env, me));
   if (path === 'city/enter' && post) return json(await City.enter(env, me, await read(4096)));
   if (path === 'city/solo' && post) { const r = await City.solo(env, me, await read(4096)); return r.error ? bad(r.error) : json(r); }

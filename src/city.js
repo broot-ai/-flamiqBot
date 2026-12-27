@@ -41,12 +41,14 @@ async function top(env, uid) {
   const l = (await env.DB.prepare('SELECT c.uid, c.items, c.wins, c.anon, u.first_name, u.username FROM city c JOIN users u ON u.id=c.uid WHERE c.pub=1 AND c.uid NOT IN (SELECT uid FROM bans) AND c.items<>\'[]\' ORDER BY json_array_length(c.items) DESC, c.wins DESC, c.created LIMIT 10').all()).results;
   return l.map(r => ({ n: nameOf(r, r.anon), found: J(r.items, []).length, wins: r.wins, me: r.uid === uid }));
 }
-export const cityMini = async (env, uid, now = Date.now()) => ({ found: J((await env.DB.prepare('SELECT items FROM city WHERE uid=?').bind(uid).first())?.items, []).length, online: Object.values(await rooms(env, now)).reduce((a, n) => a + n, 0) });
+/* Игра на доработке: в неё пускают только администраторов. Открыть всем — переменная CITY_OPEN = "1" */
+export const isOpen = env => env.CITY_OPEN === '1', allowed = (env, uid) => isOpen(env) || isAdmin(env, uid), SHUT = 'Город сейчас дорабатывается. Скоро откроем.';
+export const cityMini = async (env, uid, now = Date.now()) => !allowed(env, uid) ? null : ({ open: isOpen(env), found: J((await env.DB.prepare('SELECT items FROM city WHERE uid=?').bind(uid).first())?.items, []).length, online: Object.values(await rooms(env, now)).reduce((a, n) => a + n, 0) });
 export async function cityState(env, me, now = Date.now()) {
   const r = await row(env, me.id), rs = await rooms(env, now), q = r ? await questState(r, now) : { d: cityDay(now), n: {}, paid: [] };
   /* Кто из ваших друзей по огоньку сейчас в городе */
   const pals = (await env.DB.prepare("SELECT u.first_name n FROM flames f JOIN city c ON c.uid=CASE WHEN f.a=?1 THEN f.b ELSE f.a END JOIN users u ON u.id=c.uid WHERE (f.a=?1 OR f.b=?1) AND f.status='active' AND c.room IS NOT NULL AND c.seen>?2").bind(me.id, now - 12e4).all()).results.map(x => x.n);
-  return { items: r?.items || [], money: r?.money || 0, wins: r?.wins || 0, games: r?.games || 0, fives: r?.fives || 0, anon: !!r?.anon, been: !!r, all: ITEMS.length, classic: CLASSIC.length, quests: questView(q), online: Object.values(rs).reduce((a, n) => a + n, 0), pals, top: await top(env, me.id) };
+  return { open: isOpen(env), items: r?.items || [], money: r?.money || 0, wins: r?.wins || 0, games: r?.games || 0, fives: r?.fives || 0, anon: !!r?.anon, been: !!r, all: ITEMS.length, classic: CLASSIC.length, quests: questView(q), online: Object.values(rs).reduce((a, n) => a + n, 0), pals, top: await top(env, me.id) };
 }
 export async function enter(env, me, b, now = Date.now()) {
   const r = await row(env, me.id, true), anon = b.anon === undefined ? r.anon : b.anon === true ? 1 : 0; if (anon !== r.anon) await env.DB.prepare('UPDATE city SET anon=? WHERE uid=?').bind(anon, me.id).run();
@@ -78,7 +80,7 @@ export async function solo(env, me, b, now = Date.now()) {
 export async function socket(env, req) {
   if (req.headers.get('upgrade') !== 'websocket') return new Response('Нужен WebSocket', { status: 426 });
   const from = req.headers.get('origin'); if (from !== new URL(env.PUBLIC_URL).origin) return new Response('no', { status: 403 });
-  const [proto, t] = (req.headers.get('sec-websocket-protocol') || '').split(',').map(s => s.trim()), k = proto === 'seriychik' && await readTicket(env, t); if (!k) return new Response('Билет устарел', { status: 401 });
+  const [proto, t] = (req.headers.get('sec-websocket-protocol') || '').split(',').map(s => s.trim()), k = proto === 'seriychik' && await readTicket(env, t); if (!k) return new Response('Билет устарел', { status: 401 }); if (!allowed(env, k.uid)) return new Response('no', { status: 403 });
   const h = new Headers(req.headers); h.set('x-uid', String(k.uid)); h.set('x-room', k.room); h.set('x-ticket', t.slice(-64)); return env.CITY.get(env.CITY.idFromName(k.room)).fetch(new Request('https://city/', { headers: h }));
 }
 

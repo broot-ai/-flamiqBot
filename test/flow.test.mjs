@@ -706,7 +706,7 @@ test('защита: замок закрывает только тот сеанс
 });
 test('журнал обновлений: каждое изменение кода с записью, уходит один раз и по очереди, ошибка не теряет запись', async () => {
   const { NEWS } = await import('../src/newslist.js'), { version } = await import('../scripts/news.mjs'), { news, card } = await import('../src/news.js'); assert.equal(NEWS.at(-1).v, version(), 'код изменился: добавьте запись через node scripts/news.mjs');
-  for (const x of NEWS) { const { KEYS, placeStart } = await import('../public/places.js'); assert.ok(x.t.length < 80); if (x.go) assert.ok(KEYS.some(k => placeStart(k) === x.go), x.go); }
+  for (const x of NEWS) { const { KEYS, CLOSED, placeStart } = await import('../public/places.js'); assert.ok(x.t.length < 80); if (x.go) assert.ok([...KEYS, ...CLOSED].some(k => placeStart(k) === x.go), x.go); }
   at('2026-12-26T10:00:00Z'); let ok = false; const t = mk({ rich: true, tg: { sendRichMessage: () => ok ? { ok: true, result: {} } : { ok: false, error_code: 403, description: 'bot is not a member' } } }); t.env.LOGS = '-1006028992709'; const l = [{ t: 'Раз <b>', fix: ['а & б'], v: 'aaa', go: 'premium' }, { t: 'Два', new: ['в'], v: 'bbb' }], out = () => t.calls.filter(([m, b]) => m === 'sendRichMessage' && String(b.chat_id) === t.env.LOGS);
   await news(t.env, l); assert.equal(out().length, 1); await news(t.env, l); assert.equal(out().length, 1); ok = true; clock += 11 * 6e4; await Promise.all([news(t.env, l, clock), news(t.env, l, clock)]); await news(t.env, l, clock); await news(t.env, l, clock); const h = out().slice(1).map(c => JSON.stringify(c[1])); assert.equal(h.length, 2); assert.match(h[0], /Раз &lt;b&gt;.*а &amp; б.*№1/); assert.match(h[1], /Два.*<details><summary>.*<li>в<\/li><\/ol><\/details><table.*№2/); assert.ok(!h.join().includes('web_app'));
   assert.ok(card(1, NEWS.at(-1)).c.length > 2);
@@ -733,6 +733,7 @@ test('оформление: по умолчанию прежнее и шторк
 /* ---------- Город Серийчика ---------- */
 import * as Town from '../src/city.js'; import { check as word } from '../src/cityword.js'; import { SPOTS, SPARKS, LAND } from '../src/citymap.js'; import { make as cityMake, names as cityNames } from '../scripts/citymap.mjs'; import * as Play from '../public/city/js/play.js';
 function room(t) {
+  t.env.CITY_OPEN = '1';
   const socks = [], kv = new Map(), ctx = { acceptWebSocket: ws => socks.push(ws), getWebSockets: () => socks.filter(s => !s.dead), setWebSocketAutoResponse() {}, storage: { get: async k => structuredClone(kv.get(k)), put: async (k, v) => { kv.set(k, structuredClone(v)); } }, blockConcurrencyWhile: f => f() };
   globalThis.WebSocketPair = class { constructor() { const s = { out: [], send(x) { this.out.push(JSON.parse(x)); }, close(c) { this.dead = c || 1; }, serializeAttachment(a) { this.att = JSON.parse(JSON.stringify(a)); }, deserializeAttachment() { return this.att; } }; this[0] = {}; this[1] = s; } };
   const R0 = globalThis.Response; if (!R0.up) { class R1 extends R0 { constructor(b, o) { if (o?.status === 101) { super(null, { status: 200 }); Object.defineProperty(this, 'status', { value: 101 }); } else super(b, o); } } R1.up = 1; globalThis.Response = R1; }
@@ -740,6 +741,14 @@ function room(t) {
   const o = { get c() { return c; }, sleep() { c = mkRoom(); }, kv, async go(id, user) { const e = await t.api(id, 'city/enter', {}); assert.ok(e.ticket, e.closed || e.error); const k = await Town.readTicket(t.env, e.ticket); const r = await c.fetch(new Request('https://city/', { headers: { 'x-uid': String(k.uid), 'x-room': k.room, 'x-ticket': e.ticket.slice(-64) } })); assert.equal(r.status, 101); const ws = socks.at(-1), h = ws.out.find(m => m.t === 'hello'); void user; return { id: h.id, ws, h, e, say: (...m) => c.webSocketMessage(ws, JSON.stringify(m)), last: k => ws.out.filter(m => m.t === k).at(-1), all: k => ws.out.filter(m => m.t === k) }; }, async run(ms, f) { for (let i = 0; i < ms; i += 200) { clock += 200; f && await f(); await c.tick(); c.timer ||= 1; } } }; return o;
 }
 const T0 = '2026-12-27T10:00:00Z';
+test('город закрыт: пускает только администраторов, остальным не показывается', async () => {
+  at(T0); const t = mk(); await t.pair(); t.env.ADMINS = '3'; await t.api(3, 'me');
+  assert.equal((await t.api(2, 'me')).city, null); for (const [p, b] of [['city'], ['city/enter', {}], ['city/enter', { solo: true }], ['city/solo', { item: 'cap' }]]) { const r = await t.api(2, p, b); assert.equal(r.s, 403, p); assert.equal(r.shut, true); }
+  assert.equal(t.env.DB.raw.prepare('SELECT COUNT(*) n FROM city WHERE uid=2').get().n, 0);
+  const a = await t.api(3, 'me'); assert.equal(a.city.open, false); assert.equal((await t.api(3, 'city')).open, false); assert.ok((await t.api(3, 'city/enter', {})).ticket);
+  const alien = await Town.ticket(t.env, 2, 'city-1'); assert.equal((await Town.socket(t.env, new Request('https://x.test/api/city/ws', { headers: { upgrade: 'websocket', origin: new URL(t.env.PUBLIC_URL).origin, 'sec-websocket-protocol': 'seriychik, ' + alien } }))).status, 403);
+  delete t.env.ADMINS; t.env.CITY_OPEN = '1'; assert.equal((await t.api(2, 'city')).s, 200);
+});
 test('город: билет одноразовый, чужой и старый не подходят, без Telegram не войти', async () => {
   at(T0); const t = mk(), r = room(t); await t.pair(); const e = await t.api(1, 'city/enter', {}); assert.deepEqual((await Town.readTicket(t.env, e.ticket)).uid, 1); assert.equal(await Town.readTicket(t.env, e.ticket.replace(/^1\./, '2.')), null); assert.equal(await Town.readTicket(t.env, e.ticket.slice(0, -1) + (e.ticket.endsWith('0') ? '1' : '0')), null);
   const go = () => r.c.fetch(new Request('https://city/', { headers: { 'x-uid': '1', 'x-room': 'city-1', 'x-ticket': e.ticket.slice(-64) } })); assert.equal((await go()).status, 101); assert.equal((await go()).status, 401); clock += 61e3; assert.equal(await Town.readTicket(t.env, e.ticket), null);
