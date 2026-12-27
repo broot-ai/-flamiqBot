@@ -460,13 +460,21 @@ function looksSheet() {
 }
 /* Новая тема: шторка при входе. Ползунок можно тянуть и нажимать, приложение за шторкой меняется сразу */
 function newLook() {
-  sheet(`<div class="nu"><div class="nuv" aria-hidden="true"><img class="nuo" src="/look/own.webp" alt=""><img class="nut" src="/look/tg.webp" alt=""></div><h2>Новая тема Telegram</h2><p>Обои, чаты и кнопки как в самом Telegram. Листайте телефоны или двигайте ползунок.</p>
-    <button class="nus" role="switch" aria-label="Тема Telegram" aria-checked="false"><i></i><span>Оставить как есть</span><span>Telegram</span></button><button class="nub" data-a="close">Готово</button><small>Сменить можно в любой момент: Профиль, «Оформление»</small></div>`, true);
+  sheet(`<div class="nu"><div class="nuv" aria-hidden="true"><img class="nuo" src="/look/own.webp" alt=""><img class="nut" src="/look/tg.webp" alt=""></div><h2></h2><p></p>
+    <button class="nus" role="switch" aria-label="Тема Telegram" aria-checked="false"><i></i><span>Оставить как есть</span><span>Telegram</span></button><div class="nuk"></div></div>`, true);
   $('#sheet').classList.add('nuw'); const b = $('#sheet .nus'), box = $('#sheet .nu'); let on = LOOK.get() === 'tg', from = null, moved = false;
+  /* Пока тема не включена — предлагаем её. Включили — сразу объясняем, как вернуть прежнюю */
+  const say = () => {
+    box.querySelector('h2').textContent = on ? 'Тема Telegram включена' : 'Новая тема Telegram';
+    box.querySelector('p').textContent = on ? 'Обои, чаты и кнопки теперь как в самом Telegram.' : 'Обои, чаты и кнопки как в самом Telegram. Листайте телефоны или двигайте ползунок.';
+    box.querySelector('.nuk').innerHTML = on ? '<b class="nuh">Как вернуть прежнюю</b><ol class="nur"><li>Профиль</li><li>Оформление</li><li>Серийчик</li></ol><button class="nub" data-a="close">Понятно</button>' : '<button class="nub" data-a="nuon">Включить тему</button><button class="nuz" data-a="nuno">Не интересно</button>';
+  };
   const put = k => box.style.setProperty('--k', k), done = v => {
-    put(+v); b.setAttribute('aria-checked', v); if (v === on) return; on = v; hap('medium'); LOOK.set(v ? 'tg' : 'own'); render(); save();
+    put(+v); b.setAttribute('aria-checked', v); if (v === on) return; on = v; hap('medium'); LOOK.set(v ? 'tg' : 'own'); render(); say(); save();
   }, save = () => call('settings', { ui: LOOK.get() }).then(x => { S = x; }).catch(e => toast(e.message));
-  put(+on); b.setAttribute('aria-checked', on);
+  put(+on); b.setAttribute('aria-checked', on); say();
+  /* Просто закрыли, ничего не выбрав, — покажем снова при следующем входе */
+  acts.nuon = () => done(true); acts.nuno = () => { closeSheet(); save(); };
   b.onpointerdown = e => { from = e.clientX; moved = false; b.setPointerCapture(e.pointerId); };
   b.onpointermove = e => { if (from === null) return; const d = e.clientX - from; if (Math.abs(d) > 5) moved = true; if (moved) { box.classList.add('drag'); put(Math.min(1, Math.max(0, +on + d / (b.clientWidth / 2)))); } };
   b.onpointerup = e => { if (from === null) return; from = null; box.classList.remove('drag'); const r = b.getBoundingClientRect(); done(moved ? +box.style.getPropertyValue('--k') > .5 : e.clientX > r.left + r.width / 2); };
@@ -478,7 +486,7 @@ function newLook() {
   v.onpointerup = e => { if (vx === null) return; const d = vx - e.clientX, fast = Math.abs(d) > 24 && e.timeStamp - vt < 300, r = v.getBoundingClientRect(), x = (e.clientX - r.left) / r.width; vx = null; box.classList.remove('drag'); done(fast ? d > 0 : vm ? +box.style.getPropertyValue('--k') > .5 : x > .76 ? true : x < .24 ? false : on); };
   v.onpointercancel = () => { vx = null; box.classList.remove('drag'); put(+on); };
   b.onkeydown = e => { if ([' ', 'Enter', 'ArrowLeft', 'ArrowRight'].includes(e.key)) { e.preventDefault(); done(e.key === 'ArrowLeft' ? false : e.key === 'ArrowRight' ? true : !on); } };
-  shut = () => { $('#sheet').classList.remove('nuw'); if (S.me.ui_new) save(); }; /* закрыли, не трогая ползунок: остаётся прежняя */
+  shut = () => { $('#sheet').classList.remove('nuw'); };
 }
 function helpSheet(k) {
   const [top, text, go] = helps({ award, S, esc, inits, mark, days, eimg, tile, tg: LOOK.get() === 'tg' })[k]();
