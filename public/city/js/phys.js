@@ -16,7 +16,7 @@ export class Phys {
     const n = Math.max(1, Math.ceil(Math.hypot(e.vx, e.vz, e.vy) * dt / .22)), h = dt / n; e.bounced = 0; e.hit = 0;
     if (e.on && e.on.dy) e.y += e.on.dy; if (e.on?.car && e.on.car.mx !== undefined) { e.x += e.on.car.mx; e.z += e.on.car.mz; } e.car = null;
     for (let k = 0; k < n; k++) {
-      e.x += e.vx * h; e.z += e.vz * h; const L = this.near(e.x - 1.2, e.z - 1.2, e.x + 1.2, e.z + 1.2), st = e.ground ? .42 : .22;
+      const X0 = e.x, Z0 = e.z; e.x += e.vx * h; e.z += e.vz * h; { /* круче сорока восьми градусов в гору не взойти */ const g1 = ground(e.x, e.z); if (g1 > e.y + .1 && g1 > 1 && g1 - Math.max(e.y, ground(X0, Z0)) > Math.hypot(e.vx, e.vz) * h * 1.25 + .02) { e.x = X0; e.z = Z0; e.vx *= .3; e.vz *= .3; } } const L = this.near(e.x - 1.2, e.z - 1.2, e.x + 1.2, e.z + 1.2), st = e.ground ? .42 : .22;
       for (let it = 0; it < 3; it++) for (const c of L) {
         if (c.pass || e.y + e.h <= c.y0 || c.y1 <= e.y + .01) continue; const t = this.top(c, Math.max(c.x0, Math.min(c.x1, e.x)), Math.max(c.z0, Math.min(c.z1, e.z))); if (t <= e.y + st) continue; if (c.ramp && c.y0 > e.y - .1 && t - e.y > 1.2) { }
         const [px, pz] = this.close(c, e.x, e.z); let dx = e.x - px, dz = e.z - pz, d = dx * dx + dz * dz; if (d >= e.r * e.r) continue;
@@ -24,7 +24,7 @@ export class Phys {
         else if (c.car) { const s = Math.sin(c.car.yaw), q = Math.cos(c.car.yaw), u = (e.x - c.car.x) * q - (e.z - c.car.z) * s, m = (u < 0 ? -1 : 1) * (c.hw + e.r) - u; e.x += m * q; e.z -= m * s; e.car = c.car; e.nx = Math.sign(m) * q; e.nz = -Math.sign(m) * s; }
         else { const a = e.x - c.x0 + e.r, b = c.x1 - e.x + e.r, f = e.z - c.z0 + e.r, g = c.z1 - e.z + e.r, m = Math.min(a, b, f, g); if (m > 1.6) continue; if (m === a) e.x -= a; else if (m === b) e.x += b; else if (m === f) e.z -= f; else e.z += g; }
       }
-      const y0 = e.y; e.y += e.vy * h; if (e.vy > 0) for (const c of L) { if (c.pass || c.bounce || c.ramp || c.y0 < y0 + e.h - .02 || c.y0 > e.y + e.h) continue; const dx = Math.max(c.x0 - e.x, 0, e.x - c.x1), dz = Math.max(c.z0 - e.z, 0, e.z - c.z1); if (dx * dx + dz * dz < e.r * e.r * .5) { e.y = c.y0 - e.h; e.vy = Math.min(0, e.vy); } }
+      const y0 = e.y; e.y += e.vy * h; { const g1 = ground(e.x, e.z); if (g1 > 1 && e.y < g1 && e.vy > 0) e.y = g1 + .02; } if (e.vy > 0) for (const c of L) { if (c.pass || c.bounce || c.ramp || c.y0 < y0 + e.h - .02 || c.y0 > e.y + e.h) continue; const dx = Math.max(c.x0 - e.x, 0, e.x - c.x1), dz = Math.max(c.z0 - e.z, 0, e.z - c.z1); if (dx * dx + dz * dz < e.r * e.r * .5) { e.y = c.y0 - e.h; e.vy = Math.min(0, e.vy); } }
       const [g, on] = this.floor(e.x, e.z, e.r * .72, Math.max(y0, e.y), st, L);
       if (e.vy <= 0 && (e.y <= g || (e.ground && e.y - g < .46))) { if (!e.ground) e.fell = -e.vy; e.rise = (e.rise || 0) + (g - e.y); e.y = g; e.on = on; if (on?.bounce && (e.fell > 2 || !e.ground)) { e.vy = on.bounce; e.ground = false; e.bounced = 1; e.on = null; } else { e.vy = 0; e.ground = true; } } else { e.ground = false; e.on = null; }
     }

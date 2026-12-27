@@ -6,6 +6,9 @@ import { Builder, K } from './build.js';
 import { rail } from './rail.js';
 import { LX0, LX1, LZ0, LZ1 } from './land.js';
 import { lands } from './lands.js';
+import { mount } from './mount.js';
+import { winter } from './winter.js';
+import { EXTRA } from './solid.js';
 const PI = Math.PI, FR = PI;
 /* Купол зонта: 8 клиньев, ткань провисает между спицами; o — чётные или нечётные клинья */
 function canopy(R, o) { const P = [], I = [], n = 6, m = 4, pt = (a, r, u) => { const s = Math.sin(u * PI) * r * r * .09, y = .62 * (1 - Math.pow(r, 1.7)) - s; return [Math.cos(a) * r * R * (1 - Math.sin(u * PI) * .045 * r), y, Math.sin(a) * r * R * (1 - Math.sin(u * PI) * .045 * r)]; }; for (let k = o; k < 8; k += 2) for (const side of [1, -1]) { const s = P.length / 3; for (let i = 0; i <= m; i++) for (let j = 0; j <= n; j++) { const p = pt((k + i / m) * PI / 4, j / n, i / m); P.push(p[0], p[1] - (side < 0 ? .012 : 0), p[2]); } for (let i = 0; i < m; i++) for (let j = 0; j < n; j++) { const a = s + i * (n + 1) + j, b = a + n + 1; side > 0 ? I.push(a, b, b + 1, a, b + 1, a + 1) : I.push(a, b + 1, b, a, a + 1, b + 1); } } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setIndex(I); g.computeVertexNormals(); return g; }
@@ -14,7 +17,7 @@ let S = 7; const rnd = () => (S = (S * 16807) % 2147483647) / 2147483647, pick =
 export const BX = i => (i - 2) * 52;
 /* Берег на севере и западе неровный: бухты и мысы */
 const shore = v => Math.max(0, 9 + 9 * Math.sin(v * .021 + 1) + 6 * Math.sin(v * .047));
-export function ground(x, z) { const ax = Math.max(0, x - LX1, LX0 - shore(z) - x), az = Math.max(0, z - LZ1, LZ0 - shore(x + 77) - z), d = Math.hypot(ax, az), i = Math.hypot(x - 207, z - 112), isl = 1.9 - i * i * .022; let h = -Math.max(0, d - 2) * .115; if (h < -5) h = -5; return Math.max(h, isl); }
+export function ground(x, z) { const ax = Math.max(0, x - LX1, LX0 - shore(z) - x), az = Math.max(0, z - LZ1, LZ0 - shore(x + 77) - z), d = Math.hypot(ax, az), i = Math.hypot(x - 207, z - 112), isl = 1.9 - i * i * .022; let h = -Math.max(0, d - 2) * .115; if (h < -5) h = -5; const m = mount(x, z); return Math.max(h, isl, m && m + .2); }
 export const SEA = -1.05;
 
 export function buildCity() {
@@ -53,7 +56,7 @@ export function buildCity() {
   };
   /* ---------- коробка дома: стены с проёмами ---------- */
   function room(f, w, d, h, o) {
-    const { out = '#efe0c4', inn = '#f4ead6', floor = '#b98a5a', fk = K.parquet, ok = 0, ik = K.clay, dk, dc, ops = [], T = .3, roof = '#8b8f94', ceil = '#fbf6ea', y = 0, noFloor, noRoof } = o; f.top = y + h;
+    if (!b.lit && w > 6 && d > 6) (W.eaves ||= []).push([f, w, d, f.y + (o.y || 0) + h]); const { out = '#efe0c4', inn = '#f4ead6', floor = '#b98a5a', fk = K.parquet, ok = 0, ik = K.clay, dk, dc, ops = [], T = .3, roof = '#8b8f94', ceil = '#fbf6ea', y = 0, noFloor, noRoof } = o; f.top = y + h;
     const L = b.lit; if (!noFloor) { b.lit = 1; f.box(0, y, 0, w - .1, .15, d - .1, floor, { k: fk }); b.lit = L; }
     for (const s of ['f', 'b', 'l', 'r']) {
       const len = s === 'f' || s === 'b' ? w : d, my = ops.filter(q => q.s === s).sort((a, c) => a.at - c.at || (a.y ?? 0) - (c.y ?? 0)); let u = -len / 2; const seg = (a0, a1, y0, y1) => { if (a1 - a0 < .01 || y1 - y0 < .01) return; let m = (a0 + a1) / 2, l = a1 - a0; const q = s === 'f' ? 1 : -1; if (s === 'f' || s === 'b') { f.box(m, y + y0, q * (d / 2 - .1), l, y1 - y0, .2, out, { k: ok }); b.lit = 1; { const e = len / 2 - .2, u0 = Math.max(a0, -e), u1 = Math.min(a1, e); m = (u0 + u1) / 2; l = u1 - u0; } f.box(m, y + y0, q * (d / 2 - .25), l, y1 - y0, .1, inn, { solid: false, k: ik }); if (!y0) f.box(m, y + .15, q * (d / 2 - .315), l, .11, .03, '#efe9dc', { solid: false, k: 5 }); if (y1 === h) f.box(m, y + h - .22, q * (d / 2 - .33), l, .10, .06, '#f4efe4', { solid: false, k: 5 }); } else { const r = s === 'r' ? 1 : -1; f.box(r * (w / 2 - .1), y + y0, m, .2, y1 - y0, l, out, { k: ok }); b.lit = 1; { const e = len / 2 - .2, u0 = Math.max(a0, -e), u1 = Math.min(a1, e); m = (u0 + u1) / 2; l = u1 - u0; } f.box(r * (w / 2 - .25), y + y0, m, .1, y1 - y0, l, inn, { solid: false, k: ik }); if (!y0) f.box(r * (w / 2 - .315), y + .15, m, .03, .11, l, '#efe9dc', { solid: false, k: 5 }); if (y1 === h) f.box(r * (w / 2 - .33), y + h - .22, m, .06, .10, l, '#f4efe4', { solid: false, k: 5 }); } b.lit = L; };
@@ -258,6 +261,9 @@ export function buildCity() {
   for (const s of [-1, 1]) { const x = s * 17.5; b.cyl(x, .13, 0, 1.55, 1.62, .07, '#8d8576', { n: 28, k: K.stone, solid: false }).cyl(x, .195, 0, 1.2, 1.2, .015, '#c9702a', { n: 28, solid: false, k: 5 }).cyl(x, .205, 0, .95, .95, .012, '#8d8576', { n: 28, k: K.stone, solid: false }).ball(x, .205, 0, .26, '#ff9a2a', { mat: 'glow', n: 10 }); }
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) { const x = -104 + sx * 17.6, z = 104 + sz * 17.6; b.bar([x, .1, z], [x, 1.5, z], .022, '#f4f1ea', { k: 5, n: 6 }).box(x - sx * .17, 1.18, z, .32, .3, .02, '#e8452e', { solid: false, k: K.cloth }); }
   for (const p of POSTS) b.wall(p.x - .16, 0, p.z - .16, p.x + .16, 4.1, p.z + .16, { cam: false });
+const winterKit = { b, W, K, use, spark, ground, F };
 lands({ b, W, K, tree, bush, fl, lamp, spark, use, bench, planter, para, floors, roofStuff, shopfront, awning, crate, house, fence, lawn, room, inside, flank, stairs, F, R, rnd, pick, street, CREAM, STONE, PASTEL, WOOD, DARK, ground });
+  /* То, что нарисовано, но было пустым внутри: scripts/solid.mjs */ for (let i = 0; i < EXTRA.length; i += 6) b.wall(...EXTRA.slice(i, i + 6).map(v => v / 20), { cam: EXTRA[i + 4] - EXTRA[i + 1] > 60 && (EXTRA[i + 3] - EXTRA[i]) * (EXTRA[i + 5] - EXTRA[i + 2]) > 1600 });
+  winter(winterKit);
   return W;
 }

@@ -52,5 +52,5 @@ export class Shared {
   /* Кто стоит в лифте, едет вместе с ним */
   carry(p) { for (const l of this.c.lifts) if (l.c.dy && Math.abs(p.x - l.x) < l.w / 2 && Math.abs(p.z - l.z) < l.d / 2 && Math.abs(p.y - l.y) < 3) return l.y; return null; }
   /* Место того, кто сидит на аттракционе */
-  seat(p) { const R = this.c.rides; if (p.ex === 1) { const q = R.cabin(p.ex2 | 0); return [q[0], q[1] - 1.7, q[2], 0]; } if (p.ex === 2) { const [x, z, y] = R.rail(R.tr.s - 2.75); return [x, .72, z, y]; } if (p.ex === 3 && R.bal.up) return [R.bal.x + (p.id % 2 ? .4 : -.4), R.bal.y + .55, R.bal.z, p.yaw]; return null; }
+  seat(p) { const R = this.c.rides; if (p.ex === 1) { const q = R.cabin(p.ex2 | 0); return [q[0], q[1] - 1.66, q[2] + (p.id % 2 ? -.30 : .2), 0]; } if (p.ex === 2) { const [x, z, y] = R.place(p.id); return [x, .80, z, y]; } if (p.ex === 3 && R.bal.up) return [R.bal.x + (p.id % 2 ? .4 : -.4), R.bal.y + .55, R.bal.z, p.yaw]; return null; }
 }
