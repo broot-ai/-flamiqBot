@@ -3,3 +3,6 @@ const g = document.querySelector('#g'), stop = t => { g.style.cssText = 'width:1
 let gl; try { gl = document.createElement('canvas').getContext('webgl2'); } catch { }
 if (!gl) stop('Это устройство не умеет показывать 3D (WebGL 2). Обновите Telegram и систему или откройте игру на другом телефоне.');
 else { gl.getExtension('WEBGL_lose_context')?.loseContext(); g.style.cssText = 'width:100%;height:100%'; import('./main.js').catch(e => { console.error(e); stop('Город не загрузился. Проверьте интернет и попробуйте ещё раз.'); }); }
+/* Просьба повернуть телефон. Когда её показывать, решают стили: сенсорный экран стоит вертикально */
+const T2 = document.querySelector('#turn'), ios = /iPhone|iPad/.test(navigator.userAgent); T2.querySelector('small').textContent = ios ? 'Не поворачивается? Откройте Пункт управления и выключите замок со стрелкой.' : 'Не поворачивается? Включите автоповорот в шторке телефона.';
+T2.querySelector('button').onclick = () => { document.body.classList.add('any'); document.dispatchEvent(new Event('any')); };
