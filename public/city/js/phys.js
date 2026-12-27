@@ -35,7 +35,7 @@ export class Phys {
   /* Луч для камеры: доля пути до первой стены */
   ray(x, y, z, dx, dy, dz, len) {
     let best = len; const x1 = x + dx * len, z1 = z + dz * len, L = this.near(Math.min(x, x1) - .3, Math.min(z, z1) - .3, Math.max(x, x1) + .3, Math.max(z, z1) + .3), P = .16;
-    for (const c of L) { if (c.nocam || c.pass || c.bounce) continue; let a = 0, b = best; for (const [o, d, l, h] of [[x, dx, c.x0 - P, c.x1 + P], [y, dy, c.y0 - P, c.y1 + P], [z, dz, c.z0 - P, c.z1 + P]]) { if (Math.abs(d) < 1e-6) { if (o < l || o > h) { b = -1; break; } continue; } let t0 = (l - o) / d, t1 = (h - o) / d; if (t0 > t1) [t0, t1] = [t1, t0]; a = Math.max(a, t0); b = Math.min(b, t1); if (a > b) break; } if (a <= b && a > .001 && a < best) best = a; }
+    for (const c of L) { if ((c.nocam || c.pass || c.bounce) && !c.awn) continue; let a = 0, b = best; const Q = c.awn ? .5 : P; for (const [o, d, l, h] of [[x, dx, c.x0 - P, c.x1 + P], [y, dy, c.y0 - Q, c.y1 + Q], [z, dz, c.z0 - P, c.z1 + P]]) { if (Math.abs(d) < 1e-6) { if (o < l || o > h) { b = -1; break; } continue; } let t0 = (l - o) / d, t1 = (h - o) / d; if (t0 > t1) [t0, t1] = [t1, t0]; a = Math.max(a, t0); b = Math.min(b, t1); if (a > b) break; } if (a <= b && a > .001 && a < best) best = a; }
     return best;
   }
   /* ---- твёрдые тела ---- */

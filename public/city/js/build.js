@@ -24,7 +24,7 @@ export class Builder {
     if (o.solid !== false) this.wall(x0, y, z0, x0 + w, y + h, z0 + d, o);
     return this;
   }
-  wall(x0, y0, z0, x1, y1, z1, o = {}) { const c = { x0, y0, z0, x1, y1, z1 }; if (o.bounce) c.bounce = o.bounce; if (o.ramp) c.ramp = o.ramp; if (o.cam === false) c.nocam = 1; if (o.id) c.id = o.id; this.cols.push(c); for (let i = Math.floor(x0 / 4); i <= Math.floor(x1 / 4); i++) for (let j = Math.floor(z0 / 4); j <= Math.floor(z1 / 4); j++) { const k = i * 4096 + j; let a = this.grid.get(k); if (!a) this.grid.set(k, a = []); a.push(c); } return c; }
+  wall(x0, y0, z0, x1, y1, z1, o = {}) { const c = { x0, y0, z0, x1, y1, z1 }; if (o.bounce) c.bounce = o.bounce; if (o.ramp) c.ramp = o.ramp; if (o.cam === false) c.nocam = 1; if (o.awn) c.awn = 1; if (o.id) c.id = o.id; this.cols.push(c); for (let i = Math.floor(x0 / 4); i <= Math.floor(x1 / 4); i++) for (let j = Math.floor(z0 / 4); j <= Math.floor(z1 / 4); j++) { const k = i * 4096 + j; let a = this.grid.get(k); if (!a) this.grid.set(k, a = []); a.push(c); } return c; }
   drop(c) { for (const a of this.grid.values()) { const i = a.indexOf(c); if (i >= 0) a.splice(i, 1); } }
   /* Скат: высота растёт вдоль оси. ramp: [ось, от, до] */
   ramp(x0, z0, x1, z1, ax, ya, yb) { return this.wall(x0, Math.min(ya, yb) - .4, z0, x1, Math.max(ya, yb), z1, { ramp: [ax, ya, yb], cam: false }); }

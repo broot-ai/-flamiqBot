@@ -90,6 +90,16 @@ button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:poin
 /* Чат на телефоне: поле и крестик сверху, там их не закрывает клавиатура */
 .touch #cp form{order:-2;margin-right:50px}.touch #cp .hd{order:-1}.touch #cp .cl{position:absolute;right:12px;top:calc(12px + var(--t,0px))}.touch #cp[data-tab=who] .hd{padding-right:50px}.touch #cp.type :is(.hd .seg,.qk){display:none}.touch #cp.type{padding-bottom:8px;transition:none}.touch #cp.type .ms{padding:4px 11px 6px}.touch #cp .er{order:-1}
 @media(pointer:coarse){html,body{position:fixed;width:100%}}
+/* Под кнопками Telegram: левый верхний угол занят «Назад», правый — меню. Наши кнопки встают в тот же ряд между ними */
+#toast,.net #toast,.low.net #toast{top:calc(10px + var(--t));z-index:8}#toast:not(.on),.net #toast:not(.on){transform:translate(-50%,calc(-100% - 40px - var(--t)));visibility:hidden;transition:transform .3s,visibility 0s .3s}
+.low.tgi{--row:max(4px,calc(var(--t)/2 - 18px))}.low.tgi #top{top:var(--row);right:calc(104px + var(--r));gap:6px}.low.tgi .chip{height:38px;padding:0 12px 0 9px;font-size:15px}.low.tgi #menu{width:38px;padding:0}.low.tgi #toyb,.low.tgi #todo{padding:0 9px}.low.tgi #mini{top:calc(4px + var(--t))}.low.tgi #talk,.low.tgi #log{top:calc(130px + var(--t))}
+.low.tgi #rd{top:var(--row);left:calc(118px + var(--l));transform:none;min-height:38px;max-width:calc(100% - 500px - var(--l) - var(--r));gap:8px;padding:3px 5px 3px 14px}.low.tgi #rd b{font-size:14.5px}.low.tgi #rd span{font-size:12px;line-height:1.2}.low.tgi #rd button{min-height:32px;padding:0 12px;font-size:14px}.low.tgi #rd:not([data-st=wait]){padding-right:14px}body:has(.tgi #rd:not([hidden])) #toyb{display:none}
+.low.tgi #mt,.low.tgi #solo,.low.tgi #rs{top:calc(8px + var(--t))}body:has(#mt:not([hidden])) #toast.on,body:has(#solo:not([hidden])) #toast.on{top:calc(62px + var(--t))}
+/* Окна: крестик не прячется под вырез, вкладки в одну строку */
+#panel.stud .x{right:calc(14px + var(--r));top:calc(8px + var(--t))}.touch #panel.stud .tb{flex-wrap:nowrap;gap:2px}.touch #panel.stud .tb button{flex:1 1 auto;padding:0 5px;font-size:13px;min-height:34px;white-space:nowrap}.low #panel.stud .in{padding-top:calc(8px + var(--t));gap:8px}.dots{padding:8px}.sv{align-items:center}.sv button,.low .sv .big{min-height:46px;margin:0}
+.low .set{margin-top:10px}#panel .ms{max-width:none}.low #panel .ms{width:calc(var(--vw,800px) - 90px - var(--l) - var(--r))}
+.low #cp{width:min(400px + var(--l),56%)}.chat.low #top{visibility:hidden}
+.low #panel.stud .x{width:36px;height:36px;top:calc(2px + var(--t))}@media(max-width:920px){body:has(.low.tgi #rd:not([hidden])) #ward{display:none}.low.tgi #rd{max-width:calc(100% - 388px - var(--l) - var(--r))}}.low.tgi #panel:not(.stud){padding-top:calc(4px + var(--t))}.low .lead{padding-right:36px}@media(max-height:410px){.low .in>.x{width:36px;height:36px}.low .in{padding:10px 16px 12px}.low .lead{margin-bottom:6px}.low .keys{margin-top:6px}.low .big{min-height:42px;margin-top:7px}.low .how li{padding:7px 10px}}
 </style>
 </head>
 <body>
