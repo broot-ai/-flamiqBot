@@ -20,7 +20,7 @@ export class Town {
   constructor(c) {
     this.c = c; this.on = false; this.P = new Map(); this.id = 0; this.pals = new Set(); this.hide = new Set(); this.msgs = []; this.unread = 0; this.tab = 'all'; this.round = null; this.emo = []; this.skew = 0; this.sendT = 0; this.last = ''; this.sparkQ = []; this.quests = []; this.wins = 0; this.tags = document.createElement('div'); this.tags.id = 'tags'; $('#g').insertBefore(this.tags, $('#mini')); this.v = new THREE.Vector3(); this.world(); this.ui();
   }
-  get time() { return Date.now() + this.skew; } get hour() { return cityHour(this.time); }
+  get sh() { return this.c.share(); } get time() { return Date.now() + this.skew; } get hour() { return cityHour(this.time); }
   say(m) { if (this.on && this.ws?.readyState === 1) this.ws.send(JSON.stringify(m)); }
 
   /* ---------- связь ---------- */
@@ -28,7 +28,7 @@ export class Town {
   open(ticket) {
     return new Promise((ok, no) => {
       const ws = this.ws = new WebSocket(location.origin.replace(/^http/, 'ws') + '/api/city/ws', ['seriychik', ticket]); let up = false; const t = setTimeout(() => { if (!up) { ws.close(); no(new Error('Город не отвечает. Попробуйте ещё раз.')); } }, 12000);
-      ws.onmessage = e => { this.heard = Date.now(); if (e.data === 'pong') return; let m; try { m = JSON.parse(e.data); } catch { return; } if (Array.isArray(m)) { this.moves(m); return; } if (m.t === 'hello') { up = true; clearTimeout(t); this.hello(m); ok(); return; } this.got(m); };
+      ws.onmessage = e => { this.heard = Date.now(); if (e.data === 'pong') return; let m; try { m = JSON.parse(e.data); } catch { return; } if (Array.isArray(m)) { if (m[0] === 'b') this.sh.recv(m.slice(1)); else if (m[0] === 'c') this.sh.cars(m.slice(1)); else this.moves(m); return; } if (m.t === 'hello') { up = true; clearTimeout(t); this.hello(m); ok(); return; } this.got(m); };
       ws.onclose = () => { clearTimeout(t); if (this.ws !== ws) return; if (!up) { no(new Error('Не вышло войти в общий город. Попробуйте ещё раз.')); return; } this.lost(); }; clearInterval(this.png); this.heard = Date.now(); this.png = setInterval(() => { if (ws.readyState === 1) ws.send('ping'); /* телефон мог молча потерять связь: проверяем, слышно ли город */ if (this.on && Date.now() - this.heard > 34000) this.drop(ws); }, 15000);
     });
   }
@@ -39,7 +39,7 @@ export class Town {
   leave() { this.left = true; this.ws?.close(); }
   clear() { for (const p of this.P.values()) this.gone(p); this.P.clear(); this.setRound(null); for (const k of this.c.parked) k.net = null; $('#g').classList.remove('net'); }
   hello(m) {
-    this.on = true; this.left = false; this.id = m.id; this.skew = m.time - Date.now(); this.pals = new Set(m.pals); this.emo = m.emo; this.adm = m.adm; this.mute = m.mute; this.wins = m.wins; this.quests = m.quests; this.last = ''; for (const p of m.players) this.add(p); for (const i in m.cars) this.car(+i, m.cars[i]); this.msgs = m.chat.map(x => ({ ...x, old: 1 })); $('#g').classList.add('net'); this.c.sync(m); this.c.online(true); this.setRound(m.round); this.line(); this.count(); this.selfTag();
+    this.on = true; this.left = false; this.id = m.id; this.skew = m.time - Date.now(); this.pals = new Set(m.pals); this.emo = m.emo; this.adm = m.adm; this.mute = m.mute; this.wins = m.wins; this.quests = m.quests; this.last = ''; for (const p of m.players) this.add(p); for (const k of this.c.parked) k.net = null; for (const i in m.cars) this.car(+i, m.cars[i]); this.sh.hello(m.world); this.msgs = m.chat.map(x => ({ ...x, old: 1 })); $('#g').classList.add('net'); this.c.sync(m); this.c.online(true); this.setRound(m.round); this.line(); this.count(); this.selfTag();
     this.nearSpawn = 1; const L = [...this.P.values()], pal = L.find(p => this.pals.has(p.id)); if (L.length) setTimeout(() => { if (this.on) this.meet(pal || L[0], L.length); }, 3000); else setTimeout(() => { if (this.on && !this.P.size) this.c.toast('Сейчас вы здесь первый. Позовите друга через кнопку чата'); }, 3500);
   }
   /* Кто уже в городе и быстрый путь к нему: остров большой */
@@ -57,6 +57,7 @@ export class Town {
       case 'inv': this.c.market().inv(m.own); break;
       case 'gave': this.c.market().gave(m); break;
       case 'w': if (p) { p.w = m.w; this.dress(p); } break;
+      case 'n': case 'lay': case 'lr': case 'bh': case 'lift': case 'bal': case 'heli': case 'paint': case 'fx': this.sh.got(m); break;
       case 'k': this.car(m.i, m.c); if (m.no) this.c.kickCar(m.i); break;
       case 'five': this.five(m); break;
       case 'found': this.sys(`${m.n} находит вещь. Уже ${m.c} из 32`, 1); break;
@@ -104,8 +105,9 @@ export class Town {
     for (const p of this.P.values()) {
       if (!p.here) continue; p.t += dt / .24; const k = Math.min(1.25, p.t), ox = p.x, oz = p.z, oy = p.y, oyaw = p.yaw; p.x = lerp(p.f[0], p.to[0], k); p.y = lerp(p.f[1], p.to[1], Math.min(1, k)); p.z = lerp(p.f[2], p.to[2], k); p.yaw = p.f[3] + wrap(p.to[3] - p.f[3]) * Math.min(1, k); if (p.t > 2.2) p.v *= Math.exp(-8 * dt); else p.v = lerp(p.v, Math.min(18, Math.hypot(p.x - ox, p.z - oz) / Math.max(dt, .004)), .25); p.vy = lerp(p.vy || 0, (p.y - oy) / Math.max(dt, .004), .3); p.tu = lerp(p.tu || 0, wrap(p.yaw - oyaw) / Math.max(dt, .004), .2);
       let sc = 1, sit = 0; const c = p.mode === 5 || p.mode === 6 ? parked[p.ex | 0] : null;
-      if (c) { if (p.mode === 5) { const s = Math.sin(p.yaw), co = Math.cos(p.yaw), lx = .38, lz = c.ty === 'van' ? .7 : -.16; c.roll += Math.hypot(p.x - ox, p.z - oz) / .34; c.x = p.x - (co * lx + s * lz); c.z = p.z - (-s * lx + co * lz); c.y = p.y - CH[c.ty] + .45; c.yaw = p.yaw; c.st = lerp(c.st, clamp(p.ex2, -1, 1), .2); this.c.setBox(c); } else { const s = Math.sin(c.yaw), co = Math.cos(c.yaw), lx = -.38, lz = c.ty === 'van' ? .7 : -.16; p.x = c.x + co * lx + s * lz; p.z = c.z - s * lx + co * lz; p.y = c.y + CH[c.ty] - .45; p.yaw = c.yaw; } sc = .52; sit = 1; }
+      if (c) { if (p.mode === 5 && c.net && c.net.d !== p.id) { /* уже вышел: машина стоит там, где он её оставил */ } else if (p.mode === 5) { const s = Math.sin(p.yaw), co = Math.cos(p.yaw), lx = .38, lz = c.ty === 'van' ? .7 : -.16; c.roll += Math.hypot(p.x - ox, p.z - oz) / .34; c.x = p.x - (co * lx + s * lz); c.z = p.z - (-s * lx + co * lz); c.y = p.y - CH[c.ty] + .45; c.yaw = p.yaw; c.moved = 1; c.v = p.v; c.st = lerp(c.st, clamp(p.ex2, -1, 1), .2); this.c.setBox(c); } else { const s = Math.sin(c.yaw), co = Math.cos(c.yaw), lx = -.38, lz = c.ty === 'van' ? .7 : -.16; p.x = c.x + co * lx + s * lz; p.z = c.z - s * lx + co * lz; p.y = c.y + CH[c.ty] - .45; p.yaw = c.yaw; } sc = .52; sit = 1; }
       if (p.mode === 7) { const k2 = trains.L[p.ex | 0]?.cars[p.ex2 | 0]; if (k2) { const s = Math.sin(k2.yaw), co = Math.cos(k2.yaw), lx = p.id % 2 ? .98 : -.98, lz = -3 + p.id % 5 * 1.5; p.x = k2.x + co * lx + s * lz; p.z = k2.z - s * lx + co * lz; p.y = 7.14; p.yaw = k2.yaw; } sc = .95; sit = 1; }
+      if (p.mode === 4 && p.ex) { const q = this.sh.seat(p); if (q) { [p.x, p.y, p.z, p.yaw] = q; sc = .95; } } else if (p.mode < 4 || p.mode === 8) { const y = this.sh.carry(p); if (y !== null) p.y = y; }
       p.d = Math.hypot(p.x - cam.position.x, p.y - cam.position.y, p.z - cam.position.z); p.sc = sc; p.sit = sit; near.push(p);
     }
     near.sort((a, b) => a.d - b.d); near.forEach((p, i) => {
@@ -116,7 +118,7 @@ export class Town {
   nearest(r) { const { me } = this.c; let b = null, d = r; for (const p of this.P.values()) { const q = Math.hypot(p.x - me.x, p.z - me.z); if (p.here && q < d && Math.abs(p.y - me.y) < 2) { d = q; b = p; } } return b; }
 
   /* ---------- машины ---------- */
-  car(i, c) { const k = this.c.parked[i]; if (!k) return; k.net = c; if (c.x !== undefined && c.d !== this.id && !(c.d && this.P.get(c.d)?.mode === 5)) { k.x = c.x; k.z = c.z; k.yaw = c.yaw; k.y = c.y || 0; this.c.setBox(k); } this.c.carState(i, c); }
+  car(i, c) { const k = this.c.parked[i]; if (!k) return; if (c.h) { k.net = null; this.c.homeCar(k); return; } k.net = c; if (c.col) k.col = c.col; if (c.x !== undefined && c.d !== this.id && !(c.d && this.P.get(c.d)?.mode === 5)) { /* сервер мог знать только место водителя: сиденье выше дороги */ k.x = c.x; k.z = c.z; k.yaw = c.yaw; k.y = c.m ? c.y - this.c.CH[k.ty] + .45 : c.y || 0; k.v = 0; k.moved = 1; this.c.setBox(k); } this.c.carState(i, c); }
 
   /* ---------- имена, облачка, стикеры ---------- */
   mkTag(p) { const e = document.createElement('div'); e.className = 'tag'; e.innerHTML = '<div class="up"></div><button class="nm"></button>'; e.querySelector('.nm').onclick = () => { if (p.id !== this.id) this.card(p.id); }; this.tags.append(e); p.tag = e; this.retag(p); return e; }

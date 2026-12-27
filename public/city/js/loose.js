@@ -25,11 +25,14 @@ export class Loose {
   }
   mk(scene, g, m, n, sh) { const e = new THREE.InstancedMesh(g, m, n); e.frustumCulled = false; e.castShadow = sh; e.receiveShadow = true; e.count = 0; scene.add(e); return e; }
   /* Удар: v — скорость в м/с, направление (dx, dz) */
-  hit(o, dx, dz, v, foot) { if (o.fly || !foot && v < o.K.hard || foot && !o.K.foot) return false; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l; const s = v / (1 + o.K.m * .14); Object.assign(o, { fly: 1, sleep: 0, back: 24, vx: dx * s * 1.05, vz: dz * s * 1.05, vy: Math.min(6.5, 1.2 + s * .34 / Math.sqrt(o.K.m)), ax: dz, az: -dx, w: Math.min(11, 1.5 + s * .8 / Math.sqrt(o.K.h)) }); o.c.pass = 1; this.act.add(o); this.dirty = 1; return true; }
-  reset(o) { Object.assign(o, { x: o.hx, y: o.hy, z: o.hz, fly: 0 }); o.q.setFromAxisAngle(V.set(0, 1, 0), o.hyaw); o.c.pass = 0; this.act.delete(o); this.dirty = 1; }
+  hit(o, dx, dz, v, foot, net) { if (o.fly || !foot && v < o.K.hard || foot && !o.K.foot) return false; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l; const s = v / (1 + o.K.m * .14); Object.assign(o, { fly: 1, sleep: 0, back: 24, vx: dx * s * 1.05, vz: dz * s * 1.05, vy: Math.min(6.5, 1.2 + s * .34 / Math.sqrt(o.K.m)), ax: dz, az: -dx, w: Math.min(11, 1.5 + s * .8 / Math.sqrt(o.K.h)) }); o.c.pass = 1; o.tp = null; o.mine = !net; this.act.add(o); this.dirty = 1; if (!net) this.say?.(['n', o.i, r2(dx), r2(dz), r2(v), foot ? 1 : 0, r2(o.hx), r2(o.hz)]); return true; }
+  /* Где предмет остался лежать: последнее слово за тем, кто его сбил */
+  rest(o, p, now) { o.fly = 1; o.sleep = 1; o.back = 24; o.c.pass = 1; this.act.add(o); this.dirty = 1; if (now) { [o.x, o.y, o.z] = p; o.q.set(p[3], p[4], p[5], p[6]); } else o.tp = p; }
+  home() { for (const o of [...this.act]) this.reset(o); }
+  reset(o) { Object.assign(o, { x: o.hx, y: o.hy, z: o.hz, fly: 0, sleep: 0, tp: null }); o.q.setFromAxisAngle(V.set(0, 1, 0), o.hyaw); o.c.pass = 0; this.act.delete(o); this.dirty = 1; }
   tick(dt, me, cam, snd) {
     for (const o of this.act) {
-      if (o.sleep) { o.back -= dt; const d = Math.hypot(me.x - o.hx, me.z - o.hz); if (o.back < 0 && (d > 45 || o.back < -40 && d > 3)) this.reset(o); continue; }
+      if (o.sleep && !o.told && o.mine) { o.told = 1; this.say?.(['j', o.i, r2(o.x), r2(o.y), r2(o.z), r3(o.q.x), r3(o.q.y), r3(o.q.z), r3(o.q.w)]); } if (!o.sleep) o.told = 0; if (o.tp) { const p = o.tp, k = 1 - Math.exp(-9 * dt); o.x += (p[0] - o.x) * k; o.y += (p[1] - o.y) * k; o.z += (p[2] - o.z) * k; o.q.slerp(Q.set(p[3], p[4], p[5], p[6]), k); this.dirty = 1; if (Math.hypot(p[0] - o.x, p[1] - o.y, p[2] - o.z) < .01) o.tp = null; } if (o.sleep && this.net) continue; if (o.sleep) { o.back -= dt; const d = Math.hypot(me.x - o.hx, me.z - o.hz); if (o.back < 0 && (d > 45 || o.back < -40 && d > 3)) this.reset(o); continue; }
       o.vy -= 19 * dt; o.x += o.vx * dt; o.y += o.vy * dt; o.z += o.vz * dt; Q.setFromAxisAngle(V.set(o.ax, 0, o.az), o.w * dt); o.q.premultiply(Q).normalize();
       /* стены отбрасывают назад */ for (const c of this.P.near(o.x - .3, o.z - .3, o.x + .3, o.z + .3)) if (!c.pass && !c.car && !c.ramp && c.y1 > o.y + .5 && c.y0 < o.y + .4 && o.x > c.x0 - .2 && o.x < c.x1 + .2 && o.z > c.z0 - .2 && o.z < c.z1 + .2) { o.x -= o.vx * dt * 1.5; o.z -= o.vz * dt * 1.5; o.vx *= -.35; o.vz *= -.35; break; }
       /* нижняя точка: столбы лежат плашмя */ U1.set(0, 1, 0).applyQuaternion(o.q); const r = o.k === 'bin' ? .24 : o.k === 'box' ? .28 : o.k === 'pumpkin' ? .2 : o.k === 'lamp' ? .1 : .12, low = Math.min(0, U1.y * o.K.h) - r * Math.sqrt(Math.max(0, 1 - U1.y * U1.y)), g = this.P.floor(o.x, o.z, .1, o.y + .5, .3, this.P.near(o.x - .2, o.z - .2, o.x + .2, o.z + .2).filter(c => c !== o.c && !c.car))[0];
@@ -41,4 +44,4 @@ export class Loose {
   /* Рядом с машиной или бегущим */
   sweep(x, z, r, y, fn) { for (const c of this.P.near(x - r, z - r, x + r, z + r)) if (c.loose && !c.pass && Math.abs(c.y0 - y) < 1.2) fn(c.loose); }
 }
-const V = new THREE.Vector3(), Q = new THREE.Quaternion(), U1 = new THREE.Vector3(); void ground;
+const r2 = v => Math.round(v * 100) / 100, r3 = v => Math.round(v * 1000) / 1000; const V = new THREE.Vector3(), Q = new THREE.Quaternion(), U1 = new THREE.Vector3(); void ground;

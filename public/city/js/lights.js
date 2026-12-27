@@ -1,11 +1,9 @@
 /* Светофоры. Фаза зависит только от общего времени города, поэтому у всех игроков горит одно и то же */
 import * as THREE from './three.js';
 import { open } from './land.js';
-const N = i => -338 + i * 52, DIR = [[1, 0], [0, 1], [-1, 0], [0, -1]], CYCLE = 18;
-/* Светофор стоит там, где сходятся хотя бы три улицы, через один перекрёсток */
-export const lit = (i, j) => (i + j) % 2 === 0 && [0, 1, 2, 3].filter(d => open(i, j, d)).length > 2;
-/* 0 красный, 1 жёлтый, 2 зелёный для едущих в сторону d; t — секунды */
-export function phase(i, j, d, t) { let q = ((t + (i * 5 + j * 3) % 9 * 2) % CYCLE + CYCLE) % CYCLE; if (d % 2) q = (q + CYCLE / 2) % CYCLE; return q < 6.8 ? 2 : q < 8.3 ? 1 : 0; }
+import { lit, phase } from './signal.js';
+export { lit, phase };
+const N = i => -338 + i * 52, DIR = [[1, 0], [0, 1], [-1, 0], [0, -1]];
 /* Столб на углу перед перекрёстком, справа от подъезжающих: d — куда они едут */
 export const POSTS = (() => { const L = []; for (let i = 0; i < 10; i++) for (let j = 0; j < 10; j++) if (lit(i, j)) for (let d = 0; d < 4; d++) if (open(i, j, (d + 2) % 4)) { const [x, z] = DIR[d]; L.push({ i, j, d, x: N(i) - x * 6.9 - z * 6.5, z: N(j) - z * 6.9 + x * 6.5 }); } return L; })();
 export class Lights {
