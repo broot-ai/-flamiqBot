@@ -3322,5 +3322,15 @@
 "Говорите с теми, кто рядом в городе.": ["Talk to people near you in the city.","Sprich mit Leuten in deiner Nähe.","Parlez avec ceux qui sont près de vous."],
 "Кнопка микрофона под чатом. Включаете её вы сами": ["A mic button under the chat. You turn it on yourself","Mikro-Taste unter dem Chat. Du schaltest sie selbst ein","Un bouton micro sous le chat. C'est vous qui l'activez"],
 "Чем ближе человек, тем громче его слышно": ["The closer someone is, the louder you hear them","Je näher jemand ist, desto lauter hörst du ihn","Plus quelqu'un est proche, plus on l'entend"],
-"Любого игрока можно заглушить, а все голоса выключить в настройках": ["You can mute any player, or turn off all voices in settings","Du kannst jeden stumm schalten oder alle Stimmen in den Einstellungen ausschalten","On peut couper un joueur ou toutes les voix dans les réglages"]
+"Любого игрока можно заглушить, а все голоса выключить в настройках": ["You can mute any player, or turn off all voices in settings","Du kannst jeden stumm schalten oder alle Stimmen in den Einstellungen ausschalten","On peut couper un joueur ou toutes les voix dans les réglages"],
+"Батарея": ["Battery","Akku","Batterie"],
+"Плавно": ["Smooth","Flüssig","Fluide"],
+"Беречь": ["Save","Sparen","Économie"],
+"Город стал как в кино": ["The city now looks like a movie","Die Stadt sieht aus wie im Film","La ville est digne d’un film"],
+"Вечером мокрый асфальт отражает огни, фонари по-настоящему освещают улицы, а телефон греется меньше.": ["In the evening wet asphalt reflects the lights, street lamps really light up the streets, and the phone heats up less.","Abends spiegelt nasser Asphalt die Lichter, Laternen erhellen wirklich die Straßen, und das Handy wird weniger warm.","Le soir, l’asphalte mouillé reflète les lumières, les lampadaires éclairent vraiment les rues et le téléphone chauffe moins."],
+"Лужи и мокрый асфальт с отражением домов, ёлки и машин": ["Puddles and wet asphalt reflecting houses, the tree and cars","Pfützen und nasser Asphalt mit Spiegelungen von Häusern, Baum und Autos","Flaques et asphalte mouillé reflétant maisons, sapin et voitures"],
+"Морозная дымка, лучи фонарей и фар, снежный след за машинами": ["Frosty haze, beams from lamps and headlights, snow trails behind cars","Frostiger Dunst, Lichtkegel von Laternen und Scheinwerfern, Schneefahnen hinter Autos","Brume glacée, faisceaux des lampadaires et des phares, traînées de neige derrière les voitures"],
+"В настройках города строка «Батарея»: «Плавно» или «Беречь»": ["A “Battery” row in the city settings: “Smooth” or “Save”","In den Stadteinstellungen gibt es die Zeile „Akku“: „Flüssig“ oder „Sparen“","Une ligne « Batterie » dans les réglages de la ville : « Fluide » ou « Économie »"],
+"Цвета теплее у огней и холоднее в тени": ["Warmer colours near lights, cooler in the shade","Wärmere Farben am Licht, kühlere im Schatten","Couleurs plus chaudes près des lumières, plus froides à l’ombre"],
+"Когда вы стоите на месте или открыли меню, игра тратит меньше заряда": ["When you stand still or open a menu, the game uses less battery","Wenn du stillstehst oder ein Menü öffnest, verbraucht das Spiel weniger Akku","À l’arrêt ou dans un menu, le jeu consomme moins de batterie"]
 }
