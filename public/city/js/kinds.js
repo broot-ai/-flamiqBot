@@ -6,6 +6,6 @@ export const DIM = {
 const CAR = { hw: .93, hl: 2.2 }; export const dim = ty => DIM[ty] || CAR;
 const SPEC = { 2: 'bus', 4: 'police', 7: 'trolley', 9: 'garbage', 12: 'fire', 14: 'bus', 16: 'ambulance', 18: 'truck', 21: 'trolley', 24: 'school', 27: 'police', 30: 'bus', 33: 'garbage', 37: 'truck', 41: 'trolley', 45: 'ambulance', 49: 'fire', 54: 'bus' };
 const TYPE = ['sedan', 'suv', 'sedan', 'van', 'sport', 'suv'], COL = ['#a51f24', '#1d3f6e', '#e4e2dc', '#f0b41c', '#2f5a44', '#1b1c1f', '#6f767c', '#c9c4b8'];
-export const kindOf = n => ({ ty: SPEC[n] || TYPE[(n * 5 + 1) % 6], col: COL[(n * 3) % 8] });
+export const kindOf = n => ({ ty: SPEC[n] || TYPE[(n * 5 + 1) % 6], col: COL[(n * 3) % 8], m: n });
 /* Места для машин, которые игроки забрали у водителей: номера после припаркованных */
 export const OWN = 57, POOL = 24;

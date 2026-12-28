@@ -18,7 +18,9 @@ let S = 7; const rnd = () => (S = (S * 16807) % 2147483647) / 2147483647, pick =
 export const BX = i => (i - 2) * 52;
 /* Берег на севере и западе неровный: бухты и мысы */
 const shore = v => Math.max(0, 9 + 9 * Math.sin(v * .021 + 1) + 6 * Math.sin(v * .047));
-export function ground(x, z) { const ax = Math.max(0, x - LX1, LX0 - shore(z) - x), az = Math.max(0, z - LZ1, LZ0 - shore(x + 77) - z), d = Math.hypot(ax, az), i = Math.hypot(x - 207, z - 112), isl = 1.9 - i * i * .022; let h = -Math.max(0, d - 2) * .115; if (h < -5) h = -5; const m = mount(x, z); return Math.max(h, isl, m ? m + .2 : -9); }
+/* Земля без горы: у горы своя сетка */
+export function base(x, z) { const ax = Math.max(0, x - LX1, LX0 - shore(z) - x), az = Math.max(0, z - LZ1, LZ0 - shore(x + 77) - z), d = Math.hypot(ax, az), i = Math.hypot(x - 207, z - 112), isl = 1.9 - i * i * .022; let h = -Math.max(0, d - 2) * .115; if (h < -5) h = -5; return Math.max(h, isl); }
+export function ground(x, z) { const m = mount(x, z); return Math.max(base(x, z), m ? m + .2 : -9); }
 export const SEA = -1.05;
 
 export function buildCity() {
