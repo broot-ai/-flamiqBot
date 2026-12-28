@@ -12,7 +12,7 @@ import { loadNext } from './shop.js';
 import { draw } from './raffle.js';
 import { news } from './news.js';
 export { Userbot } from './userbot.js';
-import { socket } from './city.js'; import { film, SIZES } from './film.js';
+import { socket } from './city.js'; import { film, SIZES } from './film.js'; import { probe } from './ai.js';
 export { City } from './city.js';
 
 /* Лишние пробелы и переносы при вставке токена не должны ломать бота */
@@ -91,6 +91,7 @@ export default {
     await news(env).catch(e => console.warn('news', e.message));
     await draw(env).catch(e => console.warn('raffle', e.message));
     await loadNext(env).catch(e => console.warn('shop', e.message));
+    await probe(env).catch(e => console.warn('ai', e.message));
     if (min % 5 === 0) await cron(env);
   }
 };

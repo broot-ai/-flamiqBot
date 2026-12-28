@@ -16,7 +16,7 @@ import * as Ban from './ban.js';
 import { emojiAdmin, setEmoji } from './emoji.js';
 import { board } from './points.js';
 import * as G from './gifts.js';
-import * as Toys from './toys.js'; import * as Give from './give.js'; import * as Stats from './stats.js';
+import * as Toys from './toys.js'; import * as Give from './give.js'; import * as Stats from './stats.js'; import * as AI from './ai.js';
 import * as Goods from './goods.js';
 import { stickers } from './stickers.js';
 import * as Year from './year.js';
@@ -87,6 +87,8 @@ export async function api(env, req, url, later = p => p) {
   }
   /* Удалить свои данные можно и без подписки */
   if (path !== 'delete') { const g = await gate(env, me.id, url.searchParams.has('fresh')); if (g) return json({ error: $t('Подпишитесь на канал Seriychik.'), gate: g.link }, 403); }
+  if (path === 'ai' && post) return json(await AI.ask(env, me, await read(16384)));
+  if (path === 'ai/human' && post) { const r = await AI.toHuman(env, me, (await read(8192)).q); return r.error ? bad(r.error) : json(r); }
   /* Город Серийчика */
   if ((path === 'city' || path.startsWith('city/')) && !await City.allowed(env, me.id)) return json({ error: $T(City.SHUT), shut: true }, 403);
   if (path === 'city') return json(await City.cityState(env, me));
@@ -328,7 +330,7 @@ export async function api(env, req, url, later = p => p) {
         if (f.status === 'active') await E.endFlame(env, f, me.id);
         await env.DB.batch(['DELETE FROM activity WHERE flame=?', 'DELETE FROM counts WHERE flame=?', 'DELETE FROM events WHERE flame=?', 'DELETE FROM flames WHERE id=?'].map(s => env.DB.prepare(s).bind(f.id)));
       }
-      await env.DB.batch(['DELETE FROM awards WHERE uid=?', 'DELETE FROM city_pass WHERE uid=?', 'DELETE FROM city_goods WHERE uid=?', 'DELETE FROM city_gifts WHERE uid=?', 'DELETE FROM unlocks WHERE uid=?', 'DELETE FROM invsent WHERE uid=?', 'DELETE FROM invopen WHERE uid=?1 OR peer=?1', 'DELETE FROM bios WHERE uid=?1 OR peer=?1', 'DELETE FROM refs WHERE uid=?1 OR by=?1', 'DELETE FROM points WHERE uid=?', 'DELETE FROM acts WHERE uid=?', "UPDATE gifts SET text='' WHERE uid=?", 'DELETE FROM cards WHERE uid=?', 'DELETE FROM city WHERE uid=?', 'DELETE FROM toys WHERE uid=?', 'DELETE FROM toygifts WHERE uid=?1 OR fo=?1', 'DELETE FROM biz WHERE uid=?', "DELETE FROM sent WHERE uid=? AND k NOT LIKE 'login:%' AND k NOT LIKE 'resend:%' AND k NOT LIKE 'qr:%' AND k NOT LIKE 'pair:%'", 'DELETE FROM users WHERE id=?'].map(s => env.DB.prepare(s).bind(me.id)));
+      await env.DB.batch(['DELETE FROM awards WHERE uid=?', 'DELETE FROM city_pass WHERE uid=?', 'DELETE FROM city_goods WHERE uid=?', 'DELETE FROM city_gifts WHERE uid=?', 'DELETE FROM unlocks WHERE uid=?', 'DELETE FROM invsent WHERE uid=?', 'DELETE FROM invopen WHERE uid=?1 OR peer=?1', 'DELETE FROM bios WHERE uid=?1 OR peer=?1', 'DELETE FROM refs WHERE uid=?1 OR by=?1', 'DELETE FROM points WHERE uid=?', 'DELETE FROM acts WHERE uid=?', "UPDATE gifts SET text='' WHERE uid=?", 'DELETE FROM cards WHERE uid=?', 'DELETE FROM city WHERE uid=?', 'DELETE FROM toys WHERE uid=?', 'DELETE FROM aiday WHERE uid=?', 'DELETE FROM asks WHERE uid=?', 'DELETE FROM toygifts WHERE uid=?1 OR fo=?1', 'DELETE FROM biz WHERE uid=?', "DELETE FROM sent WHERE uid=? AND k NOT LIKE 'login:%' AND k NOT LIKE 'resend:%' AND k NOT LIKE 'qr:%' AND k NOT LIKE 'pair:%'", 'DELETE FROM users WHERE id=?'].map(s => env.DB.prepare(s).bind(me.id)));
       return json({ ok: true });
     }
   }

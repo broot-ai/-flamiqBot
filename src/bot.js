@@ -6,6 +6,7 @@ import { quit } from './mail.js';
 import { isNew, openedOne } from './grow.js';
 import { tg, say, edit as editMsg, once, esc, days, app, sha, hookSecret, emojis, paint, SLOTS } from './tg.js';
 import * as E from './engine.js';
+import * as AI from './ai.js';
 import * as M from './msgs.js';
 import { both } from './api.js';
 import { list, claim, parse, run } from './commands.js';
@@ -90,6 +91,7 @@ async function onMessage(env, m) {
   /* Поддержку по оплате и условия Telegram требует показывать всем, кто может платить */
   if (c === '/paysupport') return say(env, me.id, M.paySupport(env.ADMIN_ID));
   if (c === '/terms') return say(env, me.id, M.terms());
+  if (await AI.fromHuman(env, m)) return;
   if (c !== '/privacy') { const g = await gate(env, me.id); if (g) return say(env, me.id, gateMsg(g, c === '/start' && /^i_\w{16}$/.test(arg || '') ? arg : '')); }
   if (c === '/start' && arg?.startsWith('i_')) return showInvite(env, me, arg.slice(2));
   if (c === '/start' && arg?.startsWith('p_')) return say(env, me.id, $t('Откройте профиль в приложении.'), [[app(env, $t('Открыть профиль'), '?p=' + encodeURIComponent(arg.slice(2)))]]);
@@ -111,6 +113,8 @@ async function onMessage(env, m) {
     const [u, un, f, av, ac, bz, b] = [await q('SELECT COUNT(*) n FROM users'), await q('SELECT COUNT(*) n FROM users WHERE created>?', d - 864e5), await q("SELECT COUNT(*) n FROM flames WHERE status='active' AND streak>0"), await q("SELECT ROUND(AVG(streak),1) n FROM flames WHERE status='active' AND streak>0"), await q('SELECT COUNT(DISTINCT uid) n FROM activity WHERE ts>?', d - 864e5), await q('SELECT COUNT(DISTINCT uid) n FROM biz WHERE enabled=1'), await botInfo(env)];
     return say(env, me.id, M.statsMsg(A, { u, un, f, av, ac, bz, biz: b.biz, inline: b.inline }));
   }
+  /* Обычный вопрос словами: отвечает Серийчик AI */
+  if (m.text && c[0] !== '/') return AI.inChat(env, me, m.text);
   return say(env, me.id, M.help(A, share()));
 }
 /* Список огоньков: кто сегодня уже был и кнопка в строке, если вас ещё ждут */

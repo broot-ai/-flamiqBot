@@ -12,6 +12,8 @@
   "d1_databases": [{ "binding": "DB", "database_name": "flamiq", "database_id": "8da252ae-4006-4a41-856f-0a938243f7c7", "migrations_dir": "migrations" }],
   "durable_objects": { "bindings": [{ "name": "USERBOT", "class_name": "Userbot" }, { "name": "CITY", "class_name": "City" }], "code_update_strategy": { "mode": "immediate" } },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Userbot"] }, { "tag": "v2", "new_sqlite_classes": ["City"] }],
+  // Серийчик AI. Бесплатно 10 000 нейронов в сутки, свой предел стоит в src/ai.js
+  "ai": { "binding": "AI" },
   "triggers": { "crons": ["* * * * *"] },
   // Секрет BOT_TOKEN добавляется в панели Cloudflare, в репозитории его быть не должно.
   "vars": { "APP_NAME": "Seriychik", "PUBLIC_URL": "https://flamiq.brootai.workers.dev", "ADMIN_ID": "6254951831", "ADMINS": "6749983146", "UB_LIMIT": "100", "LOGS": "-1006028992709" }
