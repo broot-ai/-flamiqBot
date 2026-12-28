@@ -2,7 +2,7 @@
 import * as THREE from './three.js';
 import { BL, PLATES, LX0, LZ0 } from './land.js';
 import { SIZE } from './props.js';
-import { zoo } from './zoo.js';
+import { zoo } from './zoo.js'; import { seen, up } from './sift.js';
 const PI = Math.PI;
 /* Что стоит в каждом квартале: строка — ряд с севера, столбцы от -3 до 8 */
 const MAP = { '0,-3': 'slab', '1,-3': 'prewar', '7,-3': 'houses', '8,-3': 'park', '0,-2': 'depot', '1,-2': 'deco', '7,-2': 'brown', '8,-2': 'houses', '-3,-1': 'brown', '-2,-1': 'mall', '-1,-1': 'prewar', '0,-1': 'police', '1,-1': 'slab', '7,-1': 'mall', '8,-1': 'park', '-3,0': 'houses', '-2,0': 'slab', '-1,0': 'brown', '-3,1': 'houses', '-2,1': 'school', '-1,1': 'prewar', '-1,2': 'fire', '-1,3': 'slab', '-3,4': 'houses', '-2,4': 'clinic', '-1,4': 'deco', '-3,5': 'houses', '-2,5': 'parking', '-1,5': 'prewar', '-3,6': 'park', '-2,6': 'mall', '-1,6': 'brown', '-3,7': 'houses', '-2,7': 'slab', '-1,7': 'houses', '-3,8': 'houses', '-2,8': 'brown', '-1,8': 'park' };
@@ -35,5 +35,5 @@ export function north({ b, W, K, tree, bush, lamp, bench, use, spark, house, law
 /* Копии домов и крупных предметов: показываем только те, что ближе видимости. Дальше их всё равно скрывает дымка */
 export class Far {
   constructor(scene, L, geom, mat) { const by = {}; for (const e of L) (by[e[0]] ||= []).push(e); const o = new THREE.Object3D(); this.S = Object.entries(by).map(([n, l]) => { const big = Math.max(...SIZE[n]) > 9, m = new THREE.InstancedMesh(geom(n), mat, l.length); m.frustumCulled = false; m.castShadow = m.receiveShadow = true; m.count = 0; scene.add(m); const M = l.map(([, x, y, z, ry, s]) => { o.position.set(x, y, z); o.rotation.set(0, ry, 0); o.scale.setScalar(s); o.updateMatrix(); return [x, z, o.matrix.clone()]; }); return { m, M, r: big ? 250 : 75 }; }); }
-  cull(x, z, f = 1) { for (const { m, M, r } of this.S) { let n = 0; for (const e of M) if (Math.hypot(e[0] - x, e[1] - z) < r * f) m.setMatrixAt(n++, e[2]); m.count = n; m.visible = n > 0; if (n) m.instanceMatrix.needsUpdate = true; } }
+  cull(x, z, f = 1) { for (const { m, M, r } of this.S) { let n = 0; for (const e of M) { const d = Math.hypot(e[0] - x, e[1] - z); if (d < r * f && (d < 60 || seen(e[0], 0, e[1], 22))) m.setMatrixAt(n++, e[2]); } m.count = n; m.visible = n > 0; if (n) up(m.instanceMatrix, n * 16); } }
 }
