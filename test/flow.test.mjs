@@ -901,3 +901,8 @@ test('языки: готовая рассылка уходит на языке �
   let got = await go({ text: z.t, pic, p: z.p, btns: z.b }); assert.equal(got(1).photo, 'RU'); assert.match(got(1).caption, /[а-яё]/i); assert.equal(got(2).photo, 'https://x.test/l/fr/msg/lonely.jpg'); assert.doesNotMatch(got(2).caption + JSON.stringify(got(2).reply_markup), /[а-яё]/i);
   await t.env.DB.prepare("UPDATE mailings SET status='done'").run(); got = await go({ text: 'Свой текст', btns: [] }); assert.equal(got(2).text, 'Свой текст');
 });
+test('трейлер: отдаётся целиком и кусками, размер в коде верный', async () => {
+  const { film, SIZES } = await import('../src/film.js'), { readFileSync } = await import('node:fs'), B = readFileSync(new URL('../public/film/gorod.mp4', import.meta.url)); assert.equal(B.length, SIZES.gorod);
+  const env = { PUBLIC_URL: 'https://x', ASSETS: { fetch: async () => new Response(B) } }, get = r => film(env, new Request('https://x/s/film/gorod.mp4', { headers: r ? { range: r } : {} }), 'gorod');
+  const a = await get('bytes=70000-200000'); assert.equal(a.status, 206); assert.deepEqual(Buffer.from(await a.arrayBuffer()), B.subarray(70000, 200001)); assert.equal((await get()).status, 200); assert.equal((await get('bytes=99999999-')).status, 416);
+});

@@ -12,7 +12,7 @@ import { loadNext } from './shop.js';
 import { draw } from './raffle.js';
 import { news } from './news.js';
 export { Userbot } from './userbot.js';
-import { socket } from './city.js';
+import { socket } from './city.js'; import { film, SIZES } from './film.js';
 export { City } from './city.js';
 
 /* Лишние пробелы и переносы при вставке токена не должны ломать бота */
@@ -45,6 +45,7 @@ export default {
       /* То же для картинок на других языках */
       const lf = /^\/s\/get\/((?:l\/(?:en|de|fr)\/)?(?:(?:gif|msg|prem|promo)\/)?([a-z0-9]{2,12}(?:-l)?\.(?:jpg|mp4)))$/.exec(url.pathname);
       if (lf) { const r = await env.ASSETS.fetch(new Request(`${env.PUBLIC_URL}/${lf[1]}`)); if (!r.ok) return new Response($t('Нет такого файла'), { status: 404 }); const h = new Headers(r.headers); h.set('content-disposition', `attachment; filename="seriychik-${lf[2]}"`); h.set('access-control-allow-origin', 'https://web.telegram.org'); return new Response(r.body, { headers: h }); }
+      const mv = /^\/s\/film\/([a-z]{2,12})\.mp4$/.exec(url.pathname); if (mv && Object.hasOwn(SIZES, mv[1])) return await film(env, req, mv[1]);
       const pf = /^\/s\/post\/(?:(gif|msg|prem)-)?([a-z0-9]{2,12})\.(jpg|mp4)$/.exec(url.pathname);
       if (pf) { const r = await env.ASSETS.fetch(new Request(`${env.PUBLIC_URL}/${pf[1] ? pf[1] + '/' : ''}${pf[2]}.${pf[3]}`)); if (!r.ok) return new Response($t('Нет такого файла'), { status: 404 }); const h = new Headers(r.headers); h.set('content-disposition', `attachment; filename="seriychik-${pf[2]}.${pf[3]}"`); h.set('access-control-allow-origin', 'https://web.telegram.org'); return new Response(r.body, { headers: h }); }
       const card = /^\/s\/([A-Za-z0-9]{20})\.jpg$/.exec(url.pathname);
