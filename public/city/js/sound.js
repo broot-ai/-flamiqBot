@@ -1,6 +1,8 @@
 /* Весь звук рождается в коде: шаги, прыжки, мотор, птицы, прибой и тихая мелодия */
 let A, out, mus, on = true, noise, eng, sea, wind; const now = () => A.currentTime;
-export const Sound = {
+let vox; export const Sound = {
+  /* Голоса игроков идут отдельно: их слышно и с выключенным звуком игры */
+  get ctx() { return A; }, get voices() { if (!vox && A) { vox = A.createGain(); const c = A.createDynamicsCompressor(); vox.connect(c); c.connect(A.destination); } return vox; },
   start() { if (A) { A.resume?.(); return; } try { A = new (window.AudioContext || window.webkitAudioContext)(); } catch { return; } out = A.createGain(); out.gain.value = on ? .8 : 0; const c = A.createDynamicsCompressor(); out.connect(c); c.connect(A.destination); mus = A.createGain(); mus.gain.value = .16; mus.connect(out); noise = A.createBuffer(1, A.sampleRate, A.sampleRate); const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; sea = this.loop(420, .0); wind = this.loop(900, .0); eng = A.createOscillator(); eng.type = 'sawtooth'; eng.g = A.createGain(); eng.g.gain.value = 0; const f = A.createBiquadFilter(); f.frequency.value = 500; eng.connect(f); f.connect(eng.g); eng.g.connect(out); eng.start(); this.next = now() + .3; this.bar = 0; },
   set(v) { on = v; if (out) out.gain.setTargetAtTime(v ? .8 : 0, now(), .05); }, get on() { return on; },
   loop(f, g) { const s = A.createBufferSource(); s.buffer = noise; s.loop = true; const q = A.createBiquadFilter(); q.type = 'lowpass'; q.frequency.value = f; const v = A.createGain(); v.gain.value = g; s.connect(q); q.connect(v); v.connect(out); s.start(); v.q = q; return v; },

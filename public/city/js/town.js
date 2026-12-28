@@ -8,7 +8,7 @@ import { putOn, takeOff } from './wear.js';
 import { hill } from './hill.js';
 import { seen } from './warp.js';
 import { geom } from './props.js';
-import { Sound } from './sound.js';
+import { Sound } from './sound.js'; import { Voice } from './voice.js';
 import { EMO, FREE, QUICK, GAMES, RACES, MASKS, RING, SLOT, HIDDEN, cityHour } from './play.js';
 const $ = s => document.querySelector(s), esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])), wrap = a => Math.atan2(Math.sin(a), Math.cos(a)), clamp = (x, a, b) => Math.max(a, Math.min(b, x)), lerp = (a, b, t) => a + (b - a) * t;
 export const WA = window.Telegram?.WebApp, INIT = WA?.initData || '';
@@ -20,7 +20,7 @@ const hap = t => { try { t === 'ok' ? WA.HapticFeedback.notificationOccurred('su
 export class Town {
   /* c: всё, что нужно от игры */
   constructor(c) {
-    this.c = c; this.on = false; this.P = new Map(); this.id = 0; this.pals = new Set(); this.hide = new Set(); this.msgs = []; this.unread = 0; this.tab = 'all'; this.round = null; this.emo = []; this.skew = 0; this.sendT = 0; this.last = ''; this.sparkQ = []; this.quests = []; this.wins = 0; this.tags = document.createElement('div'); this.tags.id = 'tags'; $('#g').insertBefore(this.tags, $('#mini')); this.v = new THREE.Vector3(); this.world(); this.ui();
+    this.c = c; this.on = false; this.P = new Map(); this.id = 0; this.pals = new Set(); this.hide = new Set(); this.msgs = []; this.unread = 0; this.tab = 'all'; this.round = null; this.emo = []; this.skew = 0; this.sendT = 0; this.last = ''; this.sparkQ = []; this.quests = []; this.wins = 0; this.tags = document.createElement('div'); this.tags.id = 'tags'; $('#g').insertBefore(this.tags, $('#mini')); this.v = new THREE.Vector3(); this.world(); this.ui(); this.vox = new Voice(this, api);
   }
   get sh() { return this.c.share(); } get time() { return Date.now() + this.skew; } get hour() { return cityHour(this.time); }
   say(m) { if (this.on && this.ws?.readyState === 1) this.ws.send(JSON.stringify(m)); }
@@ -38,10 +38,10 @@ export class Town {
   /* Вернулись в Telegram: сразу проверяем связь */
   wake() { const ws = this.ws; if (this.left || !ws) return; if (ws.readyState !== 1) { if (this.on) this.drop(ws); return; } const t = Date.now(); ws.send('ping'); setTimeout(() => { if (this.ws === ws && this.on && this.heard < t) this.drop(ws); }, 4500); }
   async lost() { this.on = false; this.clear(); this.c.online(false); if (this.left) return; this.c.toast($t('Связь пропала. Подключаемся')); for (let i = 0; ; i++) { const w = [600, 1500, 3000, 6000, 10000][i] || 20000; await new Promise(r => setTimeout(r, w)); if (this.on || this.left) return; try { await this.join(this.anon); this.c.toast($t('Вы снова в общем городе')); return; } catch (e) { if (e.shut) { location.reload(); return; } this.why = e.message; if (i === 4) this.c.toast($t('Пока вы одни: ') + e.message); } } }
-  leave() { this.left = true; this.ws?.close(); }
-  clear() { for (const p of this.P.values()) this.gone(p); this.P.clear(); this.setRound(null); for (const k of this.c.parked) k.net = null; $('#g').classList.remove('net'); }
+  leave() { this.left = true; this.vox.bye(); this.ws?.close(); }
+  clear() { this.vox.reset(); for (const p of this.P.values()) this.gone(p); this.P.clear(); this.setRound(null); for (const k of this.c.parked) k.net = null; $('#g').classList.remove('net'); }
   hello(m) {
-    this.on = true; this.left = false; this.id = m.id; this.skew = m.time - Date.now(); this.pals = new Set(m.pals); this.emo = m.emo; this.adm = m.adm; this.mute = m.mute; this.wins = m.wins; this.quests = m.quests; this.last = ''; for (const p of m.players) this.add(p); for (const k of this.c.parked) k.net = null; for (const i in m.cars) this.car(+i, m.cars[i]); this.sh.hello(m.world); this.msgs = m.chat.map(x => ({ ...x, old: 1 })); $('#g').classList.add('net'); this.c.sync(m); this.c.online(true); this.setRound(m.round); this.line(); this.count(); this.selfTag();
+    this.on = true; this.left = false; this.id = m.id; this.skew = m.time - Date.now(); this.pals = new Set(m.pals); this.emo = m.emo; this.adm = m.adm; this.mute = m.mute; this.wins = m.wins; this.quests = m.quests; this.last = ''; for (const p of m.players) this.add(p); for (const k of this.c.parked) k.net = null; for (const i in m.cars) this.car(+i, m.cars[i]); this.sh.hello(m.world); this.msgs = m.chat.map(x => ({ ...x, old: 1 })); $('#g').classList.add('net'); this.c.sync(m); this.c.online(true); this.setRound(m.round); this.vox.hello(m.vo); this.line(); this.count(); this.selfTag();
     this.nearSpawn = 1; const L = [...this.P.values()], pal = L.find(p => this.pals.has(p.id)); if (L.length) setTimeout(() => { if (this.on) this.meet(pal || L[0], L.length); }, 3000); else setTimeout(() => { if (this.on && !this.P.size) this.c.toast($t('Сейчас вы здесь первый. Позовите друга через кнопку чата')); }, 3500);
   }
   /* Кто уже в городе и быстрый путь к нему: остров большой */
@@ -52,7 +52,9 @@ export class Town {
     switch (m.t) {
       case 'j': this.add(m.p); this.sys($t`${m.p.n} теперь в городе`); this.count(); break;
       case 'pal': this.pals.add(m.id); if (p) this.meet(p, 1); this.retag(p); Sound.ding(); break;
-      case 'l': if (p) { this.gone(p); this.P.delete(m.id); this.count(); } break;
+      case 'vo': this.vox.got(m); break;
+      case 'vd': this.vox.cut(m.mids); break;
+      case 'l': if (p) { this.vox.forget(m.id); this.gone(p); this.P.delete(m.id); this.count(); } break;
       case 'c': this.chat(m); break;
       case 'e': this.emote(m.id, m.k); break;
       case 'ate': this.c.market().ate(m.k, m.own); break;
@@ -70,8 +72,8 @@ export class Town {
       case 'q': this.quests = m.q; $('#todo b').textContent = m.q.filter(q => !q.ok).length || ''; break;
       case 'done': this.c.toast($t`Задание выполнено: ${$T(m.s)}. +${m.pay} искр`); Sound.item(); hap('ok'); break;
       case 'no': m.s = $T(m.s); this.c.toast(m.s); if ($('#cp').classList.contains('on')) this.err(m.s); break;
-      case 'bye': this.left = true; this.c.toast($T(m.s)); break;
-      case 'mute': this.mute = m.till; if (m.till) this.c.toast($t('Администратор закрыл вам чат')); break;
+      case 'bye': this.left = true; this.vox.bye(); this.c.toast($T(m.s)); break;
+      case 'mute': this.mute = m.till; if (m.till) this.vox.stop(true); if (m.till) this.c.toast($t('Администратор закрыл вам чат')); break;
       case 'plate': if (m.id === this.id) this.c.toast($t('Плита нажата. Нужен второй человек на другой плите')); else this.sys($t`${who} стоит на плите у площади и ждёт пару`, 1); break;
       case 'open': this.c.burst(0, 3, 0, 90, 8); Sound.item(); this.sys($t('Памятник открылся: двое нашли золотое худи'), 1); break;
       case 'r': if (m.off) this.c.toast(m.off); this.setRound(m.r); break;
@@ -91,7 +93,7 @@ export class Town {
     if (!this.on) { this.tagPos(dt); return; } const { me, S } = this.c, now = performance.now(), s = this.c.state(); this.sendT -= dt;
     if (this.sendT <= 0) { const m = ['p', +me.x.toFixed(2), +me.y.toFixed(2), +me.z.toFixed(2), +wrap(me.yaw).toFixed(2), ...s], k = m.join(); if (k !== this.last && (this.last === '' || Math.hypot(me.x - this.lx, me.y - this.ly, me.z - this.lz) > .03 || s.join() !== this.ls || Math.abs(wrap(me.yaw - this.lw)) > .05)) { this.say(m); this.last = k; this.lx = me.x; this.ly = me.y; this.lz = me.z; this.ls = s.join(); this.lw = me.yaw; } this.sendT = .2; }
     if (this.sparkQ.length && (now > this.sparkAt || this.sparkQ.length > 9)) { this.say(['s', this.sparkQ.splice(0, 12)]); this.sparkAt = now + 1200; } void S;
-    this.people(dt); this.play(dt); this.tagPos(dt);
+    this.people(dt); this.vox.tick(dt); this.play(dt); this.tagPos(dt);
   }
 
   /* ---------- люди ---------- */
@@ -124,7 +126,7 @@ export class Town {
 
   /* ---------- имена, облачка, стикеры ---------- */
   mkTag(p) { const e = document.createElement('div'); e.className = 'tag'; e.innerHTML = '<div class="up"></div><button class="nm"></button>'; e.querySelector('.nm').onclick = () => { if (p.id !== this.id) this.card(p.id); }; this.tags.append(e); p.tag = e; this.retag(p); return e; }
-  retag(p) { if (!p?.tag) return; p.tag.classList.toggle('pal', this.pals.has(p.id)); p.tag.querySelector('.nm').innerHTML = `<span>${esc(p.n)}</span>${p.b ? `<b>${FLAME}${p.b}</b>` : ''}`; }
+  retag(p) { if (!p?.tag) return; p.tag.classList.toggle('pal', this.pals.has(p.id)); p.tag.classList.toggle('mic', !!p.vo); if (!p.vo) p.tag.classList.remove('talk'); p.tag.querySelector('.nm').innerHTML = `<i class="mc"></i><span>${esc(p.n)}</span>${p.b ? `<b>${FLAME}${p.b}</b>` : ''}`; }
   selfTag() { const m = this.c.me; m.id = this.id; m.n = this.you.name; m.b = this.you.best; if (!m.tag) this.mkTag(m); else this.retag(m); m.tag.classList.add('self'); }
   tagPos(dt) {
     const { cam, me, P, scr } = this.c, [W, H] = scr(), hideAll = this.round?.k === 'hide' && this.round.st !== 'wait' && this.round.st !== 'end' && this.mine; this.rayT = (this.rayT || 0) - dt; const ray = this.rayT < 0; if (ray) this.rayT = .3;
@@ -150,7 +152,7 @@ export class Town {
   err(s) { const e = $('#cp .er'); e.textContent = s; clearTimeout(this.et); this.et = setTimeout(() => { e.textContent = ''; }, 4000); }
   draw(stick) {
     const l = $('#cp .ls'), end = l.scrollHeight - l.scrollTop - l.clientHeight < 60; $('#cp').dataset.tab = this.tab; $('#cp').querySelectorAll('[data-t]').forEach(b => b.classList.toggle('on', b.dataset.t === this.tab));
-    if (this.tab === 'who') { l.innerHTML = [...this.P.values()].sort((a, b) => this.pals.has(b.id) - this.pals.has(a.id) || a.d - b.d).map(p => `<button class="pr" data-p="${p.id}"><span><b>${esc(p.n)}</b>${this.pals.has(p.id) ? $t('<small>ваш друг по огоньку</small>') : ''}</span>${p.b ? `<em>${FLAME}${p.b}</em>` : ''}<i>${p.here ? Math.round(Math.hypot(p.x - this.c.me.x, p.z - this.c.me.z)) + $t(' м') : ''}</i></button>`).join('') || $t('<p class="em">Сейчас вы здесь одни. Позовите друга, вдвоём открываются новые вещи.</p>'); l.insertAdjacentHTML('beforeend', $t('<button class="cal" data-inv="1">Позвать друга в город</button>')); return; }
+    if (this.tab === 'who') { l.innerHTML = [...this.P.values()].sort((a, b) => this.pals.has(b.id) - this.pals.has(a.id) || a.d - b.d).map(p => `<button class="pr" data-p="${p.id}"><span><b>${esc(p.n)}</b>${this.pals.has(p.id) ? $t('<small>ваш друг по огоньку</small>') : ''}</span>${p.vo ? '<u class="mc"></u>' : ''}${p.b ? `<em>${FLAME}${p.b}</em>` : ''}<i>${p.here ? Math.round(Math.hypot(p.x - this.c.me.x, p.z - this.c.me.z)) + $t(' м') : ''}</i></button>`).join('') || $t('<p class="em">Сейчас вы здесь одни. Позовите друга, вдвоём открываются новые вещи.</p>'); l.insertAdjacentHTML('beforeend', $t('<button class="cal" data-inv="1">Позвать друга в город</button>')); return; }
     const M = this.msgs.filter(m => this.tab === 'near' ? m.near : 1); l.innerHTML = M.map(m => m.sys ? `<p class="sy">${esc(m.x)}</p>` : `<div class="ms${m.id === this.id && !m.old ? ' me' : ''}"><button data-p="${m.id}" style="color:${this.hue(m.n)}">${esc(m.n)}${m.a ? $t('<u>админ</u>') : ''}</button>${m.near && this.tab !== 'near' ? $t('<small>рядом</small>') : ''}<p>${esc(m.x)}</p></div>`).join('') || `<p class="em">${this.tab === 'near' ? $t('Это услышат только те, кто стоит рядом с вами.') : $t('Поздоровайтесь первым. Чат видят все, кто сейчас в городе.')}</p>`; if (stick && end || !stick) l.scrollTop = 1e6;
   }
   openChat(v = true) { const c = $('#cp'), rot = $('#g').dataset.rot; $('#g').classList.toggle('chat', v); if (v) { $('#g').append(c); c.classList.remove('tall'); this.unread = 0; this.count(); this.draw(); this.c.still(); void c.offsetWidth; c.classList.add('on'); } else { c.classList.remove('on', 'type'); $('#cp input').blur(); if (c.classList.contains('tall')) this.upright(false); } this.fitChat(); }
@@ -160,8 +162,8 @@ export class Town {
     const H = $('#g').clientHeight, kb = !tall && this.kbd && H - v.height > 60 ? Math.max(0, H - v.height - v.offsetTop) : 0; if (!tall) c.style.top = this.kbd && v.offsetTop > 1 ? v.offsetTop + 'px' : ''; c.style.paddingBottom = kb ? kb + 'px' : ''; if (c.classList.contains('on')) $('#cp .ls').scrollTop = 1e6; }
   post(t) { t = t.trim(); if (!t) return; if (this.mute > this.time) { this.err($t`Чат закрыт ещё на ${Math.ceil((this.mute - this.time) / 6e4)} мин.`); return; } if (!this.on) { this.err($t('Нет связи с городом.')); return; } this.say(['c', t.slice(0, 140), this.tab === 'near' ? 1 : 0]); $('#cp input').value = ''; }
   card(id) {
-    const p = this.P.get(id); if (!p) { this.c.toast($t('Этот игрок уже ушёл')); return; } this.openChat(false); const d = Math.round(Math.hypot(p.x - this.c.me.x, p.z - this.c.me.z)); const box = this.c.panel($t`<h2>${esc(p.n)}</h2><p class="lead">${p.b ? $t`Самая большая серия: ${FLAME}<b class="bs">${p.b}</b>. ` : $t('Огонёк ещё не зажёг. ')}До него ${d} м.${this.pals.has(id) ? $t(' Это ваш друг по огоньку.') : ''}</p><div class="act2"><button data-x="fl">Подарить цветы</button><button data-x="tp">Перейти к нему</button><button data-x="go">Показать дорогу</button><button data-x="hi">Поздороваться</button><button data-x="re">Написать</button><button data-x="hide">${this.hide.has(id) ? $t('Вернуть сообщения') : $t('Скрыть сообщения')}</button><button data-x="rep" class="bad">Пожаловаться</button>${this.adm ? $t('<button data-x="mute" class="bad">Закрыть чат на час</button><button data-x="kick" class="bad">Вывести из города</button>') : ''}</div>`, 'pc'); let sure = 0;
-    box.querySelector('.act2').onclick = e => { const b = e.target.closest('button'), x = b?.dataset.x; if (!x) return; if ((x === 'rep' || x === 'kick') && !sure) { sure = 1; b.textContent = x === 'rep' ? $t('Точно пожаловаться?') : $t('Точно вывести?'); return; } this.c.close(); if (x === 'fl') this.c.market().open('flower', p); if (x === 'tp') this.jump(id); if (x === 'go') { this.goal = { id }; this.c.toast($t('Стрелка на карте покажет, где он')); } if (x === 'hi') this.say(['e', 'hi']); if (x === 're') { this.tab = 'all'; this.openChat(); const i = $('#cp input'); i.value = p.n + ', '; i.focus(); } if (x === 'hide') { this.hide.has(id) ? this.hide.delete(id) : this.hide.add(id); this.msgs = this.msgs.filter(m => !this.hide.has(m.id)); } if (x === 'rep') { this.hide.add(id); this.msgs = this.msgs.filter(m => m.id !== id); this.say(['x', id]); } if (x === 'mute' || x === 'kick') this.say(['z', x, id]); };
+    const p = this.P.get(id); if (!p) { this.c.toast($t('Этот игрок уже ушёл')); return; } this.openChat(false); const d = Math.round(Math.hypot(p.x - this.c.me.x, p.z - this.c.me.z)); const box = this.c.panel($t`<h2>${esc(p.n)}</h2><p class="lead">${p.b ? $t`Самая большая серия: ${FLAME}<b class="bs">${p.b}</b>. ` : $t('Огонёк ещё не зажёг. ')}До него ${d} м.${this.pals.has(id) ? $t(' Это ваш друг по огоньку.') : ''}</p><div class="act2"><button data-x="fl">Подарить цветы</button><button data-x="tp">Перейти к нему</button><button data-x="go">Показать дорогу</button><button data-x="hi">Поздороваться</button><button data-x="re">Написать</button><button data-x="hide">${this.hide.has(id) ? $t('Вернуть сообщения') : $t('Скрыть сообщения')}</button>${this.vox.able ? `<button data-x="vox">${this.vox.off.has(id) ? $t('Вернуть голос') : $t('Не слышать голос')}</button>` : ''}<button data-x="rep" class="bad">Пожаловаться</button>${this.adm ? $t('<button data-x="mute" class="bad">Закрыть чат на час</button><button data-x="kick" class="bad">Вывести из города</button>') : ''}</div>`, 'pc'); let sure = 0;
+    box.querySelector('.act2').onclick = e => { const b = e.target.closest('button'), x = b?.dataset.x; if (!x) return; if ((x === 'rep' || x === 'kick') && !sure) { sure = 1; b.textContent = x === 'rep' ? $t('Точно пожаловаться?') : $t('Точно вывести?'); return; } this.c.close(); if (x === 'fl') this.c.market().open('flower', p); if (x === 'tp') this.jump(id); if (x === 'go') { this.goal = { id }; this.c.toast($t('Стрелка на карте покажет, где он')); } if (x === 'hi') this.say(['e', 'hi']); if (x === 're') { this.tab = 'all'; this.openChat(); const i = $('#cp input'); i.value = p.n + ', '; i.focus(); } if (x === 'hide') { this.hide.has(id) ? this.hide.delete(id) : this.hide.add(id); this.msgs = this.msgs.filter(m => !this.hide.has(m.id)); } if (x === 'vox') this.vox.off.has(id) ? this.vox.off.delete(id) : this.vox.off.add(id); if (x === 'rep') { this.hide.add(id); this.msgs = this.msgs.filter(m => m.id !== id); this.say(['x', id]); } if (x === 'mute' || x === 'kick') this.say(['z', x, id]); };
   }
   invite() { const u = 'https://t.me/share/url?url=' + encodeURIComponent('https://t.me/SeriychikApp?startapp=go_city') + '&text=' + encodeURIComponent($t('Я в городе Серийчика. Заходи, вдвоём открываются вещи, которые одному не достать 🔥')); try { WA.openTelegramLink(u); } catch { window.open(u); } }
 
@@ -178,13 +180,15 @@ export class Town {
     i.addEventListener('blur', () => { this.kbd = false; this.kbdT = performance.now() + 2500; cp.classList.remove('type'); home(); this.fitChat(); setTimeout(home, 300); if (cp.classList.contains('tall')) setTimeout(() => { if (!this.kbd && cp.classList.contains('on')) { this.upright(false); this.draw(); this.fitChat(); } }, 260); }); addEventListener('scroll', home); cp.querySelector('.ls').addEventListener('click', e => { if (this.kbd && !e.target.closest('button')) i.blur(); });
     /* Кнопка отправки и быстрые ответы не прячут клавиатуру */ for (const e of cp.querySelectorAll('form button, .qk')) e.addEventListener('pointerdown', e => { if (this.kbd) e.preventDefault(); });
     window.visualViewport?.addEventListener('resize', () => this.fitChat()); window.visualViewport?.addEventListener('scroll', () => this.fitChat());
-    addEventListener('keydown', e => { if (e.code === 'KeyT' && this.on && !e.repeat && !cp.classList.contains('on') && document.activeElement?.tagName !== 'INPUT' && this.c.free()) { e.preventDefault(); this.openChat(); i.focus(); } });
+    addEventListener('keydown', e => { if (e.code === 'KeyV' && this.on && !e.repeat && document.activeElement?.tagName !== 'INPUT' && this.c.free()) { this.vox.toggle(); return; } if (e.code === 'KeyT' && this.on && !e.repeat && !cp.classList.contains('on') && document.activeElement?.tagName !== 'INPUT' && this.c.free()) { e.preventDefault(); this.openChat(); i.focus(); } });
     $('#mt').onclick = e => { const b = e.target.closest('[data-go]'); if (!b) return; +b.dataset.go ? this.jump(+b.dataset.go) : $('#mt').hidden = true; }; document.addEventListener('visibilitychange', () => { if (!document.hidden) this.wake(); }); addEventListener('online', () => this.wake()); $('#emo').onclick = () => { const g = $('#eg'); g.hidden = !g.hidden; this.emoGrid(); }; $('#eg').onclick = e => { const b = e.target.closest('[data-k]'); if (b) this.useEmo(b.dataset.k); }; $('#rd').onclick = e => { const b = e.target.closest('[data-j]'); if (b) { this.say(['r', b.dataset.j === '1' ? 1 : 0]); hap(); } }; $('#mk').onclick = e => { const b = e.target.closest('[data-m]'); if (b) { this.say(['a', b.dataset.m === '0' ? 0 : b.dataset.m]); hap(); } }; $('#todo').onclick = () => this.board();
   }
   board() { const Q = this.quests; this.c.panel($t`<h2>Дела на сегодня</h2><p class="lead">Каждое дело приносит 20 искр. Новые появятся в полночь по Москве.</p><ul class="qs">${Q.map(q => `<li class="${q.ok ? 'ok' : ''}"><span>${esc($T(q.t))}</span><b>${q.ok ? $t('Готово') : $t`${q.n} из ${q.of}`}</b><i style="width:${q.n / q.of * 100}%"></i></li>`).join('')}</ul><h3>Игры города</h3><ul class="gm">${Object.entries(GAMES).map(([k, g]) => `<li><b>${g.n}</b> ${g.d}${g.min > 1 ? $t(' Нужны хотя бы двое.') : ''}</li>`).join('')}</ul><p class="keys">Игра начинается примерно раз в минуту. Сверху появится полоска с кнопкой «Участвую». Побед у вас: ${this.wins}.</p><button class="big" data-inv="1">Позвать друга</button>`, 'td').querySelector('.big').onclick = () => this.invite(); }
 
   /* ---------- игры города ---------- */
   get mine() { return this.round?.who.some(w => w[0] === this.id); }
+  /* В прятках водящий не слышит спрятавшихся, и наоборот */
+  canHear(id) { const r = this.round; if (r?.k !== 'hide' || r.st !== 'set' && r.st !== 'play' || !this.mine) return true; return this.role2(id) === this.role2(this.id); }
   role2(id) { return this.round?.who.find(w => w[0] === id)?.[2]; }
   world() {
     const s = this.c.scene, B = o => new THREE.MeshBasicMaterial({ toneMapped: false, transparent: true, depthWrite: false, ...o }); this.rg = [0, 1].map(i => { const g = new THREE.Group(), m = B({ color: i ? '#ffd76a' : '#ff8a1e', opacity: i ? .35 : .95, side: 2 }); g.add(new THREE.Mesh(new THREE.TorusGeometry(RING - .6, i ? .10 : .20, 10, 48), m)); if (!i) g.add(new THREE.Mesh(new THREE.CircleGeometry(RING - .7, 40), B({ color: '#ffb84a', opacity: .16, side: 2 }))); g.visible = false; g.traverse(o => { o.frustumCulled = false; }); s.add(g); return g; });

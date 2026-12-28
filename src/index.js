@@ -1,3 +1,4 @@
+import { alive as voiceAlive } from './voice.js';
 import { L as $t, lang, guess, speak } from './lang.js';
 import { hookSecret, same, esc } from './tg.js';
 import { cron, bySlug } from './engine.js';
@@ -68,7 +69,7 @@ export default {
         let error = null;
         if (env.BOT_TOKEN && !(await meta(env, 'setup'))) { const r = await ensureSetup(env); if (r !== true) error = r || $t('неизвестная ошибка'); }
         const b = await botInfo(env);
-        return Response.json({ ok: !!env.BOT_TOKEN && !!b.username, token: !!env.BOT_TOKEN, bot: b.username || null, business_mode: !!b.biz, inline_mode: !!b.inline, main_app: !!b.app, error });
+        return Response.json({ ok: !!env.BOT_TOKEN && !!b.username, token: !!env.BOT_TOKEN, bot: b.username || null, business_mode: !!b.biz, inline_mode: !!b.inline, main_app: !!b.app, voice: await voiceAlive(env), error });
       }
       return env.ASSETS.fetch(req);
     } catch (e) {

@@ -1,7 +1,7 @@
 import { L as $t, T as $T, guess, turn, isLang, langOf } from './lang.js';
 import { art } from './art.js';
 import { setLook } from './look.js';
-import * as City from './city.js';
+import * as City from './city.js'; import { voice } from './voice.js';
 import * as Raffle from './raffle.js';
 import { checkInit, tooMany, take, rid, once, say, esc, days, tg, emojis, SLOTS, COLORS, KIDS } from './tg.js';
 import * as E from './engine.js';
@@ -91,6 +91,7 @@ export async function api(env, req, url, later = p => p) {
   if ((path === 'city' || path.startsWith('city/')) && !await City.allowed(env, me.id)) return json({ error: $T(City.SHUT), shut: true }, 403);
   if (path === 'city') return json(await City.cityState(env, me));
   if (path === 'city/enter' && post) return json(await City.enter(env, me, await read(4096)));
+  if (path === 'city/voice' && post) { const r = await voice(env, me.id, await read(16384)); const j = await r.json(); return json(j.error ? { error: $T(j.error) } : j, r.status); }
   if (path === 'city/solo' && post) { const r = await City.solo(env, me, await read(4096)); return r.error ? bad(r.error) : json(r); }
   if (path === 'admin/emoji' && isAdmin(env, me.id)) {
     if (post) {
