@@ -856,7 +856,7 @@ const acts = {
   admin: () => { hap(); go('admin'); }, person: b => { hap(); go('u:' + b.dataset.k); }, atab: b => { hap(); A.tab = b.dataset.k; A.page = 0; adminList(true); }, asort: b => { hap(); A.sort = b.dataset.k; A.page = 0; adminList(true); }, amore: b => run(b, async () => { A.page++; await adminList(); }),
   tgopen: b => { const u = 'https://t.me/' + b.dataset.k; tg?.openTelegramLink ? tg.openTelegramLink(u) : window.open(u); },
   how: () => { hap(); go('how'); }, links: () => { hap(); go('links'); }, cmds: () => { hap(); go('cmds'); },
-  town: () => { hap(); if (open === 'town') render(); else go('town'); }, toplay: () => { hap('medium'); location.href = '/city/' + location.hash; }, thing: b => { hap(); sheet(thingSheet(b.dataset.k, !b.classList.contains('no'), esc)); },
+  town: () => { hap(); if (open === 'town') render(); else go('town'); }, toplay: () => { hap('medium'); try { if (tg.platform === 'ios' && innerHeight > innerWidth) tg.lockOrientation?.(); } catch {} location.href = '/city/' + location.hash; }, thing: b => { hap(); sheet(thingSheet(b.dataset.k, !b.classList.contains('no'), esc)); },
   citylink: async () => { hap(); cityLinkSheet(await call('admin/city')); },
   citynew: async b => { if (b.dataset.k !== 'first' && !await ask($t('Старая ссылка перестанет пускать новых людей. Кто уже вошёл, останется. Сменить?'))) return; run(b, async () => { cityLinkSheet(await call('admin/city', { op: 'new' })); S = await call('me'); toast($t('Новая ссылка готова')); }); },
   cityoff: async b => { if (await ask($t('Играть смогут только администраторы. Прогресс игроков сохранится. Закрыть?'))) run(b, async () => { cityLinkSheet(await call('admin/city', { op: 'off' })); S = await call('me'); toast($t('Вход по ссылке закрыт')); }); },
@@ -935,7 +935,7 @@ async function tongue() {
 }
 async function boot() {
   root.innerHTML = '<div class="sk"></div>';
-  try { tg.ready(); tg.expand(); tg.disableVerticalSwipes?.(); if (['ios', 'android'].includes(tg.platform) && tg.isVersionAtLeast('8.0')) tg.requestFullscreen(); tg.BackButton.onClick(goBack); } catch {}
+  try { tg.ready(); tg.expand(); tg.disableVerticalSwipes?.(); if (['ios', 'android'].includes(tg.platform) && tg.isVersionAtLeast('8.0')) tg.requestFullscreen(); if (tg.isVersionAtLeast('8.0')) tg.unlockOrientation?.(); tg.BackButton.onClick(goBack); } catch {}
   if (!tg?.initData) {
     const h = await fetch('/health').then(r => r.json()).catch(() => ({}));
     root.innerHTML = $t`<div class="empty"><div class="stage"></div><h1>Огонёк на двоих</h1><p class="dim">Отмечайтесь оба каждый день, и серия растёт. Работает внутри Telegram.</p>${h.bot ? $t`<a class="btn" style="text-decoration:none" href="https://t.me/${esc(h.bot)}">Открыть в Telegram</a>` : $t('<p>Бот ещё настраивается.</p>')}</div>`;

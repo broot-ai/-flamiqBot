@@ -3,8 +3,10 @@ const PI = Math.PI, hyp = Math.hypot, clamp = (x, a, b) => Math.max(a, Math.min(
 /* Случайное число, одинаковое у всех */
 export const hash = (a, b = 0) => { const s = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return s - Math.floor(s); };
 /* Место касания внутри элемента. Игра может лежать на боку, тогда оси меняются местами: [x, y, ширина, высота] */
-export const spot = (e, el) => { const r = el.getBoundingClientRect(); return document.body.classList.contains('flat') ? [e.clientY - r.top, r.right - e.clientX, r.height, r.width] : [e.clientX - r.left, e.clientY - r.top, r.width, r.height]; };
-export const side = e => document.body.classList.contains('flat') ? e.clientY : e.clientX;
+/* Как лежит игра в окне: 0 — обычно, 1 — верхом вправо, -1 — верхом влево */
+export const turned = () => ({ 1: 1, 2: -1 })[document.querySelector('#g')?.dataset.rot] || 0;
+export const spot = (e, el) => { const r = el.getBoundingClientRect(); const q = turned(); return q ? q < 0 ? [r.bottom - e.clientY, e.clientX - r.left, r.height, r.width] : [e.clientY - r.top, r.right - e.clientX, r.height, r.width] : [e.clientX - r.left, e.clientY - r.top, r.width, r.height]; };
+export const side = e => { const q = turned(); return q ? e.clientY * q : e.clientX; };
 /* Маршрут по кругу: точки, скорость, стоянки. at(t) — где быть в момент t */
 export function route(P, v, wait, seed = 0) {
   const n = P.length, L = P.map((p, i) => { const q = P[(i + 1) % n], d = hyp(q[0] - p[0], q[1] - p[1]); return { p, q, d, w: wait[0] + hash(seed, i) * wait[1], t: d / v, yaw: Math.atan2(q[0] - p[0], q[1] - p[1]) }; }), C = L.reduce((a, l) => a + l.w + l.t, 0) || 1, off = hash(seed, 99) * C;

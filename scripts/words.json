@@ -3255,5 +3255,8 @@
 "Гуляете по городу, а из чьего-то окна играет настоящая песня.": ["You walk around the city and a real song plays from someone's window.","Du läufst durch die Stadt und aus einem Fenster klingt ein echtes Lied.","Vous marchez en ville et une vraie chanson sort d'une fenêtre."],
 "Восемь настоящих песен: чем ближе к окну, тем громче": ["Eight real songs: the closer to the window, the louder","Acht echte Lieder: je näher am Fenster, desto lauter","Huit vraies chansons : plus on est près de la fenêtre, plus c'est fort"],
 "Над окном летят ноты, а название песни появится на экране": ["Notes float above the window, and the song title appears on screen","Über dem Fenster schweben Noten, der Titel erscheint auf dem Bildschirm","Des notes flottent au-dessus de la fenêtre et le titre s'affiche"],
-"Друзья рядом слышат ту же песню": ["Friends nearby hear the same song","Freunde neben dir hören dasselbe Lied","Les amis à côté entendent la même chanson"]
+"Друзья рядом слышат ту же песню": ["Friends nearby hear the same song","Freunde neben dir hören dasselbe Lied","Les amis à côté entendent la même chanson"],
+"Поставьте телефон прямо": ["Hold your phone upright","Halte das Handy aufrecht","Tenez le téléphone droit"],
+"Всего на секунду: игра займёт весь экран, без рамки по краям. Потом снова поверните.": ["Just for a second: the game will fill the whole screen, with no border. Then turn it back.","Nur eine Sekunde: Das Spiel füllt dann den ganzen Bildschirm, ohne Rand. Danach wieder drehen.","Juste une seconde : le jeu remplira tout l'écran, sans bordure. Puis retournez-le."],
+"Играть с рамкой": ["Play with the border","Mit Rand spielen","Jouer avec la bordure"]
 }

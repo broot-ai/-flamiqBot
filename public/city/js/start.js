@@ -8,7 +8,7 @@ else { gl.getExtension('WEBGL_lose_context')?.loseContext(); g.style.cssText = '
 /* Просьба повернуть телефон. Когда её показывать, решают стили: сенсорный экран стоит вертикально */
 const T2 = document.querySelector('#turn'), ios = /iPhone|iPad/.test(navigator.userAgent);
 /* Айфон внутри Telegram: игра ложится на бок сама, окно остаётся вертикальным */
-try { const A = window.Telegram?.WebApp; if (ios && A?.initData && A.isVersionAtLeast?.('8.0') && A.lockOrientation) document.body.classList.add('rot'); } catch { } T2.querySelector('small').textContent = ios ? $t('Не поворачивается? Откройте Пункт управления и выключите замок со стрелкой.') : $t('Не поворачивается? Включите автоповорот в шторке телефона.');
+try { const A = window.Telegram?.WebApp; if (ios && A?.initData && A.isVersionAtLeast?.('8.0') && A.lockOrientation) { document.body.classList.add('rot'); /* закрываем поворот сразу, пока телефон стоит прямо: в горизонтальном окне Telegram оставляет рамку */ if (innerHeight > innerWidth) A.lockOrientation(); T2.querySelector('b').textContent = $t('Поставьте телефон прямо'); T2.querySelector('p').textContent = $t('Всего на секунду: игра займёт весь экран, без рамки по краям. Потом снова поверните.'); T2.querySelector('button').onclick = () => document.body.classList.add('wide'); } } catch { } T2.querySelector('small').textContent = document.body.classList.contains('rot') ? '' : ios ? $t('Не поворачивается? Откройте Пункт управления и выключите замок со стрелкой.') : $t('Не поворачивается? Включите автоповорот в шторке телефона.');
 
 /* На весь экран */
 try { const A = window.Telegram?.WebApp; if (A?.isVersionAtLeast?.('8.0') && matchMedia('(pointer:coarse)').matches && !A.isFullscreen) A.requestFullscreen(); A?.expand?.(); } catch { }
