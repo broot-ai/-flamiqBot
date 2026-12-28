@@ -3588,5 +3588,8 @@
 "Серийчик AI: помощник в чате": ["Seriychik AI: your chat assistant","Seriychik AI: Helfer im Chat","Seriychik AI : l’assistant en chat"],
 "Спросите его о чём угодно в Seriychik: он ответит, покажет, где это, и даст нужную кнопку.": ["Ask it anything about Seriychik: it answers, shows where things are and gives the right button.","Frag alles über Seriychik: Er antwortet, zeigt den Weg und gibt den passenden Knopf.","Demandez tout sur Seriychik : il répond, montre où c’est et donne le bon bouton."],
 "Чат с Серийчиком AI в профиле и в самом боте": ["Chat with Seriychik AI in the profile and in the bot itself","Chat mit Seriychik AI im Profil und direkt im Bot","Discuter avec Seriychik AI dans le profil et dans le bot"],
-"Вопрос можно передать команде, ответ придёт от бота": ["You can pass a question to the team, the bot brings the reply","Fragen gehen auch ans Team, die Antwort bringt der Bot","Une question peut aller à l’équipe, le bot apporte la réponse"]
+"Вопрос можно передать команде, ответ придёт от бота": ["You can pass a question to the team, the bot brings the reply","Fragen gehen auch ans Team, die Antwort bringt der Bot","Une question peut aller à l’équipe, le bot apporte la réponse"],
+"Нажмите кнопку, и я сразу это изменю.": ["Tap the button and I’ll change it right away.","Tippe auf den Knopf, und ich ändere es sofort.","Touchez le bouton et je le change aussitôt."],
+"Вопросы Серийчику AI": ["Questions to Seriychik AI","Fragen an Seriychik AI","Questions à Seriychik AI"],
+"не храним, отвечает ИИ Cloudflare": ["not stored, Cloudflare AI answers","nicht gespeichert, Cloudflare-KI antwortet","non stockées, l’IA de Cloudflare répond"]
 }

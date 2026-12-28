@@ -73,6 +73,8 @@ export async function ask(env, me, { q, topic, h }) {
   if (topic && Object.hasOwn(KB, topic)) { await tally(env, 'ask'); if (KB[topic].fix || lang() === 'ru' || !await may(env, me.id)) return canon(topic); q = $T(KB[topic].t); }
   q = String(q || '').replace(/\s+/g, ' ').trim().slice(0, 500); if (!q) return canon('hello'); if (!topic) await tally(env, 'ask'); if (SECRET.test(q)) return canon('secret');
   const L = lexical(q), best = L[0][0] === 'hello' && L[1][1] >= .8 ? L[1] : L[0]; const H = (Array.isArray(h) ? h : []).slice(-6).filter(x => x && typeof x.t === 'string').map(x => ({ role: x.r === 'u' ? 'user' : 'assistant', content: x.t.slice(0, 400) })).filter(x => !SECRET.test(x.content)); while (H[0]?.role === 'assistant') H.shift();
+  /* Ясный вопрос о безопасности или деньгах: готовый ответ сразу, без ожидания */
+  if (!topic && KB[best[0]].fix && best[1] >= 2 && best[1] - L[1][1] >= .8) return canon(best[0]);
   const plain = () => best[1] < 1 && RISK.test(q) ? canon('trust') : best[1] >= 1 ? canon(best[0]) : { ...pack('human', $t('Не нашёл точного ответа. Попробуйте спросить другими словами или напишите команде: ответит человек.'), 'none'), n: ['myflames', 'biz', 'trust', 'broken'].map(k => ({ id: k, t: $T(KB[k].t) })) };
   let ok = topic ? true : await may(env, me.id), near = []; if (!ok) return plain();
   try { const [v] = await embed(env, [q]), V = await vectors(env); near = IDS.map((id, i) => [id, V[i].reduce((s, x, j) => s + x * v[j], 0)]).sort((a, b) => b[1] - a[1]); await spend(env, .2); } catch (e) { console.warn('ai emb', String(e?.message).slice(0, 80)); }
@@ -81,7 +83,7 @@ export async function ask(env, me, { q, topic, h }) {
   let id = topic || (Object.hasOwn(KB, o.topic) ? o.topic : near[0]?.[0] || best[0]); const text = tidy(o.text);
   /* О безопасности, деньгах и удалении говорим только проверенными словами */
   if (KB[id].fix) return canon(id); if (RISK.test(q) && id !== 'shield' && /сообщ|перепис|чита|вид|read|lesen|lire/i.test(q)) return canon('msgs'); if (PROMISE.test(text)) return canon(RISK.test(q) ? 'trust' : id); if (!text) return canon(id);
-  return { ...pack(id, text, 'ai', o.set), m: o.m };
+  const r = pack(id, text, 'ai', o.set); if (o.set && r.b[0]?.k === 'd') { r.text = $t('Нажмите кнопку, и я сразу это изменю.'); r.b = [r.b[0], btn('remind')]; r.p = null; } return { ...r, m: o.m };
 }
 /* Вопрос людям: уходит администраторам, только когда человек сам нажал «Отправить» */
 export async function toHuman(env, me, q) {
