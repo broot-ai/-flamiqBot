@@ -16,7 +16,7 @@ import * as Ban from './ban.js';
 import { emojiAdmin, setEmoji } from './emoji.js';
 import { board } from './points.js';
 import * as G from './gifts.js';
-import * as Toys from './toys.js'; import * as Give from './give.js';
+import * as Toys from './toys.js'; import * as Give from './give.js'; import * as Stats from './stats.js';
 import * as Goods from './goods.js';
 import { stickers } from './stickers.js';
 import * as Year from './year.js';
@@ -108,6 +108,9 @@ export async function api(env, req, url, later = p => p) {
   if (path === 'admin/city' && isAdmin(env, me.id)) { if (post && !isOwner(env, me.id)) return bad($t('Сменить или закрыть ссылку может только владелец.'), 403); return json(await City.cityLink(env, post ? (await read()).op : undefined)); }
   if (path === 'admin/ads' && isAdmin(env, me.id)) { if (post && !isOwner(env, me.id)) return bad($t('Сменить ссылку может только владелец.'), 403); return json(await Ads.adsAdmin(env, post)); }
   /* Цены и витрина ёлки: деньги, поэтому тоже только владелец */
+  if (path === 'admin/stat' && isAdmin(env, me.id)) return json(url.searchParams.has('brief') ? await Stats.brief(env) : await Stats.view(env, true, url.searchParams.get('o')));
+  /* Ссылку на статистику видят администраторы, а меняет и закрывает только владелец */
+  if (path === 'admin/statlink' && isAdmin(env, me.id)) { const op = post ? (await read(256)).op : undefined; if (op && !isOwner(env, me.id)) return bad($t('Сменить или закрыть ссылку может только владелец.'), 403); return json(await Stats.statsKey(env, op)); }
   if (path === 'admin/give' && isAdmin(env, me.id)) {
     if (!post) return json(await Give.list(env)); const x = await read(8192); if (x.op === 'card') { const r = await Give.card(env, me, x.code); return r.error ? bad(r.error) : json(r); }
     const r = x.op === 'make' ? await Give.make(env, me, x) : x.op === 'off' ? (await Give.drop(env, x.code), {}) : { error: $t('Нет такого адреса.') }; return r.error ? bad(r.error) : json({ ...r, ...await Give.list(env) });
@@ -140,6 +143,7 @@ export async function api(env, req, url, later = p => p) {
     if (path === 'toys') return json({ list: await Shop.shop(env) });
     if (path === 'goods') return json(await Goods.state(env, me.id));
     if (path === 'goodstatus') { const s = await Goods.status(env, me.id, url.searchParams.get('o') || ''); return s ? json({ status: s }) : bad($t('Заказ не найден.'), 404); }
+    if (path === 'stat') return await Stats.mayGuest(env, url.searchParams.get('k')) ? json(await Stats.view(env, false, url.searchParams.get('o'))) : bad($t('Ссылка на статистику больше не действует.'), 404);
     if (path === 'toygift') return json(await Give.peek(env, me.id, url.searchParams.get('c')));
     if (path === 'toyshop') return json(await Toys.state(env, me.id));
     if (path === 'toystatus') { const s = await Toys.status(env, me.id, url.searchParams.get('o') || ''); return s ? json({ status: s }) : bad($t('Заказ не найден.'), 404); }

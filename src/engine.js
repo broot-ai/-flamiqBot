@@ -5,6 +5,7 @@ import { rid, say, once, esc, days, app, tg } from './tg.js';
 import * as M from './msgs.js';
 import { give, DAY } from './points.js';
 import { giftCron } from './gifts.js';
+import { beat } from './stats.js';
 
 export const MILESTONES = [3, 7, 14, 30, 50, 100, 200, 365];
 export const MAX_FREEZES = 2, MAX_FLAMES = 50;
@@ -23,9 +24,9 @@ export function local(ts, tz) {
 export const getUser = (env, id) => env.DB.prepare('SELECT * FROM users WHERE id=?').bind(id).first();
 export async function touchUser(env, u, alive) {
   const now = Date.now();
-  await env.DB.prepare(`INSERT INTO users(id,first_name,username,link,link_exp,created,seen,tag_num,code) VALUES(?1,?2,?3,?4,?5,?6,?6,'${DEF}',?7)
+  await env.DB.batch([...beat(env, u.id, now), env.DB.prepare(`INSERT INTO users(id,first_name,username,link,link_exp,created,seen,tag_num,code) VALUES(?1,?2,?3,?4,?5,?6,?6,'${DEF}',?7)
     ON CONFLICT(id) DO UPDATE SET first_name=?2, username=?3, seen=?6${alive ? ', blocked=0' : ''}`)
-    .bind(u.id, (stripTag(u.first_name) || u.username || $t('Без имени')).slice(0, 64), u.username || null, rid(16), now + LINK_LIFE, now, guess(u.language_code)).run();
+    .bind(u.id, (stripTag(u.first_name) || u.username || $t('Без имени')).slice(0, 64), u.username || null, rid(16), now + LINK_LIFE, now, guess(u.language_code))]);
   let me = await getUser(env, u.id);
   if (me.link_exp < now) me = await newLink(env, u.id);
   return me;
