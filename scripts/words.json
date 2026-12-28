@@ -3591,5 +3591,10 @@
 "Вопрос можно передать команде, ответ придёт от бота": ["You can pass a question to the team, the bot brings the reply","Fragen gehen auch ans Team, die Antwort bringt der Bot","Une question peut aller à l’équipe, le bot apporte la réponse"],
 "Нажмите кнопку, и я сразу это изменю.": ["Tap the button and I’ll change it right away.","Tippe auf den Knopf, und ich ändere es sofort.","Touchez le bouton et je le change aussitôt."],
 "Вопросы Серийчику AI": ["Questions to Seriychik AI","Fragen an Seriychik AI","Questions à Seriychik AI"],
-"не храним, отвечает ИИ Cloudflare": ["not stored, Cloudflare AI answers","nicht gespeichert, Cloudflare-KI antwortet","non stockées, l’IA de Cloudflare répond"]
+"не храним, отвечает ИИ Cloudflare": ["not stored, Cloudflare AI answers","nicht gespeichert, Cloudflare-KI antwortet","non stockées, l’IA de Cloudflare répond"],
+"Чем вход отличается от бизнес-подключения?": ["Login or business connection: what’s the difference?","Anmeldung oder Business-Verbindung: was ist der Unterschied?","Connexion ou liaison business : quelle différence ?"],
+"Что будет, если друг удалит бота?": ["What if my friend removes the bot?","Was, wenn mein Freund den Bot löscht?","Et si mon ami supprime le bot ?"],
+"Серийчик AI отвечает точнее": ["Seriychik AI answers more precisely","Seriychik AI antwortet genauer","Seriychik AI répond plus précisément"],
+"Научили его ещё двум частым вопросам.": ["We taught it two more common questions.","Er kennt jetzt zwei weitere häufige Fragen.","Il connaît deux questions fréquentes de plus."],
+"Ответы о способах подключения и о том, что будет, если друг удалит бота": ["Answers about ways to connect and what happens if a friend removes the bot","Antworten zu Verbindungsarten und was passiert, wenn ein Freund den Bot löscht","Réponses sur les façons de se connecter et sur le départ d’un ami"]
 }
