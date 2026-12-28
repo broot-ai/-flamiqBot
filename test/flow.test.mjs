@@ -965,3 +965,12 @@ test('Серийчик AI: без ИИ отвечает готовыми отв�
   say = 'сломалось {'; assert.equal((await ask('что такое заморозка')).by, 'kb');
   sent.length = 0; assert.equal((await t.api(2, 'ai/human', { q: 'Не работает вход' })).s, 200); const to = sent[0].chat_id, m0 = 701; await t.hook({ message: { message_id: 9, chat: { id: to, type: 'private' }, from: { id: to, first_name: 'Х' }, text: 'Обновите Telegram', reply_to_message: { message_id: mid } } }); void m0; assert.ok(sent.some(x => x.chat_id === 2 && JSON.stringify(x).includes('Обновите Telegram')));
 });
+
+test('голос: запасная дорога и причины отказа', async () => {
+  const { ice, WHY, Voice } = await import('../src/voice.js'), f0 = globalThis.fetch; try {
+    assert.equal((await ice({}))[0].credential, undefined); globalThis.fetch = async (u, o) => { assert.match(u, /turn\/keys\/K\/credentials/); assert.equal(o.headers.authorization, 'Bearer S'); return Response.json({ iceServers: [{ urls: ['turns:x:443'], username: 'u', credential: 'c' }] }, { status: 201 }); };
+    assert.equal((await ice({ TURN_ID: ' K ', TURN_KEY: 'S\n' }))[0].credential, 'c'); globalThis.fetch = async () => new Response('x', { status: 500 }); assert.equal((await ice({ TURN_ID: 'K', TURN_KEY: 'S' }))[0].credential, undefined); globalThis.fetch = async () => { throw new Error('нет сети'); }; assert.equal((await ice({ TURN_ID: 'K', TURN_KEY: 'S' })).length, 1);
+  } finally { globalThis.fetch = f0; }
+  const DB = d1(), p = { id: 1, uid: 5 }, v = new Voice({ now: () => clock, P: new Map([[1, p]]), env: { VOICE_ID: 'a', VOICE_KEY: 'b', DB }, ctx: {} }); assert.equal((await v.op(5, { op: 'why', w: 'net', k: 'ios' })).status, 200); assert.equal((await v.op(5, { op: 'why', w: 'net', k: 'ios' })).status, 200);
+  assert.equal((await v.op(5, { op: 'why', w: '__proto__', k: 'ios' })).status, 400); assert.equal((await v.op(5, { op: 'why', w: 'net', k: 'x' })).status, 400); assert.equal((await DB.prepare("SELECT n FROM pulse WHERE k='mic:net:ios'").first()).n, 2); assert.ok(WHY.includes('deny'));
+});

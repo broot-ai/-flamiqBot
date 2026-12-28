@@ -9,6 +9,17 @@ export async function sfu(env, path, method = 'POST', body) {
   const r = await fetch(`${env.VOICE_API || BASE}/apps/${encodeURIComponent(env.VOICE_ID.trim())}${path}`, { method, headers: { authorization: 'Bearer ' + env.VOICE_KEY.trim(), ...(body && { 'content-type': 'application/json' }) }, ...(body && { body: JSON.stringify(body) }) });
   const j = await r.json().catch(() => ({})); if (!r.ok || j.errorCode) throw new Error('voice ' + r.status + ' ' + String(j.errorCode || '').slice(0, 40)); return j;
 }
+/* Запасная дорога для голоса: у части людей сеть, VPN или оператор не пропускает звонки напрямую, тогда звук идёт через TURN на обычном порту 443.
+   Нужны секреты TURN_ID и TURN_KEY, без них остаётся только прямая связь */
+const STUN = [{ urls: 'stun:stun.cloudflare.com:3478' }], TTL = 4 * 3600;
+export async function ice(env) {
+  if (!env.TURN_ID || !env.TURN_KEY) return STUN;
+  const r = await fetch(`${env.VOICE_API || BASE}/turn/keys/${encodeURIComponent(env.TURN_ID.trim())}/credentials/generate-ice-servers`, { method: 'POST', headers: { authorization: 'Bearer ' + env.TURN_KEY.trim(), 'content-type': 'application/json' }, body: JSON.stringify({ ttl: TTL }) }).catch(() => null), j = await r?.json().catch(() => null);
+  if (!r?.ok || !Array.isArray(j?.iceServers)) { console.warn('turn', r?.status); return STUN; } return j.iceServers;
+}
+let lit = { at: 0, ok: false }; export async function lane(env, now = Date.now()) { if (!env.TURN_ID || !env.TURN_KEY) return false; if (now - lit.at > 6e5) lit = { at: now, ok: (await ice(env)) !== STUN }; return lit.ok; }
+/* Считаем, сколько раз и почему микрофон не включился. Без имён и номеров: только причина, вид телефона и день */
+export const WHY = ['ok', 'deny', 'busy', 'none', 'old', 'net', 'srv', 'odd'], KIND = ['ios', 'android', 'desk', 'web'];
 /* Подходят ли ключи: проверяем не чаще раза в десять минут */
 let seen = { at: 0, ok: false }; export async function alive(env, now = Date.now()) { if (!ready(env)) return false; if (now - seen.at > 6e5) { seen = { at: now, ok: false }; try { seen.ok = !!(await sfu(env, '/sessions/new')).sessionId; } catch (e) { console.warn(e.message); } } return seen.ok; }
 /* Только звук: видео и передача данных через нас не пройдут */
@@ -26,6 +37,8 @@ export class Voice {
   async op(uid, b) {
     const c = this.c, now = c.now(), p = [...c.P.values()].find(x => x.uid === uid); if (!p) return no('Сначала войдите в общий город.', 409); if (!ready(this.env)) return no('Голос пока не подключён.', 503);
     p.vb = Math.min(30, (p.vb ?? 30) + (now - (p.vt || now)) / 1500); p.vt = now; if (--p.vb < 0) return no('Слишком часто. Подождите немного.', 429); const e = this.of(p.id);
+    if (b.op === 'ice') return Response.json({ ice: await ice(this.env) });
+    if (b.op === 'why') { if (!WHY.includes(b.w) || !KIND.includes(b.k)) return no('Не понял запрос.'); await this.env.DB.prepare('INSERT INTO pulse(k,t,n) VALUES(?1,?2,1) ON CONFLICT(k,t) DO UPDATE SET n=n+1').bind(`mic:${b.w}:${b.k}`, Math.floor(now / 864e5)).run(); return Response.json({ ok: 1 }); }
     try {
       if (b.op === 'pub') {
         if (p.mute > now) return no(`Вам закрыли чат ещё на ${Math.ceil((p.mute - now) / 6e4)} мин. Микрофон тоже.`, 403); if (!sound(b.sdp) || !/^\d{1,3}$/.test(b.mid)) return no('Не вышло включить микрофон.'); if (await this.over()) return no('Голосовой чат отдыхает до начала месяца.', 503);
@@ -44,7 +57,7 @@ export class Voice {
       if (b.op === 'ans') { if (!e.sub || !sound(b.sdp)) return no('Нет такого звонка.'); await sfu(this.env, `/sessions/${e.sub}/renegotiate`, 'PUT', { sessionDescription: { type: 'answer', sdp: b.sdp } }); return Response.json({ ok: 1 }); }
       if (b.op === 'unsub') { await this.count(); await this.cut(e, (Array.isArray(b.mids) ? b.mids : []).filter(m => m in e.tr)); await this.save(); return Response.json({ ok: 1 }); }
       return no('Не понял запрос.');
-    } catch (x) { console.warn('city', x.message); return no('Голос не отвечает. Попробуйте ещё раз.', 502); }
+    } catch (x) { console.warn('city', x.message); return Response.json({ error: 'Голос не отвечает. Попробуйте ещё раз.', again: 1 }, { status: 502 }); }
   }
   /* Перестать передавать дорожки слушателю */
   async cut(e, mids) { if (!mids.length || !e.sub) return; for (const m of mids) delete e.tr[m]; await sfu(this.env, `/sessions/${e.sub}/tracks/close`, 'PUT', { tracks: mids.map(mid => ({ mid })), force: true }).catch(x => console.warn('city', x.message)); }
