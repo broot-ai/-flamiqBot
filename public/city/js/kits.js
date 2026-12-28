@@ -14,11 +14,12 @@ export async function thing(n, s = 1) { const H = await kit(n), G = new THREE.Gr
 /* Размеры машин: половина ширины и длины, высота, масштаб модели, предел скорости, есть ли сирена */
 export { DIM } from './kinds.js';
 import { DIM } from './kinds.js';
+import { stick } from './warp.js';
 /* Много одинаковых машин разом: кузов и колёса по сторонам */
 export class Kits {
   constructor(scene) { this.scene = scene; this.S = {}; this.A = new THREE.Matrix4(); this.B = new THREE.Matrix4(); this.C = new THREE.Matrix4(); this.e = new THREE.Euler(0, 0, 0, 'YXZ'); this.q = new THREE.Quaternion(); this.v = new THREE.Vector3(); this.k = new THREE.Vector3(1, 1, 1); }
   type(n) { let t = this.S[n]; if (t) return t; t = this.S[n] = { n: 0, L: null }; const D = DIM[n], mk = (g, m) => { const x = new THREE.InstancedMesh(g, mat, m); x.count = 0; x.frustumCulled = false; x.castShadow = x.receiveShadow = true; this.scene.add(x); return x; }; kit(n).then(H => { const L = [], W = {}; for (const e of H.parts) { if (e.name === 'body') { L.push({ m: mk(e.g, 12), at: [[0, 0, 0]] }); continue; } const side = e.at[0] < 0 ? 'l' : 'r'; if (W[side]) W[side].at.push(e.at); else L.push(W[side] = { at: [e.at], w: 1, g: e.g }); } for (const x of L) if (x.w) x.m = mk(x.g, 12 * x.at.length); t.L = L; t.s = D.s; }).catch(() => { setTimeout(() => { delete this.S[n]; }, 4000); }); return t; }
   begin() { for (const k in this.S) { const t = this.S[k]; t.n = 0; if (t.L) for (const x of t.L) x.n = 0; } }
-  add(n, x, y, z, yaw, pit, tilt, roll, st) { const t = this.type(n); if (!t.L || t.n >= 12) return; t.n++; this.A.compose(this.v.set(x, y, z), this.q.setFromEuler(this.e.set(pit, yaw, tilt)), this.k.set(...t.s)); for (const p of t.L) for (const a of p.at) { this.B.makeTranslation(...a); if (p.w) { this.e.set(roll, a[2] > 0 ? -st * .5 : 0, 0); this.B.multiply(this.C.makeRotationFromEuler(this.e)); } this.C.multiplyMatrices(this.A, this.B); p.m.setMatrixAt(p.n++, this.C); } }
+  add(n, x, y, z, yaw, pit, tilt, roll, st) { const t = this.type(n); if (!t.L || t.n >= 12) return; t.n++; this.A.compose(this.v.set(x, y, z), this.q.setFromEuler(this.e.set(pit, yaw, tilt)), this.k.set(...t.s)); for (const p of t.L) for (const a of p.at) { this.B.makeTranslation(...a); if (p.w) { this.e.set(roll, a[2] > 0 ? -st * .5 : 0, 0); this.B.multiply(this.C.makeRotationFromEuler(this.e)); } this.C.multiplyMatrices(this.A, this.B); if (p.w) { const E = this.C.elements; [E[12], E[14]] = stick(x, z, E[12] - x, E[14] - z); } p.m.setMatrixAt(p.n++, this.C); } }
   end() { for (const k in this.S) { const t = this.S[k]; if (t.L) for (const x of t.L) { x.m.count = x.n; x.m.visible = x.n > 0; if (x.n) x.m.instanceMatrix.needsUpdate = true; } } }
 }

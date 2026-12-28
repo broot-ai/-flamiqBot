@@ -3258,5 +3258,12 @@
 "Друзья рядом слышат ту же песню": ["Friends nearby hear the same song","Freunde neben dir hören dasselbe Lied","Les amis à côté entendent la même chanson"],
 "Поставьте телефон прямо": ["Hold your phone upright","Halte das Handy aufrecht","Tenez le téléphone droit"],
 "Всего на секунду: игра займёт весь экран, без рамки по краям. Потом снова поверните.": ["Just for a second: the game will fill the whole screen, with no border. Then turn it back.","Nur eine Sekunde: Das Spiel füllt dann den ganzen Bildschirm, ohne Rand. Danach wieder drehen.","Juste une seconde : le jeu remplira tout l'écran, sans bordure. Puis retournez-le."],
-"Играть с рамкой": ["Play with the border","Mit Rand spielen","Jouer avec la bordure"]
+"Играть с рамкой": ["Play with the border","Mit Rand spielen","Jouer avec la bordure"],
+"МЕТРО": ["METRO","U-BAHN","MÉTRO"],
+"Прямые улицы и проспекты": ["Straight streets and avenues","Gerade Straßen und Alleen","Rues droites et avenues"],
+"Город стал ровной сеткой: прямые дороги, а главные улицы шире.": ["The city is now a neat grid: straight roads and wider main streets.","Die Stadt ist jetzt ein klares Raster: gerade Straßen und breitere Hauptstraßen.","La ville est maintenant une grille : routes droites et grandes avenues plus larges."],
+"В метро можно просто сойти по лестнице, у входов большая красная буква М": ["Just walk down the stairs into the metro, look for the big red M","In die U-Bahn geht es einfach die Treppe hinunter, am Eingang steht ein großes rotes M","Descendez simplement l'escalier du métro, repérez le grand M rouge"],
+"Ближайшее метро всегда видно на маленькой карте": ["The nearest metro is always shown on the mini map","Die nächste U-Bahn ist immer auf der kleinen Karte","Le métro le plus proche est toujours sur la mini-carte"],
+"Нажмите на станцию на карте, и метка поставится сама": ["Tap a station on the map to set a marker there","Tippe auf eine Station auf der Karte, und die Markierung wird gesetzt","Touchez une station sur la carte pour y placer un repère"],
+"Колёса больше не отъезжают от машин на поворотах": ["Wheels no longer slide away from cars in turns","Räder rutschen in Kurven nicht mehr vom Auto weg","Les roues ne se détachent plus des voitures dans les virages"]
 }
