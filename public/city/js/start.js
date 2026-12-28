@@ -6,7 +6,9 @@ let gl; try { gl = document.createElement('canvas').getContext('webgl2'); } catc
 if (!gl) stop($t('Это устройство не умеет показывать 3D (WebGL 2). Обновите Telegram и систему или откройте игру на другом телефоне.'));
 else { gl.getExtension('WEBGL_lose_context')?.loseContext(); g.style.cssText = 'width:100%;height:100%'; import('./main.js').catch(e => { console.error(e); stop($t('Город не загрузился. Проверьте интернет и попробуйте ещё раз.')); }); }
 /* Просьба повернуть телефон. Когда её показывать, решают стили: сенсорный экран стоит вертикально */
-const T2 = document.querySelector('#turn'), ios = /iPhone|iPad/.test(navigator.userAgent); T2.querySelector('small').textContent = ios ? $t('Не поворачивается? Откройте Пункт управления и выключите замок со стрелкой.') : $t('Не поворачивается? Включите автоповорот в шторке телефона.');
+const T2 = document.querySelector('#turn'), ios = /iPhone|iPad/.test(navigator.userAgent);
+/* Айфон внутри Telegram: игра ложится на бок сама, окно остаётся вертикальным */
+try { const A = window.Telegram?.WebApp; if (ios && A?.initData && A.isVersionAtLeast?.('8.0') && A.lockOrientation) document.body.classList.add('rot'); } catch { } T2.querySelector('small').textContent = ios ? $t('Не поворачивается? Откройте Пункт управления и выключите замок со стрелкой.') : $t('Не поворачивается? Включите автоповорот в шторке телефона.');
 
-/* На весь экран. Узкую рамку по краям в горизонтальном положении рисует сам Telegram на айфоне, из игры её не убрать */
+/* На весь экран */
 try { const A = window.Telegram?.WebApp; if (A?.isVersionAtLeast?.('8.0') && matchMedia('(pointer:coarse)').matches && !A.isFullscreen) A.requestFullscreen(); A?.expand?.(); } catch { }

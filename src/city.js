@@ -7,6 +7,7 @@ import * as Toys from './toys.js';
 import * as Goods from './goods.js';
 import { check, mask, plain } from './cityword.js';
 import { World } from './world.js';
+import { OWN } from '../public/city/js/kinds.js';
 import { SPOTS, SPARKS, LAND } from './citymap.js';
 import { ITEMS, CLASSIC, HIDDEN, GRANTED, SLOT, FIRE, EMO, FREE, GAMES, ORDER, ZONES, RACES, RING, MASKS, QUESTS, questsOf, PAY, VARSITY, PLATES, cityDay, cityHour, cleanStyle } from '../public/city/js/play.js';
 
@@ -162,7 +163,7 @@ export class City {
   async webSocketMessage(ws, raw) {
     const p = this.of(ws); if (!p) { try { ws.close(4003); } catch {} return; } this.used.msgs++;
     const now = this.now(); p.bk = Math.min(40, (p.bk ?? 40) + (now - (p.bt || now)) * .014); p.bt = now; if (--p.bk < 0) { if (++p.over > 200) this.drop(p, 4004); return; } p.over = 0;
-    if (typeof raw !== 'string' || raw.length > 1200) return; const m = J(raw, null); if (!Array.isArray(m)) return; const f = { g: 'arcade', p: 'pos', c: 'say', e: 'emote', w: 'wear', i: 'item', s: 'spark', b: 'buy', k: 'car', r: 'join', h: 'hit', a: 'as', x: 'report', z: 'mod', d: 'duo', o: 'hold', f: 'give' }[m[0]], g = { v: 'prop', n: 'knock', j: 'rest', l: 'lift', u: 'fly', t: 'paint', y: 'fx' }[m[0]]; if (f) await this[f](p, m, now); else if (g) this.world[g](p, m, now); if (!this.timer) this.start();
+    if (typeof raw !== 'string' || raw.length > 1200) return; const m = J(raw, null); if (!Array.isArray(m)) return; const f = { g: 'arcade', p: 'pos', c: 'say', e: 'emote', w: 'wear', i: 'item', s: 'spark', b: 'buy', k: 'car', r: 'join', h: 'hit', a: 'as', x: 'report', z: 'mod', d: 'duo', o: 'hold', f: 'give' }[m[0]], g = { v: 'prop', n: 'knock', j: 'rest', l: 'lift', u: 'fly', t: 'paint', y: 'fx', q: 'steal' }[m[0]]; if (f) await this[f](p, m, now); else if (g) this.world[g](p, m, now); if (!this.timer) this.start();
   }
   pos(p, [, x, y, z, yaw, mode, ex = 0, ex2 = 0], now) {
     if (!num(x, -480, 340) || !num(y, -6, 110) || !num(z, -510, 310) || !num(yaw, -7, 7) || !Number.isInteger(mode) || mode < 0 || mode > 8 || !num(ex, -200, 200) || !num(ex2, -200, 200)) return;
@@ -213,7 +214,7 @@ export class City {
   /* Машины общие: один за рулём, второй рядом. seat: 1 руль, 2 место рядом, 0 выйти */
   car(p, [, i, seat, at]) {
     if (!Number.isInteger(i) || i < 0 || i > 120) return; const mine = Object.entries(this.cars).filter(([, c]) => c.d === p.id || c.p === p.id); for (const [k, c] of mine) { const wheel = c.d === p.id; if (wheel) c.d = 0; if (c.p === p.id) { c.p = 0; } c.run = 0; c.told = 0; c.at = this.now(); /* водитель вышел: запоминаем, где именно стоит машина */ if (wheel && !seat && +k === i && spot(at)) { if (at[3] < -.2) { this.world.home(k); continue; } Object.assign(c, { x: at[0], z: at[1], yaw: at[2], y: at[3], m: 0 }); } this.all({ t: 'k', i: +k, c }); }
-    if (!seat) return; const c = this.cars[i] ||= { d: 0, p: 0 }, k = seat === 1 ? 'd' : 'p', busy = this.round?.who.has(p.id) && this.round.st !== 'wait'; if (c[k] && this.P.has(c[k]) || busy || seat === 2 && !c.d) return this.send(p, { t: 'k', i, c, no: 1 });
+    if (!seat || i >= OWN && !this.cars[i]) return; const c = this.cars[i] ||= { d: 0, p: 0 }, k = seat === 1 ? 'd' : 'p', busy = this.round?.who.has(p.id) && this.round.st !== 'wait'; if (c[k] && this.P.has(c[k]) || busy || seat === 2 && !c.d) return this.send(p, { t: 'k', i, c, no: 1 });
     c[k] = p.id; if (seat === 1 && spot(at)) Object.assign(c, { x: at[0], z: at[1], yaw: at[2], y: at[3], m: 0 }); c.run = 0; c.told = 0; this.all({ t: 'k', i, c });
   }
   /* Плиты на площади: вещь получают двое, если стоят на разных плитах одновременно */

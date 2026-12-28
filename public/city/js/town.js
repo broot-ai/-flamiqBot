@@ -1,3 +1,4 @@
+import { kindOf, DIM } from './kinds.js';
 import { L as $t, T as $T } from '../../lang.js';
 /* Общий город: другие игроки, имена над головой, чат, стикеры, машины на двоих и игры города */
 import { known } from './toys.js';
@@ -59,7 +60,7 @@ export class Town {
       case 'gave': this.c.market().gave(m); break;
       case 'w': if (p) { p.w = m.w; this.dress(p); } break;
       case 'n': case 'lay': case 'lr': case 'bh': case 'lift': case 'bal': case 'heli': case 'paint': case 'fx': this.sh.got(m); break;
-      case 'k': this.car(m.i, m.c); if (m.no) this.c.kickCar(m.i); break;
+      case 'k': if (m.q) this.c.jacked(m.q - 1, m.i, m.c); this.car(m.i, m.c); if (m.no) this.c.kickCar(m.i); break;
       case 'five': this.five(m); break;
       case 'found': this.sys($t`${m.n} находит вещь. Уже ${m.c} из 32`, 1); break;
       case 'item': this.c.gift(m.id); break;
@@ -112,14 +113,14 @@ export class Town {
       p.d = Math.hypot(p.x - cam.position.x, p.y - cam.position.y, p.z - cam.position.z); p.sc = sc; p.sit = sit; near.push(p);
     }
     near.sort((a, b) => a.d - b.d); near.forEach((p, i) => {
-      const see = p.d < 70 && i < 12 && !p.as; if (see && !p.h) { p.h = new Hero({ lod: 1, seed: p.id }); scene.add(p.h.root); this.dress(p); } if (p.h) p.h.root.visible = see; if (p.box) { p.box.position.set(p.x, p.y, p.z); p.box.rotation.y = p.yaw; p.box.visible = p.d < 90; } if (!see) return;
+      /* в кабине спецмашины и вертолёта водителя за тёмным стеклом не видно */ const see = p.d < 70 && i < 12 && !p.as && !(p.sit && DIM[parked[p.ex | 0]?.ty] && p.mode !== 7) && !(p.mode === 4 && p.ex === 4); if (see && !p.h) { p.h = new Hero({ lod: 1, seed: p.id }); scene.add(p.h.root); this.dress(p); } if (p.h) p.h.root.visible = see; if (p.box) { p.box.position.set(p.x, p.y, p.z); p.box.rotation.y = p.yaw; p.box.visible = p.d < 90; } if (!see) return;
       const s = p.st, m = p.mode; s.fwd = p.sit ? 0 : p.v; s.acc = 0; s.vy = p.vy; s.turn = p.sit ? 0 : p.tu; s.ground = m !== 8 && m !== 2; s.mode = ['walk', 'skate', 'glide', 'swim', 'sit', 'drive', 'sit', 'sit', 'walk'][m]; s.steer = m === 5 ? -p.ex2 : 0; const h = p.h; h.root.position.set(p.x, p.y - (m === 4 ? .2 : 0), p.z); h.root.rotation.y = p.yaw; h.root.scale.setScalar(p.sc); h.update(dt, s); if (!p.sit && m !== 3) blobs.add(p.x, p.y, p.z, 1.15, 1.15);
     });
   }
   nearest(r) { const { me } = this.c; let b = null, d = r; for (const p of this.P.values()) { const q = Math.hypot(p.x - me.x, p.z - me.z); if (p.here && q < d && Math.abs(p.y - me.y) < 2) { d = q; b = p; } } return b; }
 
   /* ---------- машины ---------- */
-  car(i, c) { const k = this.c.parked[i]; if (!k) return; if (c.h) { k.net = null; this.c.homeCar(k); return; } k.net = c; if (c.col) k.col = c.col; if (c.x !== undefined && c.d !== this.id && !(c.d && this.P.get(c.d)?.mode === 5)) { /* сервер мог знать только место водителя: сиденье выше дороги */ k.x = c.x; k.z = c.z; k.yaw = c.yaw; k.y = c.m ? c.y - this.c.CH[k.ty] + .45 : c.y || 0; k.v = 0; k.moved = 1; this.c.setBox(k); } this.c.carState(i, c); }
+  car(i, c) { const k = this.c.parked[i]; if (!k) return; if (c.h) { k.net = null; this.c.homeCar(k); return; } k.net = c; if (c.f !== undefined) Object.assign(k, kindOf(c.f)); if (c.col) k.col = c.col; if (c.x !== undefined && c.d !== this.id && !(c.d && this.P.get(c.d)?.mode === 5)) { /* сервер мог знать только место водителя: сиденье выше дороги */ k.x = c.x; k.z = c.z; k.yaw = c.yaw; k.y = c.m ? c.y - this.c.CH[k.ty] + .45 : c.y || 0; k.v = 0; k.moved = 1; this.c.setBox(k); } this.c.carState(i, c); }
 
   /* ---------- имена, облачка, стикеры ---------- */
   mkTag(p) { const e = document.createElement('div'); e.className = 'tag'; e.innerHTML = '<div class="up"></div><button class="nm"></button>'; e.querySelector('.nm').onclick = () => { if (p.id !== this.id) this.card(p.id); }; this.tags.append(e); p.tag = e; this.retag(p); return e; }
@@ -152,7 +153,9 @@ export class Town {
     if (this.tab === 'who') { l.innerHTML = [...this.P.values()].sort((a, b) => this.pals.has(b.id) - this.pals.has(a.id) || a.d - b.d).map(p => `<button class="pr" data-p="${p.id}"><span><b>${esc(p.n)}</b>${this.pals.has(p.id) ? $t('<small>ваш друг по огоньку</small>') : ''}</span>${p.b ? `<em>${FLAME}${p.b}</em>` : ''}<i>${p.here ? Math.round(Math.hypot(p.x - this.c.me.x, p.z - this.c.me.z)) + $t(' м') : ''}</i></button>`).join('') || $t('<p class="em">Сейчас вы здесь одни. Позовите друга, вдвоём открываются новые вещи.</p>'); l.insertAdjacentHTML('beforeend', $t('<button class="cal" data-inv="1">Позвать друга в город</button>')); return; }
     const M = this.msgs.filter(m => this.tab === 'near' ? m.near : 1); l.innerHTML = M.map(m => m.sys ? `<p class="sy">${esc(m.x)}</p>` : `<div class="ms${m.id === this.id && !m.old ? ' me' : ''}"><button data-p="${m.id}" style="color:${this.hue(m.n)}">${esc(m.n)}${m.a ? $t('<u>админ</u>') : ''}</button>${m.near && this.tab !== 'near' ? $t('<small>рядом</small>') : ''}<p>${esc(m.x)}</p></div>`).join('') || `<p class="em">${this.tab === 'near' ? $t('Это услышат только те, кто стоит рядом с вами.') : $t('Поздоровайтесь первым. Чат видят все, кто сейчас в городе.')}</p>`; if (stick && end || !stick) l.scrollTop = 1e6;
   }
-  openChat(v = true) { const c = $('#cp'), rot = $('#g').dataset.rot; $('#g').classList.toggle('chat', v); if (v) { (rot ? document.body : $('#g')).append(c); c.classList.toggle('tall', !!rot); this.unread = 0; this.count(); this.draw(); this.c.still(); void c.offsetWidth; c.classList.add('on'); } else { c.classList.remove('on', 'type'); $('#cp input').blur(); } this.fitChat(); }
+  openChat(v = true) { const c = $('#cp'), rot = $('#g').dataset.rot; $('#g').classList.toggle('chat', v); if (v) { $('#g').append(c); c.classList.remove('tall'); this.unread = 0; this.count(); this.draw(); this.c.still(); void c.offsetWidth; c.classList.add('on'); } else { c.classList.remove('on', 'type'); $('#cp input').blur(); if (c.classList.contains('tall')) this.upright(false); } this.fitChat(); }
+  /* Клавиатура телефона всегда открывается вертикально, поэтому на время набора чат встаёт вертикально вместе с ней */
+  upright(v) { const c = $('#cp'); (v ? document.body : $('#g')).append(c); c.classList.toggle('tall', v); void c.offsetWidth; if (!v) { c.style.height = c.style.top = c.style.paddingBottom = ''; } }
   fitChat() { const c = $('#cp'), v = window.visualViewport; if (!v) return; const tall = c.classList.contains('tall'); c.style.height = tall ? v.height + 'px' : ''; c.style.top = tall ? v.offsetTop + 'px' : ''; /* Клавиатура закрыла низ: список сжимаем до видимой части. Высоту игры берём у неё самой: Telegram мог уже уменьшить окно */
     const H = $('#g').clientHeight, kb = !tall && this.kbd && H - v.height > 60 ? Math.max(0, H - v.height - v.offsetTop) : 0; if (!tall) c.style.top = this.kbd && v.offsetTop > 1 ? v.offsetTop + 'px' : ''; c.style.paddingBottom = kb ? kb + 'px' : ''; if (c.classList.contains('on')) $('#cp .ls').scrollTop = 1e6; }
   post(t) { t = t.trim(); if (!t) return; if (this.mute > this.time) { this.err($t`Чат закрыт ещё на ${Math.ceil((this.mute - this.time) / 6e4)} мин.`); return; } if (!this.on) { this.err($t('Нет связи с городом.')); return; } this.say(['c', t.slice(0, 140), this.tab === 'near' ? 1 : 0]); $('#cp input').value = ''; }
@@ -170,8 +173,9 @@ export class Town {
   ui() {
     const cp = $('#cp'); $('#talk').onclick = () => this.openChat(!cp.classList.contains('on')); cp.addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.t) { this.tab = b.dataset.t; this.draw(); } if (b.dataset.p) this.card(+b.dataset.p); if (b.dataset.q) this.post(b.dataset.q); if (b.dataset.inv) this.invite(); if (b.classList.contains('cl')) this.openChat(false); }); cp.querySelector('.qk').innerHTML = QUICK.map(q => `<button data-q="${q}">${$T(q)}</button>`).join('');
     const f = cp.querySelector('form'), i = cp.querySelector('input'); f.onsubmit = e => { e.preventDefault(); this.post(i.value); }; i.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Escape') this.openChat(false); }); i.addEventListener('keyup', e => e.stopPropagation()); /* Пока набирают текст, игра не меняет размер и страница не ездит: поле ввода стоит сверху, клавиатура его не закрывает */
+    i.addEventListener('pointerdown', e => { if ($('#g').dataset.rot && !cp.classList.contains('tall')) e.preventDefault(); }); i.addEventListener('click', () => { if ($('#g').dataset.rot && !cp.classList.contains('tall')) { this.upright(true); cp.classList.add('on'); i.focus(); } });
     const home = () => { if (scrollX || scrollY) scrollTo(0, 0); }; i.addEventListener('focus', () => { this.kbd = true; cp.classList.add('type'); home(); this.fitChat(); for (const t of [60, 250, 500]) setTimeout(() => { home(); this.fitChat(); }, t); });
-    i.addEventListener('blur', () => { this.kbd = false; this.kbdT = performance.now() + 2500; cp.classList.remove('type'); home(); this.fitChat(); setTimeout(home, 300); }); addEventListener('scroll', home); cp.querySelector('.ls').addEventListener('click', e => { if (this.kbd && !e.target.closest('button')) i.blur(); });
+    i.addEventListener('blur', () => { this.kbd = false; this.kbdT = performance.now() + 2500; cp.classList.remove('type'); home(); this.fitChat(); setTimeout(home, 300); if (cp.classList.contains('tall')) setTimeout(() => { if (!this.kbd && cp.classList.contains('on')) { this.upright(false); this.draw(); this.fitChat(); } }, 260); }); addEventListener('scroll', home); cp.querySelector('.ls').addEventListener('click', e => { if (this.kbd && !e.target.closest('button')) i.blur(); });
     /* Кнопка отправки и быстрые ответы не прячут клавиатуру */ for (const e of cp.querySelectorAll('form button, .qk')) e.addEventListener('pointerdown', e => { if (this.kbd) e.preventDefault(); });
     window.visualViewport?.addEventListener('resize', () => this.fitChat()); window.visualViewport?.addEventListener('scroll', () => this.fitChat());
     addEventListener('keydown', e => { if (e.code === 'KeyT' && this.on && !e.repeat && !cp.classList.contains('on') && document.activeElement?.tagName !== 'INPUT' && this.c.free()) { e.preventDefault(); this.openChat(); i.focus(); } });

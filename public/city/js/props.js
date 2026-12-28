@@ -3,12 +3,13 @@ import { SKINS } from './skins.js';
 import * as THREE from './three.js';
 import { MODELS, GEO } from './models.js';
 import { XMAS, XGEO } from './xmas.js';
+import { KIT, KGEO } from './kit.js';
 import { WINTER } from './season.js';
-if (WINTER) Object.assign(MODELS, XMAS);
-const un = s => Uint8Array.from(atob(s), c => c.charCodeAt(0)).buffer, raw0 = un(GEO), raw1 = WINTER ? un(XGEO) : null, cache = {};
+if (WINTER) Object.assign(MODELS, XMAS); Object.assign(MODELS, KIT);
+const un = s => Uint8Array.from(atob(s), c => c.charCodeAt(0)).buffer, raw0 = un(GEO), raw1 = WINTER ? un(XGEO) : null, raw2 = un(KGEO), cache = {};
 export const SIZE = Object.fromEntries(Object.entries(MODELS).map(([k, v]) => [k, v[0].sz || null]));
 export function geom(name, k = 0) {
-  const id = name + k; if (cache[id]) return cache[id]; const raw = name.startsWith('ny.') ? raw1 : raw0; const e = MODELS[name][k], n = e.n, p = new Int16Array(raw, e.p, n * 4), q = new Int8Array(raw, e.q, n * 4), P = new Float32Array(n * 3), N = new Int8Array(n * 3), g = new THREE.BufferGeometry(); for (let i = 0; i < n; i++) for (let a = 0; a < 3; a++) { P[i * 3 + a] = p[i * 4 + a] / 32767 * e.s; N[i * 3 + a] = q[i * 4 + a]; }
+  const id = name + k; if (cache[id]) return cache[id]; const raw = name.startsWith('ny.') ? raw1 : name.startsWith('k.') ? raw2 : raw0; const e = MODELS[name][k], n = e.n, p = new Int16Array(raw, e.p, n * 4), q = new Int8Array(raw, e.q, n * 4), P = new Float32Array(n * 3), N = new Int8Array(n * 3), g = new THREE.BufferGeometry(); for (let i = 0; i < n; i++) for (let a = 0; a < 3; a++) { P[i * 3 + a] = p[i * 4 + a] / 32767 * e.s; N[i * 3 + a] = q[i * 4 + a]; }
   g.setAttribute('position', new THREE.BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(N, 3, true)); if (e.u) { const u = new Uint16Array(raw, e.u, n * 2), U = new Float32Array(n * 2); for (let i = 0; i < n * 2; i++) U[i] = u[i] / 65535 * 4 - 1; g.setAttribute('uv', new THREE.BufferAttribute(U, 2)); } if (e.c !== undefined) g.setAttribute('color', new THREE.BufferAttribute(new Uint8Array(raw, e.c, n * 4), 4, !!e.sz)); const PIPE = { sedan: [-2.30, .07], suv: [-2.26, .12], sport: [-2.15, .05], van: [-2.55, .07] }[name.replace('_lo', '')]; if (PIPE) { /* выхлопные трубы прячем началом под бампер */ const c = g.attributes.color; for (let i = 0; i < n; i++) if (Math.round(c.getX(i)) === 2 && P[i * 3 + 2] < PIPE[0] + .1 && P[i * 3 + 1] < .34 && Math.abs(P[i * 3]) > .5 && Math.abs(P[i * 3]) < .66) { P[i * 3 + 1] += PIPE[1]; P[i * 3 + 2] += P[i * 3 + 2] > PIPE[0] ? .5 : .10; } }
   g.setIndex(new THREE.BufferAttribute(new Uint16Array(raw, e.i, e.m), 1)); return cache[id] = g;
 }

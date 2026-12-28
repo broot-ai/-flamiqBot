@@ -1,6 +1,7 @@
 /* Общий мир комнаты: поток машин, мячи и коробки, сбитые урны, лифты, шар и вертолёт.
    Поток машин считает сервер. Мяч считает телефон того, кто его тронул последним, а сервер следит, чтобы хозяин был один */
 import { Traffic } from '../public/city/js/traffic.js';
+import { OWN, POOL } from '../public/city/js/kinds.js';
 const num = (v, a, b) => typeof v === 'number' && v >= a && v <= b, near = (p, x, z, r) => !!p.p && Math.hypot(p.p[0] - x, p.p[2] - z) < r;
 const PROPS = 43, LOOSE = 2000, LIFTS = 8, FLIGHT = 76e3, KNOCKED = 45e3, FX = ['bell', 'siren', 'horn', 'fire', 'shot'], PAINT = ['#e8452e', '#ffb81e', '#19b8a6', '#7a4bd8', '#ff7ab8', '#2f6fd0', '#f4f1ea', '#17181b'];
 export const crowd = n => Math.min(60, 20 + 8 * n);
@@ -28,6 +29,12 @@ export class World {
     const h = this.copter; if (h) { if (P.some(p => p.p?.[4] === 4 && p.p[5] === 4)) h.at = now; else if (now - h.at > 4e4 && !here.some(p => near(p, h.p[0], h.p[2], 60))) { this.copter = null; this.r.all({ t: 'heli', p: null }); } }
   }
   home(i) { delete this.r.cars[i]; this.r.all({ t: 'k', i: +i, c: { d: 0, p: 0, h: 1 } }); }
+  /* Забрать машину у водителя: она выходит из потока и становится машиной игрока */
+  steal(p, [, n], now) {
+    const c = Number.isInteger(n) && this.road().L[n], R = this.r; if (!c || c.off || !(p.p?.[4] < 5) || !near(p, c.x, c.z, c.hl + 7) || now - (p.qt || 0) < 1200) return; p.qt = now; if (R.round?.who.has(p.id) && R.round.st !== 'wait' || Object.values(R.cars).some(k => k.d === p.id || k.p === p.id)) return;
+    let i = OWN; while (i < OWN + POOL && R.cars[i]) i++; if (i === OWN + POOL) return R.note(p, 'В городе и так много брошенных машин. Возьмите одну из них.');
+    const k = R.cars[i] = { d: p.id, p: 0, f: n, x: Math.round(c.x * 100) / 100, z: Math.round(c.z * 100) / 100, yaw: Math.round(c.yaw * 100) / 100, y: 0, m: 0 }; this.flow.take(c); R.all({ t: 'k', i, c: k, q: n + 1 });
+  }
   moved(p, now) { if (p.p[4] === 4 && p.p[5] === 4) this.copter = { p: [p.p[0], p.p[1] - .75, p.p[2], p.p[3]], at: now }; }
   /* Кто ушёл, тот больше ничего не держит */
   left(id) { for (const b of Object.values(this.props)) if (b.own === id) { b.own = 0; b.at = this.time; } }

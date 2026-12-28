@@ -2,6 +2,9 @@
 const PI = Math.PI, hyp = Math.hypot, clamp = (x, a, b) => Math.max(a, Math.min(b, x)), wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 /* Случайное число, одинаковое у всех */
 export const hash = (a, b = 0) => { const s = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return s - Math.floor(s); };
+/* Место касания внутри элемента. Игра может лежать на боку, тогда оси меняются местами: [x, y, ширина, высота] */
+export const spot = (e, el) => { const r = el.getBoundingClientRect(); return document.body.classList.contains('flat') ? [e.clientY - r.top, r.right - e.clientX, r.height, r.width] : [e.clientX - r.left, e.clientY - r.top, r.width, r.height]; };
+export const side = e => document.body.classList.contains('flat') ? e.clientY : e.clientX;
 /* Маршрут по кругу: точки, скорость, стоянки. at(t) — где быть в момент t */
 export function route(P, v, wait, seed = 0) {
   const n = P.length, L = P.map((p, i) => { const q = P[(i + 1) % n], d = hyp(q[0] - p[0], q[1] - p[1]); return { p, q, d, w: wait[0] + hash(seed, i) * wait[1], t: d / v, yaw: Math.atan2(q[0] - p[0], q[1] - p[1]) }; }), C = L.reduce((a, l) => a + l.w + l.t, 0) || 1, off = hash(seed, 99) * C;
