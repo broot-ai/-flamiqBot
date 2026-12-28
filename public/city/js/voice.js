@@ -2,51 +2,63 @@
 import { L as $t, T as $T } from '../../lang.js';
 import { Sound } from './sound.js';
 const $ = s => document.querySelector(s), clamp = (x, a, b) => Math.max(a, Math.min(b, x)), IN = 27, OUT = 34, MAX = 8, KEY = 'city-voice';
-const ICE = { iceServers: [{ urls: 'stun:stun.cloudflare.com:3478' }], bundlePolicy: 'max-bundle' };
+const LOUD = 12, HEARS = 8, ICE = { iceServers: [{ urls: 'stun:stun.cloudflare.com:3478' }], bundlePolicy: 'max-bundle' };
 /* Адреса для связи собираем не дольше секунды: сервер сам отвечает на первый же */
 const gather = pc => new Promise(ok => { if (pc.iceGatheringState === 'complete') return ok(); const t = setTimeout(ok, 1000); pc.addEventListener('icegatheringstatechange', () => { if (pc.iceGatheringState === 'complete') { clearTimeout(t); ok(); } }); });
 const linked = pc => new Promise((ok, no) => { const f = () => { if (pc.connectionState === 'connected') { clearTimeout(t); ok(); } else if (pc.connectionState === 'failed' || pc.connectionState === 'closed') { clearTimeout(t); no(new Error($t('Голос не соединился. Проверьте интернет.'))); } }, t = setTimeout(() => no(new Error($t('Голос не соединился. Проверьте интернет.'))), 12000); pc.addEventListener('connectionstatechange', f); f(); });
 /* Речи хватает 28 кбит/с, а в тишине почти ничего не отправляем */
 const thin = sdp => { const n = /a=rtpmap:(\d+) opus/i.exec(sdp)?.[1]; if (!n) return sdp; const add = 'maxaveragebitrate=28000;usedtx=1;stereo=0;useinbandfec=1', re = new RegExp(`a=fmtp:${n} [^\\r\\n]*`); return re.test(sdp) ? sdp.replace(re, `a=fmtp:${n} minptime=10;${add}`) : sdp.replace(new RegExp(`(a=rtpmap:${n} [^\\r\\n]*)`, 'i'), `$1\r\na=fmtp:${n} minptime=10;${add}`); };
 export class Voice {
-  constructor(town, api) { this.t = town; this.api = api; this.P = new Map(); this.q = Promise.resolve(); this.off = new Set(); this.st = 'off'; this.able = false; this.T = 0; this.lvT = 0; try { this.hear = localStorage.getItem(KEY) !== '0'; } catch { this.hear = true; } $('#mic').onclick = () => this.toggle(); document.addEventListener('visibilitychange', () => { if (document.hidden && this.st !== 'off') { this.stop(); this.t.c.toast($t('Микрофон выключен, пока вы не в игре')); } }); }
+  constructor(town, api) { this.t = town; this.api = api; this.P = new Map(); this.q = Promise.resolve(); this.off = new Set(); this.st = 'off'; this.able = false; this.T = 0; this.lvT = 0; try { this.hear = localStorage.getItem(KEY) !== '0'; } catch { this.hear = true; } $('#mic').onclick = () => this.toggle(); document.addEventListener('visibilitychange', () => { if (!document.hidden && this.t.call?.st === 'on' && this.st === 'off') { this.start(1); return; } if (document.hidden && this.st !== 'off') { this.stop(); this.t.c.toast($t('Микрофон выключен, пока вы не в игре')); } }); }
   call(op, b = {}) { return this.api('city/voice', { op, ...b }); }
   /* Все разговоры с сервером о прослушивании идут по одному */
   queue(f) { return this.q = this.q.then(f).catch(e => { console.warn('голос', e.message); }); }
-  state(s) { this.st = s; const b = $('#mic'); b.dataset.st = s; b.setAttribute('aria-pressed', s === 'on'); b.setAttribute('aria-label', s === 'on' ? $t('Выключить микрофон') : $t('Включить микрофон')); const m = this.t.c.me; m.vo = s === 'on'; if (m.tag) this.t.retag(m); if (s !== 'on') b.style.setProperty('--v', 0); }
+  state(s) { this.st = s; const b = $('#mic'); b.dataset.st = s === 'on' && this.mum ? 'off' : s; b.setAttribute('aria-pressed', s === 'on'); b.setAttribute('aria-label', s === 'on' ? $t('Выключить микрофон') : $t('Включить микрофон')); const m = this.t.c.me; m.vo = s === 'on'; if (m.tag) this.t.retag(m); if (s !== 'on') b.style.setProperty('--v', 0); }
   /* Вошли в город или связь восстановилась: всё начинаем заново */
   hello(list) { this.able = !!list && !!window.RTCPeerConnection; $('#mic').hidden = !this.able; this.reset(); const was = this.st !== 'off'; this.stop(true); for (const p of this.t.P.values()) { p.vo = !!list?.includes(p.id); this.t.retag(p); } if (was && this.able) this.start(); }
   reset() { this.n = (this.n || 0) + 1; for (const id of [...this.P.keys()]) this.forget(id); try { this.rx?.close(); } catch { } this.rx = null; this.fresh = true; this.busy = 0; }
   bye() { this.reset(); this.stop(true); $('#mic').hidden = true; }
   async toggle() {
-    if (this.st === 'wait') return; if (this.st === 'on') { this.stop(); Sound.ui(); this.t.c.toast($t('Микрофон выключен')); return; }
+    if (this.st === 'wait') return; if (this.st === 'on' && this.t.call?.st === 'on') { this.hush(!this.mum); Sound.ui(); this.state('on'); return; } if (this.st === 'on') { this.stop(); Sound.ui(); this.t.c.toast($t('Микрофон выключен')); return; }
     if (this.t.mute > this.t.time) { this.t.c.toast($t('Администратор закрыл вам чат и микрофон')); return; } let ok = 0; try { ok = localStorage.getItem(KEY + '-ok'); } catch { }
-    if (ok) return this.start(); const p = this.t.c.panel($t`<h2>Голос рядом</h2><ul class="how vc"><li><div><b>Вас слышат только те, кто близко</b>Примерно до 30 метров. Чем дальше, тем тише. Незнакомые игроки рядом тоже услышат.</div></li><li><div><b>Разговор не записывается</b>Звук идёт через серверы Cloudflare прямо к игрокам. Мы его не слушаем и не храним.</div></li><li><div><b>Включаете и выключаете вы сами</b>Свернёте игру, и микрофон выключится.</div></li></ul><button class="big">Включить микрофон</button>`, 'story'); p.querySelector('.big').onclick = () => { try { localStorage.setItem(KEY + '-ok', '1'); } catch { } this.t.c.close(); this.start(); };
+    if (ok) return this.start(); this.agree(() => this.start()); }
+  /* Первый раз рассказываем, кто услышит. then — что делать после согласия */
+  agree(then) { let ok = 0; try { ok = localStorage.getItem(KEY + '-ok'); } catch { } if (ok) return then(); const p = this.t.c.panel($t`<h2>Голос рядом</h2><ul class="how vc"><li><div><b>Вас слышат только те, кто близко</b>Примерно до 30 метров. Чем дальше, тем тише. Незнакомые игроки рядом тоже услышат. Если возле вас говорят по громкой связи, услышит и собеседник.</div></li><li><div><b>Разговор не записывается</b>Звук идёт через серверы Cloudflare прямо к игрокам. Мы его не слушаем и не храним.</div></li><li><div><b>Включаете и выключаете вы сами</b>Свернёте игру, и микрофон выключится.</div></li></ul><button class="big">Включить микрофон</button>`, 'story'); p.querySelector('.big').onclick = () => { try { localStorage.setItem(KEY + '-ok', '1'); } catch { } this.t.c.close(); then(); };
   }
-  async start() {
+  async start(quiet) {
     if (this.st !== 'off' || !this.able) return; Sound.start(); this.state('wait'); const k = this.k = {}; let s = null, pc = null; const live = () => { if (this.k !== k) throw Object.assign(new Error('stop'), { quiet: 1 }); };
     try {
       if (!navigator.mediaDevices?.getUserMedia) throw new Error($t('Этот Telegram не даёт игре микрофон. Обновите приложение.'));
       s = k.s = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } }).catch(e => { throw new Error(e.name === 'NotAllowedError' || e.name === 'SecurityError' ? $t('Микрофон запрещён. Разрешите его для Telegram в настройках телефона.') : $t('Микрофон не найден или занят другой программой.')); }); live();
       pc = k.pc = new RTCPeerConnection(ICE); const tr = pc.addTransceiver(s.getAudioTracks()[0], { direction: 'sendonly' }); await pc.setLocalDescription(await pc.createOffer()); await gather(pc); live(); const r = await this.call('pub', { sdp: pc.localDescription.sdp, mid: tr.mid }); live(); k.pub = 1; await pc.setRemoteDescription({ type: 'answer', sdp: thin(r.sdp) }); await linked(pc); live(); await this.call('on'); live();
       const A = Sound.ctx; if (A) { k.src = A.createMediaStreamSource(s); k.an = A.createAnalyser(); k.an.fftSize = 512; k.src.connect(k.an); } s.getAudioTracks()[0].onended = () => { if (this.k === k) { this.stop(); this.t.c.toast($t('Микрофон выключен')); } }; pc.addEventListener('connectionstatechange', () => { if (this.k === k && pc.connectionState === 'failed') { this.stop(); this.t.c.toast($t('Связь голоса пропала. Включите микрофон ещё раз.')); } });
-      this.state('on'); Sound.ding(); this.t.c.toast($t('Микрофон включён. Вас слышат те, кто рядом'));
+      this.hush(false); this.state('on'); if (quiet) return; Sound.ding(); this.t.c.toast($t('Микрофон включён. Вас слышат те, кто рядом'));
     } catch (e) { this.drop(k); if (this.k !== k) return; this.k = null; this.state('off'); if (k.pub) this.call('off').catch(() => { }); if (!e.quiet) { Sound.no(); this.t.c.toast(e.message); } }
   }
+  /* Молчать, не разрывая связи */
+  hush(v) { this.mum = !!v; const t = this.k?.s?.getAudioTracks()[0]; if (t) t.enabled = !v; }
   drop(k) { try { k.s?.getTracks().forEach(t => { t.onended = null; t.stop(); }); k.src?.disconnect(); k.pc?.close(); } catch { } }
   stop(quiet) { const k = this.k; this.k = null; if (k) this.drop(k); if (this.st !== 'off') this.state('off'); if (k && !quiet) this.call('off').catch(() => { }); }
   /* Кто включил или выключил микрофон */
   got(m) { const p = this.t.P.get(m.id); if (!p) return; p.vo = !!m.on; this.t.retag(p); if (!m.on) this.forget(m.id); }
   cut(mids) { for (const [id, e] of this.P) if (mids.includes(e.mid)) this.forget(id); }
-  forget(id) { const e = this.P.get(id); if (!e) return null; this.P.delete(id); try { e.src?.disconnect(); e.g?.disconnect(); e.pan?.disconnect(); if (e.el) { e.el.pause(); e.el.srcObject = null; } } catch { } const p = this.t.P.get(id); p?.tag?.classList.remove('talk'); return e; }
+  forget(id) { const e = this.P.get(id); if (!e) return null; this.P.delete(id); try { e.src?.disconnect(); e.g?.disconnect(); e.t?.disconnect(); e.tg?.disconnect(); e.pan?.disconnect(); if (e.el) { e.el.pause(); e.el.srcObject = null; } } catch { } const p = this.t.P.get(id); p?.tag?.classList.remove('talk'); return e; }
   set(v) { this.hear = v; try { localStorage.setItem(KEY, v ? '1' : '0'); } catch { } if (!v) this.leave([...this.P.keys()]); }
   leave(ids) { const m = ids.map(i => this.forget(i)?.mid).filter(x => x !== undefined); if (m.length) this.queue(() => this.call('unsub', { mids: m })); }
+  /* Откуда доносится голос p: [громкость, из телефона ли, где источник]. Сервер проверяет то же самое в src/phone.js */
+  way(p) {
+    const me = this.t.c.me, K = this.t.call, D = (a, b) => Math.hypot(a.x - b.x, a.z - b.z) + Math.max(0, Math.abs(a.y - b.y) - 5) * 3; if (K?.st === 'on' && K.w === p.id) return [1.25, 1, null]; let b = [0, 0, p, 1e9];
+    if (this.hear && !this.t.hide.has(p.id) && !this.off.has(p.id)) { if (p.here && this.t.canHear(p.id)) { const d = D(p, me); b = [d > OUT ? 0 : Math.pow(clamp(1 - (d - 2.5) / (OUT - 5), 0, 1), 1.7) * 1.35, 0, p, d]; }
+      for (const x of this.t.P.values()) if (x.ph?.m === 5 && x.ph.w === p.id && x.here) { const d = D(x, me), v = d > LOUD ? 0 : Math.pow(clamp(1 - (d - 1.5) / LOUD, 0, 1), 1.4) * 1.05; if (v > b[0]) b = [v, 1, x, d]; }
+      if (K?.st === 'on') { const x = this.t.P.get(K.w); if (x?.ph?.m === 5 && x !== p && p.here && x.here) { const d = D(x, p), v = d > HEARS ? 0 : .75 * clamp(1.15 - d / HEARS, 0, 1); if (v > b[0]) b = [v, 1, null, d]; } } }
+    return b;
+  }
   /* Раз в полсекунды смотрим, кого должно быть слышно */
   tick(dt) {
     if (!this.able || !this.t.on) return; const me = this.t.c.me, near = p => Math.hypot(p.x - me.x, p.z - me.z) + Math.max(0, Math.abs(p.y - me.y) - 5) * 2;
-    if ((this.T -= dt) < 0) { this.T = .5; const L = []; for (const p of this.t.P.values()) { const d = near(p), e = this.P.get(p.id), ok = p.here && p.vo && this.hear && !this.t.hide.has(p.id) && !this.off.has(p.id) && this.t.canHear(p.id); if (e) { if (!ok || d > OUT) this.leave([p.id]); } else if (ok && d < IN && !(p.vw > performance.now())) L.push([d, p.id]); } const room = MAX - this.P.size; if (L.length && room > 0 && !this.busy) this.join(L.sort((a, b) => a[0] - b[0]).slice(0, room).map(x => x[1])); }
+    if ((this.T -= dt) < 0) { this.T = .5; const L = []; for (const p of this.t.P.values()) { const e = this.P.get(p.id), [v, tel] = p.vo ? this.way(p) : [0, 0], d = near(p); if (e) { if (v <= 0) this.leave([p.id]); } else if (v > 0 && (tel || d < IN) && !(p.vw > performance.now())) L.push([tel ? tel - 2 - v : d, p.id]); } const room = MAX - this.P.size; if (L.length && room > 0 && !this.busy) this.join(L.sort((a, b) => a[0] - b[0]).slice(0, room).map(x => x[1])); }
     const A = Sound.ctx, cam = this.t.c.cam, show = (this.lvT -= dt) < 0; if (show) this.lvT = .09;
-    for (const [id, e] of this.P) { const p = this.t.P.get(id); if (!p || !e.g) continue; const d = near(p), v = this.t.canHear(id) ? Math.pow(clamp(1 - (d - 2.5) / (OUT - 5), 0, 1), 1.7) : 0; e.g.gain.setTargetAtTime(v * 1.35, A.currentTime, .08); if (e.pan) { const a = Math.atan2(p.x - cam.position.x, p.z - cam.position.z), f = Math.atan2(me.x - cam.position.x, me.z - cam.position.z); e.pan.pan.setTargetAtTime(clamp(-Math.sin(a - f), -.8, .8) * clamp(d / 6, 0, 1), A.currentTime, .1); } if (show) { const on = this.level(e) > .02; if (on) e.quiet = 0; else e.quiet = (e.quiet || 0) + 1; p.tag?.classList.toggle('talk', e.quiet < 4); } }
+    for (const [id, e] of this.P) { const p = this.t.P.get(id); if (!p || !e.g) continue; const [v, tel, from] = this.way(p), o = from || cam.position, d = from ? near(from) : 0; e.g.gain.setTargetAtTime(tel ? 0 : v, A.currentTime, .08); e.tg.gain.setTargetAtTime(tel ? v * 1.7 : 0, A.currentTime, .08); if (e.pan) { const a = Math.atan2(o.x - cam.position.x, o.z - cam.position.z), f = Math.atan2(me.x - cam.position.x, me.z - cam.position.z); e.pan.pan.setTargetAtTime(clamp(-Math.sin(a - f), -.8, .8) * clamp(d / 6, 0, 1), A.currentTime, .1); } if (show) { const on = this.level(e) > .02; if (on) e.quiet = 0; else e.quiet = (e.quiet || 0) + 1; p.tag?.classList.toggle('talk', e.quiet < 4); } }
     if (show && this.st === 'on' && this.k?.an) { const l = this.level(this.k); $('#mic').style.setProperty('--v', clamp(l * 7, 0, 1).toFixed(2)); me.tag?.classList.toggle('talk', l > .03); }
   }
   level(e) { const b = this.buf ||= new Float32Array(512); if (e.an.getFloatTimeDomainData) e.an.getFloatTimeDomainData(b); else return 0; let s = 0; for (let i = 0; i < 512; i += 2) s += b[i] * b[i]; return Math.sqrt(s / 256); }
@@ -61,7 +73,7 @@ export class Voice {
   }
   play(id, mid, track) {
     this.forget(id); const s = new MediaStream([track]), el = new Audio(), e = { mid, el }; el.muted = true; el.autoplay = true; el.setAttribute('playsinline', ''); el.srcObject = s; el.play?.().catch(() => { }); /* громкость по расстоянию: на iPhone она меняется только так */
-    const A = Sound.ctx; if (A) { e.src = A.createMediaStreamSource(s); e.g = A.createGain(); e.g.gain.value = 0; e.an = A.createAnalyser(); e.an.fftSize = 512; e.src.connect(e.an); e.src.connect(e.g); e.pan = A.createStereoPanner?.(); if (e.pan) { e.g.connect(e.pan); e.pan.connect(Sound.voices); } else e.g.connect(Sound.voices); } this.P.set(id, e);
+    const A = Sound.ctx; if (A) { e.src = A.createMediaStreamSource(s); e.g = A.createGain(); e.g.gain.value = 0; /* трубка: узкая полоса */ e.t = A.createBiquadFilter(); e.t.type = 'bandpass'; e.t.frequency.value = 1500; e.t.Q.value = .75; e.tg = A.createGain(); e.tg.gain.value = 0; e.src.connect(e.t); e.t.connect(e.tg); e.an = A.createAnalyser(); e.an.fftSize = 512; e.src.connect(e.an); e.src.connect(e.g); e.pan = A.createStereoPanner?.(); if (e.pan) { e.g.connect(e.pan); e.tg.connect(e.pan); e.pan.connect(Sound.voices); } else { e.g.connect(Sound.voices); e.tg.connect(Sound.voices); } } this.P.set(id, e);
   }
 }
 void $T;

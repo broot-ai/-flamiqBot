@@ -8,7 +8,8 @@ import * as Goods from './goods.js';
 import { check, mask, plain } from './cityword.js';
 import { World } from './world.js';
 import { Voice, ready as voiceReady } from './voice.js';
-import { OWN } from '../public/city/js/kinds.js';
+import { Phones } from './phone.js';
+import { OWN, HERD } from '../public/city/js/kinds.js';
 import { SPOTS, SPARKS, LAND } from './citymap.js';
 import { ITEMS, CLASSIC, HIDDEN, GRANTED, SLOT, FIRE, EMO, FREE, GAMES, ORDER, ZONES, RACES, RING, MASKS, QUESTS, questsOf, PAY, VARSITY, PLATES, cityDay, cityHour, cleanStyle } from '../public/city/js/play.js';
 
@@ -106,17 +107,17 @@ const spot = a => Array.isArray(a) && a.length === 4 && a.every(v => num(v, -545
 const WALK = m => m <= 4 || m === 8;
 export class City {
   constructor(ctx, env) {
-    this.ctx = ctx; this.env = env.BOT_TOKEN ? Object.create(env, { BOT_TOKEN: { value: env.BOT_TOKEN.trim() } }) : env; this.P = new Map(); this.chat = []; this.cars = {}; this.world = new World(this); this.voice = new Voice(this); this.round = null; this.turn = 0; this.nextAt = 0; this.used = { secs: 0, msgs: 0, at: 0 }; this.tickets = new Set(); this.pairs = new Set();
+    this.ctx = ctx; this.env = env.BOT_TOKEN ? Object.create(env, { BOT_TOKEN: { value: env.BOT_TOKEN.trim() } }) : env; this.P = new Map(); this.chat = []; this.cars = {}; this.steeds = {}; this.world = new World(this); this.voice = new Voice(this); this.phones = new Phones(this); this.round = null; this.turn = 0; this.nextAt = 0; this.used = { secs: 0, msgs: 0, at: 0 }; this.tickets = new Set(); this.pairs = new Set();
     try { ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong')); } catch {}
     for (const ws of ctx.getWebSockets()) { const a = ws.deserializeAttachment(); if (a?.id) this.P.set(a.id, { ...a, ws, moved: 0, seenZ: new Set(a.vz || []) }); }
-    ctx.blockConcurrencyWhile?.(async () => { this.cars = await ctx.storage.get('cars2') || {}; this.world.load(await ctx.storage.get('world')); this.voice.load(await ctx.storage.get('voice')); for (const c of Object.values(this.cars)) { if (!this.P.has(c.d)) c.d = 0; if (!this.P.has(c.p)) c.p = 0; } });
+    ctx.blockConcurrencyWhile?.(async () => { this.cars = await ctx.storage.get('cars2') || {}; this.steeds = await ctx.storage.get('steeds') || {}; for (const c of Object.values(this.steeds)) if (!this.P.has(c.d)) c.d = 0; this.world.load(await ctx.storage.get('world')); this.voice.load(await ctx.storage.get('voice')); for (const c of Object.values(this.cars)) { if (!this.P.has(c.d)) c.d = 0; if (!this.P.has(c.p)) c.p = 0; } });
   }
   now() { return Date.now(); }
   send(p, m) { try { p.ws.send(typeof m === 'string' ? m : JSON.stringify(m)); } catch {} }
   all(m, but) { const s = JSON.stringify(m); for (const p of this.P.values()) if (p !== but) this.send(p, s); }
   note(p, s) { this.send(p, { t: 'no', s }); }
   keep(p) { const { ws, r, moved, seenZ, bk, said, last, ...a } = p; void r; void moved; void bk; void said; void last; /* тексты чата не храним */ try { ws.serializeAttachment({ ...a, vz: [...(seenZ || [])] }); } catch {} }
-  view(p) { return { id: p.id, n: p.n, b: p.b, w: p.w, p: p.p, a: p.adm ? 1 : 0, as: p.as || 0 }; }
+  view(p) { return { id: p.id, n: p.n, b: p.b, w: p.w, p: p.p, a: p.adm ? 1 : 0, as: p.as || 0, ...(this.phones.seen(p) && { ph: this.phones.seen(p) }) }; }
   async prog(p) { return p.r ||= await row(this.env, p.uid, true); }
 
   async fetch(req) {
@@ -133,7 +134,7 @@ export class City {
     const pa = (await this.env.DB.prepare("SELECT CASE WHEN a=?1 THEN b ELSE a END x FROM flames WHERE (a=?1 OR b=?1) AND status='active'").bind(uid).all()).results.map(x => x.x);
     const p = { ws, id, uid, n: nameOf(u, r.anon), nick: !r.anon && u.username || '', b: await best(this.env, uid), s: await lit(this.env, uid), w: await this.outfit(uid, r), p: null, pa, adm: isAdmin(this.env, uid), mute: r.mute, r, moved: this.now(), seenZ: new Set(), as: 0 };
     this.P.set(id, p); this.keep(p); const q = await questState(r, this.now());
-    this.send(p, { t: 'hello', id, time: this.now(), room, players: [...this.P.values()].filter(x => x !== p).map(x => this.view(x)), pals: [...this.P.values()].filter(x => pa.includes(x.uid)).map(x => x.id), cars: this.cars, world: this.world.view(), vo: voiceReady(this.env) ? this.voice.list : null, chat: this.chat.slice(-30), round: this.roundView(), money: r.money, items: r.items, emo: r.emo, wins: r.wins, quests: questView(q), adm: p.adm ? 1 : 0, mute: r.mute > this.now() ? r.mute : 0 });
+    this.send(p, { t: 'hello', id, time: this.now(), room, players: [...this.P.values()].filter(x => x !== p).map(x => this.view(x)), pals: [...this.P.values()].filter(x => pa.includes(x.uid)).map(x => x.id), cars: this.cars, steeds: this.steeds, world: this.world.view(), vo: voiceReady(this.env) ? this.voice.list : null, chat: this.chat.slice(-30), round: this.roundView(), money: r.money, items: r.items, emo: r.emo, wins: r.wins, quests: questView(q), adm: p.adm ? 1 : 0, mute: r.mute > this.now() ? r.mute : 0 });
     this.all({ t: 'j', p: this.view(p) }, p); for (const x of this.P.values()) if (x !== p && x.pa.includes(uid)) this.send(x, { t: 'pal', id });
     await this.env.DB.prepare('UPDATE city SET room=?, seen=? WHERE uid=?').bind(room, this.now(), uid).run(); await this.census(); this.start();
     return new Response(null, { status: 101, webSocket: pair[0], headers: proto });
@@ -141,7 +142,7 @@ export class City {
   async census() { this.room ||= await this.ctx.storage.get('room'); if (this.room) await this.env.DB.prepare('INSERT INTO city_rooms(room,n,ts) VALUES(?1,?2,?3) ON CONFLICT(room) DO UPDATE SET n=?2, ts=?3').bind(this.room, this.P.size, this.now()).run(); this.countAt = this.now(); }
 
   /* ---- уход ---- */
-  drop(p, code = 1000) { if (this.P.get(p.id) !== p) return; this.P.delete(p.id); for (const c of Object.values(this.cars)) { if (c.d === p.id) c.d = 0; if (c.p === p.id) c.p = 0; } this.world.left(p.id); this.left(p); const v = this.voice.gone(p).catch(e => console.warn('city', e.message)); this.ctx.waitUntil?.(v); try { p.ws.close(code); } catch {} this.all({ t: 'l', id: p.id }); }
+  drop(p, code = 1000) { if (this.P.get(p.id) !== p) return; this.P.delete(p.id); for (const c of Object.values(this.cars)) { if (c.d === p.id) c.d = 0; if (c.p === p.id) c.p = 0; } for (const [i, c] of Object.entries(this.steeds)) if (c.d === p.id) this.unsaddle(+i, c, p); this.phones.gone(p); this.world.left(p.id); this.left(p); const v = this.voice.gone(p).catch(e => console.warn('city', e.message)); this.ctx.waitUntil?.(v); try { p.ws.close(code); } catch {} this.all({ t: 'l', id: p.id }); }
   async webSocketClose(ws) { const p = this.of(ws); if (!p) return; await this.flush(p); this.drop(p); await this.env.DB.prepare('UPDATE city SET room=NULL, seen=? WHERE uid=?').bind(this.now(), p.uid).run(); await this.census(); await this.bill(true); }
   async webSocketError(ws) { await this.webSocketClose(ws); }
   of(ws) { for (const p of this.P.values()) if (p.ws === ws) return p; const a = ws.deserializeAttachment?.(); return a && this.P.get(a.id)?.uid === a.uid ? this.P.get(a.id) : null; }
@@ -151,12 +152,12 @@ export class City {
 
   /* ---- ход времени: пока кто-то двигается ---- */
   start() { if (this.timer) return; this.wokeAt = this.now(); this.nextAt = Math.max(this.nextAt, this.now() + 45e3); this.timer = setInterval(() => { this.tick().catch(e => console.warn('city', e.message)); }, TICK); }
-  async stop() { clearInterval(this.timer); this.timer = null; for (const p of this.P.values()) { await this.flush(p); this.keep(p); } await this.ctx.storage.put('cars2', this.cars); await this.ctx.storage.put('world', this.world.save()); await this.bill(true); }
+  async stop() { clearInterval(this.timer); this.timer = null; for (const p of this.P.values()) { await this.flush(p); this.keep(p); } await this.ctx.storage.put('cars2', this.cars); await this.ctx.storage.put('steeds', this.steeds); await this.ctx.storage.put('world', this.world.save()); await this.bill(true); }
   async tick() {
     const now = this.now(); this.used.secs += TICK / 1000; let busy = false; const mv = [];
     for (const p of this.P.values()) { if (now - p.moved < REST) busy = true; if (p.up) { p.up = 0; mv.push([p.id, ...p.p]); } }
     if (mv.length) { const R = this.round, blind = R?.k === 'hide' && R.st === 'set' ? new Set([...R.who].filter(([, w]) => w.role === 'seek').map(([i]) => i)) : null, s = JSON.stringify(['m', ...mv]); for (const p of this.P.values()) if (blind?.has(p.id)) this.send(p, ['m', ...mv.filter(m => !R.who.has(m[0]) || R.who.get(m[0]).role === 'seek')]); else this.send(p, s); }
-    this.world.tick(now); await this.voice.tick(now); await this.play(now); if (this.round && this.round.st !== 'wait') busy = true;
+    this.world.tick(now); this.strays(now); this.phones.tick(now); if (this.phones.ringing) busy = true; await this.voice.tick(now); await this.play(now); if (this.round && this.round.st !== 'wait') busy = true;
     if (now - (this.countAt || 0) > 5e4) { await this.census(); await this.env.DB.prepare('UPDATE city SET seen=? WHERE room=? AND uid IN (SELECT value FROM json_each(?))').bind(now, this.room, JSON.stringify([...this.P.values()].map(p => p.uid))).run(); } if (now - (this.saveAt || 0) > 2e4) { this.saveAt = now; for (const p of this.P.values()) { await this.flush(p); this.keep(p); } } await this.bill();
     if (!busy || !this.P.size) await this.stop();
   }
@@ -165,11 +166,11 @@ export class City {
   async webSocketMessage(ws, raw) {
     const p = this.of(ws); if (!p) { try { ws.close(4003); } catch {} return; } this.used.msgs++;
     const now = this.now(); p.bk = Math.min(40, (p.bk ?? 40) + (now - (p.bt || now)) * .014); p.bt = now; if (--p.bk < 0) { if (++p.over > 200) this.drop(p, 4004); return; } p.over = 0;
-    if (typeof raw !== 'string' || raw.length > 1200) return; const m = J(raw, null); if (!Array.isArray(m)) return; const f = { g: 'arcade', p: 'pos', c: 'say', e: 'emote', w: 'wear', i: 'item', s: 'spark', b: 'buy', k: 'car', r: 'join', h: 'hit', a: 'as', x: 'report', z: 'mod', d: 'duo', o: 'hold', f: 'give' }[m[0]], g = { v: 'prop', n: 'knock', j: 'rest', l: 'lift', u: 'fly', t: 'paint', y: 'fx', q: 'steal' }[m[0]]; if (f) await this[f](p, m, now); else if (g) this.world[g](p, m, now); if (!this.timer) this.start();
+    if (typeof raw !== 'string' || raw.length > 1200) return; const m = J(raw, null); if (!Array.isArray(m)) return; const f = { g: 'arcade', p: 'pos', c: 'say', e: 'emote', w: 'wear', i: 'item', s: 'spark', b: 'buy', k: 'car', r: 'join', h: 'hit', a: 'as', x: 'report', z: 'mod', d: 'duo', o: 'hold', f: 'give', M: 'steed', P: 'phone' }[m[0]], g = { v: 'prop', n: 'knock', j: 'rest', l: 'lift', u: 'fly', t: 'paint', y: 'fx', q: 'steal' }[m[0]]; if (f) await this[f](p, m, now); else if (g) this.world[g](p, m, now); if (!this.timer) this.start();
   }
   pos(p, [, x, y, z, yaw, mode, ex = 0, ex2 = 0], now) {
-    if (!num(x, -545, 560) || !num(y, -6, 110) || !num(z, -545, 400) || !num(yaw, -7, 7) || !Number.isInteger(mode) || mode < 0 || mode > 8 || !num(ex, -200, 200) || !num(ex2, -200, 200)) return;
-    const q = [r2(x), r2(y), r2(z), r2(yaw), mode, r2(ex), r2(ex2)], dt = Math.min(5, (now - (p.pt || now)) / 1000); if (p.p) { const jump = dist(p.p, q); if (jump > 30 * dt + 9) p.tp = now; } else p.tp = now;
+    if (!num(x, -545, 560) || !num(y, -6, 110) || !num(z, -545, 400) || !num(yaw, -7, 7) || !Number.isInteger(mode) || mode < 0 || mode > 9 || !num(ex, -200, 200) || !num(ex2, -200, 200)) return;
+    if (mode === 9 && this.steeds[ex]?.d !== p.id) mode = 0; const q = [r2(x), r2(y), r2(z), r2(yaw), mode, r2(ex), r2(ex2)], dt = Math.min(5, (now - (p.pt || now)) / 1000); if (p.p) { const jump = dist(p.p, q); if (jump > 30 * dt + 9) p.tp = now; } else p.tp = now;
     p.p = q; p.pt = now; p.up = 1; p.moved = now;
     if (mode === 5) { const c = this.cars[ex | 0]; if (c?.d === p.id) { if (c.p && c.x !== undefined) { c.run = (c.run || 0) + Math.min(6, Math.hypot(x - c.x, z - c.z)); if (c.run > 60 && !c.told) { c.told = 1; this.quest(p, 'ride'); const o = this.P.get(c.p); if (o) this.quest(o, 'ride'); } } Object.assign(c, { x: q[0], z: q[2], y: q[1], yaw: q[3], m: 1 }); } } this.world.moved(p, now);
     const bx = Math.round(x / 52), bz = Math.round(z / 52); if (bx > -7 && bx < 3 && bz > -7 && bz < 3 && Math.abs(x - bx * 52) < 21 && Math.abs(z - bz * 52) < 21) { const k = bx + ':' + bz; if (!p.seenZ.has(k)) { p.seenZ.add(k); if (p.seenZ.size > 1) this.quest(p, 'visit'); } }
@@ -219,6 +220,16 @@ export class City {
     if (!seat || i >= OWN && !this.cars[i]) return; const c = this.cars[i] ||= { d: 0, p: 0 }, k = seat === 1 ? 'd' : 'p', busy = this.round?.who.has(p.id) && this.round.st !== 'wait'; if (c[k] && this.P.has(c[k]) || busy || seat === 2 && !c.d) return this.send(p, { t: 'k', i, c, no: 1 });
     c[k] = p.id; if (seat === 1 && spot(at)) Object.assign(c, { x: at[0], z: at[1], yaw: at[2], y: at[3], m: 0 }); c.run = 0; c.told = 0; this.all({ t: 'k', i, c });
   }
+  phone(p, m, now) { this.phones.op(p, m, now); }
+  /* Скакуны: сесть можно только подойдя, один скакун на одного. Оставленный где попало сам возвращается на ранчо */
+  steed(p, [, i, on], now) {
+    const h = HERD[i]; if (!Number.isInteger(i) || !h || !p.p) return; const c = this.steeds[i] || { d: 0, x: h.x, y: .22, z: h.z, yaw: h.yaw };
+    if (!on) { if (c.d === p.id) this.unsaddle(i, c, p); return; } if (now - (p.mtAt || 0) < 400) return; p.mtAt = now;
+    if (c.d && this.P.has(c.d) && c.d !== p.id || Math.hypot(c.x - p.p[0], c.z - p.p[2]) > 6 || Math.abs(c.y - p.p[1]) > 4 || this.round?.who.has(p.id) && this.round.st !== 'wait') return this.send(p, { t: 'mt', i, c: this.steeds[i] || { h: 1 }, no: 1 });
+    for (const [k, o] of Object.entries(this.steeds)) if (o.d === p.id) this.unsaddle(+k, o, p); this.steeds[i] = { ...c, d: p.id }; this.all({ t: 'mt', i, c: this.steeds[i] });
+  }
+  unsaddle(i, c, p) { const q = p.p; Object.assign(c, { d: 0, at: this.now() }, q && { x: q[0], y: q[1], z: q[2], yaw: q[3] }); this.all({ t: 'mt', i, c }); }
+  strays(now) { for (const [i, c] of Object.entries(this.steeds)) if (!c.d && now - (c.at || 0) > 45e3 && ![...this.P.values()].some(p => p.p && Math.hypot(p.p[0] - c.x, p.p[2] - c.z) < 14)) { delete this.steeds[i]; this.all({ t: 'mt', i: +i, c: { h: 1 } }); } }
   /* Плиты на площади: вещь получают двое, если стоят на разных плитах одновременно */
   async duo(p) { const on = x => PLATES.findIndex(q => x.p && Math.hypot(x.p[0] - q[0], x.p[2] - q[1]) < 1.7 && x.p[1] < 2), a = on(p); if (a < 0) return; const o = [...this.P.values()].find(x => x !== p && on(x) === 1 - a); if (!o) return this.all({ t: 'plate', id: p.id, a }); for (const x of [p, o]) { await this.prog(x); this.grant(x, 'goldhood'); await this.flush(x); } this.all({ t: 'open', a: p.id, b: o.id }); }
 
@@ -230,13 +241,13 @@ export class City {
     const t = `<b>Жалоба в городе</b> 🚨\n\nНа игрока: ${esc(o.n)}, id <code>${o.uid}</code>\nПожаловался: ${esc(p.n)}\nПоследние сообщения:\n${(o.said || []).map(s => '• ' + esc(s)).join('\n') || 'в чате не писал'}\nМикрофон: ${this.voice.L[o.id]?.pub ? 'включён' : 'выключен'}\n\nЧат ему ${n >= 3 ? 'закрыт на 30 минут' : 'открыт'}.`;
     await say(this.env, Number(this.env.ADMIN_ID), t).catch(() => {});
   }
-  async hush(o, min) { o.mute = min ? this.now() + min * 6e4 : 0; if (o.r) o.r.mute = o.mute; this.keep(o); await this.env.DB.prepare('UPDATE city SET mute=? WHERE uid=?').bind(o.mute, o.uid).run(); this.send(o, { t: 'mute', till: o.mute }); /* вместе с чатом закрывается и микрофон */ if (min) await this.voice.close(o); }
+  async hush(o, min) { o.mute = min ? this.now() + min * 6e4 : 0; if (o.r) o.r.mute = o.mute; this.keep(o); await this.env.DB.prepare('UPDATE city SET mute=? WHERE uid=?').bind(o.mute, o.uid).run(); this.send(o, { t: 'mute', till: o.mute }); /* вместе с чатом закрывается и микрофон */ if (min) { this.phones.end(o, 'end'); await this.voice.close(o); } }
   async mod(p, [, op, id]) { if (!isAdmin(this.env, p.uid)) return; const o = this.P.get(id); if (!o || isOwner(this.env, o.uid) || o === p) return; if (op === 'mute') { await this.hush(o, o.mute > this.now() ? 0 : 60); this.note(p, o.mute ? `${o.n}: чат закрыт на час.` : `${o.n}: чат снова открыт.`); } if (op === 'kick') { this.send(o, { t: 'bye', s: 'Администратор вывел вас из города.' }); await this.hush(o, 60); await this.flush(o); this.drop(o, 4005); this.note(p, 'Игрок выведен из города, чат ему закрыт на час.'); } }
 
   /* ---- игры города ---- */
   roundView() { const R = this.round; if (!R) return null; return { k: R.k, st: R.st, at: R.at, z: R.z, race: R.race, lead: R.lead || 0, who: [...R.who].map(([id, w]) => [id, w.pts, w.role || 0, w.cp || 0, w.out ? 1 : 0, w.go || 0]), drops: R.drops?.map((d, i) => d ? [i, ...d] : null).filter(Boolean), tor: R.tor, hold: R.hold || 0, res: R.res }; }
   push() { this.all({ t: 'r', r: this.roundView() }); }
-  async join(p, [, on]) { const R = this.round; if (!R || R.st !== 'wait') return; if (on && p.p?.[4] >= 5 && p.p[4] <= 7) return this.note(p, 'Сначала выйдите из машины или поезда.'); if (on) R.who.set(p.id, { pts: 0 }); else R.who.delete(p.id); this.push(); }
+  async join(p, [, on]) { const R = this.round; if (!R || R.st !== 'wait') return; if (on && p.p?.[4] === 9) return this.note(p, 'Сначала слезьте со скакуна.'); if (on && p.p?.[4] >= 5 && p.p[4] <= 7) return this.note(p, 'Сначала выйдите из машины или поезда.'); if (on) R.who.set(p.id, { pts: 0 }); else R.who.delete(p.id); this.push(); }
   left(p) { const R = this.round; if (!R?.who.has(p.id)) return; if (R.hold === p.id) { R.hold = 0; R.tor = [...R.home]; } if (R.k === 'race' && R.who.get(p.id).done) { R.who.get(p.id).out = 1; return; } R.who.delete(p.id); }
   as(p, [, k]) { const R = this.round, w = R?.who.get(p.id); if (k && !(R?.k === 'hide' && R.st !== 'wait' && R.st !== 'end' && w?.role === 'hide' && MASKS.some(m => m[0] === k))) return; p.as = k || 0; this.all({ t: 'as', id: p.id, k: p.as }); }
   /* Водящий проверяет предмет перед собой */

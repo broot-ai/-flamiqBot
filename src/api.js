@@ -1,3 +1,4 @@
+import * as Photos from './photos.js';
 import { L as $t, T as $T, guess, turn, isLang, langOf } from './lang.js';
 import { art } from './art.js';
 import { setLook } from './look.js';
@@ -89,6 +90,10 @@ export async function api(env, req, url, later = p => p) {
   if (path !== 'delete') { const g = await gate(env, me.id, url.searchParams.has('fresh')); if (g) return json({ error: $t('Подпишитесь на канал Seriychik.'), gate: g.link }, 403); }
   if (path === 'ai' && post) return json(await AI.ask(env, me, await read(16384)));
   if (path === 'ai/human' && post) { const r = await AI.toHuman(env, me, (await read(8192)).q); return r.error ? bad(r.error) : json(r); }
+  /* Фото из города: снимать можно в игре, смотреть и удалять свои — всегда */
+  if (path === 'photos' && !post) return json({ list: await Photos.list(env, me.id), max: Photos.MAX, city: await City.allowed(env, me.id) });
+  if (path === 'photos/del' && post) return json({ ok: await Photos.del(env, me.id, (await read(256)).id) });
+  if (path === 'photo' && post) { if (!await City.allowed(env, me.id)) return json({ error: $T(City.SHUT), shut: true }, 403); const r = await Photos.add(env, me.id, await take(req, Photos.SIZE)); return r.error ? bad(r.error) : json(r); }
   /* Город Серийчика */
   if ((path === 'city' || path.startsWith('city/')) && !await City.allowed(env, me.id)) return json({ error: $T(City.SHUT), shut: true }, 403);
   if (path === 'city') return json(await City.cityState(env, me));
@@ -323,7 +328,7 @@ export async function api(env, req, url, later = p => p) {
       /* Включена защита — без её кода данные не удалить: иначе это сделал бы взломщик */
       if (me.ub_on) { const r = await ubCall(env, me.id, 'logout'); if (r.fail) return bad(r.fail); }
       if (me.live) await L.setStatus(env, me, false); for (const r of (await env.DB.prepare('SELECT uid FROM bios WHERE peer=?').bind(me.id).all()).results) await L.dropBio(env, r.uid);
-      await env.DB.prepare('DELETE FROM raffle WHERE uid=?').bind(me.id).run();
+      await Photos.wipe(env, me.id); await env.DB.prepare('DELETE FROM raffle WHERE uid=?').bind(me.id).run();
       if (me.name_tag) { await env.DB.prepare('UPDATE users SET show_name=0 WHERE id=?').bind(me.id).run(); await E.syncName(env, me.id, true); }
       const fs = (await env.DB.prepare('SELECT * FROM flames WHERE a=?1 OR b=?1').bind(me.id).all()).results;
       for (const f of fs) {

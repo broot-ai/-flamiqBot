@@ -12,6 +12,8 @@
   "d1_databases": [{ "binding": "DB", "database_name": "flamiq", "database_id": "8da252ae-4006-4a41-856f-0a938243f7c7", "migrations_dir": "migrations" }],
   "durable_objects": { "bindings": [{ "name": "USERBOT", "class_name": "Userbot" }, { "name": "CITY", "class_name": "City" }], "code_update_strategy": { "mode": "immediate" } },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Userbot"] }, { "tag": "v2", "new_sqlite_classes": ["City"] }],
+  // Фото из города
+  "r2_buckets": [{ "binding": "PHOTOS", "bucket_name": "seriychik-photos" }],
   // Серийчик AI. Бесплатно 10 000 нейронов в сутки, свой предел стоит в src/ai.js
   "ai": { "binding": "AI" },
   "triggers": { "crons": ["* * * * *"] },

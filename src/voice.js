@@ -22,7 +22,7 @@ export class Voice {
   of(id) { return this.L[id] ||= { pub: null, sub: null, tr: {} }; }
   get list() { return Object.keys(this.L).filter(id => this.L[id].pub).map(Number); }
   /* Можно ли p слышать o: рядом, у того включён микрофон, и в прятках водящий не слышит спрятавшихся */
-  may(p, o, r = HEAR) { if (!o || o === p || !p.p || !o.p || !this.L[o.id]?.pub || o.mute > this.c.now()) return false; const R = this.c.round; if (R?.k === 'hide' && (R.st === 'set' || R.st === 'play') && R.who.has(p.id) && R.who.get(p.id).role !== R.who.get(o.id)?.role) return false; return Math.hypot(p.p[0] - o.p[0], p.p[2] - o.p[2]) < r && Math.abs(p.p[1] - o.p[1]) < 14; }
+  may(p, o, r = HEAR) { if (!o || o === p || !this.L[o.id]?.pub || o.mute > this.c.now()) return false; if (this.c.phones.link(p, o, r > HEAR ? 4 : 0)) return true; if (!p.p || !o.p) return false; const R = this.c.round; if (R?.k === 'hide' && (R.st === 'set' || R.st === 'play') && R.who.has(p.id) && R.who.get(p.id).role !== R.who.get(o.id)?.role) return false; return Math.hypot(p.p[0] - o.p[0], p.p[2] - o.p[2]) < r && Math.abs(p.p[1] - o.p[1]) < 14; }
   async op(uid, b) {
     const c = this.c, now = c.now(), p = [...c.P.values()].find(x => x.uid === uid); if (!p) return no('Сначала войдите в общий город.', 409); if (!ready(this.env)) return no('Голос пока не подключён.', 503);
     p.vb = Math.min(30, (p.vb ?? 30) + (now - (p.vt || now)) / 1500); p.vt = now; if (--p.vb < 0) return no('Слишком часто. Подождите немного.', 429); const e = this.of(p.id);
@@ -36,7 +36,7 @@ export class Voice {
       if (b.op === 'on') { if (e.pub) c.all({ t: 'vo', id: p.id, on: 1 }); return Response.json({ ok: 1 }); }
       if (b.op === 'off') { await this.close(p); return Response.json({ ok: 1 }); }
       if (b.op === 'sub') {
-        const have = new Set(Object.values(e.tr)), L = [...new Set(Array.isArray(b.ids) ? b.ids.slice(0, MAX) : [])].map(i => c.P.get(i)).filter(o => o && !have.has(o.id) && this.may(p, o)).slice(0, MAX - have.size); if (!L.length) return Response.json({ tracks: [] }); if (await this.over()) return no('Голосовой чат отдыхает до начала месяца.', 503); await this.count();
+        const have = new Set(b.fresh ? [] : Object.values(e.tr)), L = [...new Set(Array.isArray(b.ids) ? b.ids.slice(0, MAX) : [])].map(i => c.P.get(i)).filter(o => o && !have.has(o.id) && this.may(p, o)).sort((a, b) => (b.id === p.call?.w) - (a.id === p.call?.w)).slice(0, MAX - have.size); if (!L.length) return Response.json({ tracks: [] }); if (await this.over()) return no('Голосовой чат отдыхает до начала месяца.', 503); await this.count();
         if (!e.sub || b.fresh) { e.sub = (await sfu(this.env, '/sessions/new')).sessionId; e.tr = {}; }
         const r = await sfu(this.env, `/sessions/${e.sub}/tracks/new`, 'POST', { tracks: L.map(o => ({ location: 'remote', sessionId: this.L[o.id].pub, trackName: 'mic' })) }), out = []; (r.tracks || []).forEach((t, i) => { if (t.errorCode || t.mid === undefined) return; const o = L.find(o => this.L[o.id]?.pub === t.sessionId) || L[i]; e.tr[t.mid] = o.id; out.push({ id: o.id, mid: t.mid }); });
         if (c.P.get(p.id) !== p) return no('ушёл'); this.L[p.id] = e; await this.save(); return Response.json({ tracks: out, sdp: r.requiresImmediateRenegotiation ? r.sessionDescription.sdp : null });
