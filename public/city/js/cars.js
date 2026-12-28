@@ -1,11 +1,9 @@
-/* Легковые машины. Каждый день по городу ездит своя смена из 26 моделей, одинаковая у всех; за несколько недель выезжают все 160.
-   Модели: Rally Cars Low Poly, Kayque Rotondo, CC0. Собираются скриптом в c/*.bin: вершины, номера и картинка с раскраской */
+/* Легковые машины: 21 вариант пяти кузовов. Модели Mint, CC0. Собираются скриптом в c/r_*.bin: вершины, номера и картинка. Кузова закрытые, водителя за стеклом не видно */
 import * as THREE from './three.js';
 import { GARAGE } from './garage.js';
 import { stick } from './warp.js';
-const TAKE = { sedan: { sedan: 3, hatchback: 4, wagon: 2 }, suv: { suv: 3, pickup: 2, minivan: 2 }, sport: { coupe: 3, exotic: 1, convertible: 2 }, van: { van: 3, truck: 1 } }, LEN = { sedan: 4.35, suv: 4.6, sport: 4.35, van: 4.9 };
-export const shift = day => { let q = day * 7919 + 13; const rnd = () => (q = q * 1664525 + 1013904223 >>> 0) / 4294967296, S = {}; for (const g in TAKE) { S[g] = []; const by = []; for (const t in TAKE[g]) { const L = GARAGE[g][t].split(' '), P = []; for (let i = 0; i < TAKE[g][t]; i++) { /* обычные городские, без номеров на дверях, выезжают через одну */ const C = i % 2 ? L : L.filter(q => q.startsWith('s_')), A = C.length ? C : L, q = A[rnd() * A.length | 0]; L.splice(L.indexOf(q), 1); P.push(q.split(':')); } by.push(P); } /* разные кузова вперемешку, чтобы рядом не стояли одинаковые */ for (let i = 0; by.some(P => P.length); i = (i + 1) % by.length) if (by[i].length) { const [id, c] = by[i].shift(); S[g].push({ id, c: '#' + c }); } } return S; };
-const SET = shift(Math.floor(Date.now() / 864e5));
+const LEN = { sedan: 4.55, suv: 4.45, sport: 4.4, van: 4.4 };
+const SET = Object.fromEntries(Object.entries(GARAGE).map(([k, v]) => [k, v.split(' ').map(q => { const [id, c] = q.split(':'); return { id, c: '#' + c }; })]));
 /* Какая модель у машины с номером n */
 export const modelOf = (ty, n) => { const L = SET[ty]; return L && L[(n * 7 + (n >> 3)) % L.length]; };
 const MAX = 14, load = async id => {
