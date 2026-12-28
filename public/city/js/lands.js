@@ -9,7 +9,7 @@ export function lands(X) {
   W.rides = { sheep: [], deer: [], mills: [], fuel: [], paint: [], gates: [] };
   const npc = (n, x, z, fire, hood, path, say, o = {}) => W.npc.push({ n, fire, hood, at: [x, z], y: o.y ?? .15, abs: 1, path, say, ...o });
   /* ---------- тротуары и мелочь на улицах ---------- */
-  for (const P of PLATES) if (!(P.i > 3 && P.j > 3)) {
+  for (const P of PLATES) if (!(P.i > 3 && P.j > 3) && P.i >= 0 && P.j >= 0) {
     const { x, z, hx, hz } = P, oct = Math.abs(x - OCTA.x) < 30 && Math.abs(z - OCTA.z) < 30; b.wall(x - hx, 0, z - hz, x + hx, .15, z + hz); const L = []; for (let a = -hx + 14; a < hx - 6; a += 24) L.push([a, -hz + 1.4], [a + 4, hz - 1.4]); for (let a = -hz + 14; a < hz - 6; a += 24) L.push([-hx + 1.4, a + 4], [hx - 1.4, a]); for (const [a, c] of L) if (!(oct && Math.hypot(x + a - OCTA.x, z + c - OCTA.z) < 22)) lamp(x + a, z + c);
     for (let q = 0; q < 4; q++) { if (oct && q % 2) continue; const w = q % 2 ? hz : hx, d = q % 2 ? hx : hz, f = b.frame(x, z, q, .15).sub(w - 21, d - 21); if ((P.i + P.j + q) % 2 === 0) street(f, P.i * 3 + P.j + q); }
   }

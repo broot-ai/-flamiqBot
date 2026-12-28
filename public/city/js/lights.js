@@ -1,11 +1,11 @@
 /* Светофоры. Фаза зависит только от общего времени города, поэтому у всех игроков горит одно и то же */
 import * as THREE from './three.js';
-import { open } from './land.js';
+import { open, G0 } from './land.js';
 import { lit, phase } from './signal.js';
 export { lit, phase };
 const N = i => -338 + i * 52, DIR = [[1, 0], [0, 1], [-1, 0], [0, -1]];
 /* Столб на углу перед перекрёстком, справа от подъезжающих: d — куда они едут */
-export const POSTS = (() => { const L = []; for (let i = 0; i < 10; i++) for (let j = 0; j < 10; j++) if (lit(i, j)) for (let d = 0; d < 4; d++) if (open(i, j, (d + 2) % 4)) { const [x, z] = DIR[d]; L.push({ i, j, d, x: N(i) - x * 6.9 - z * 6.5, z: N(j) - z * 6.9 + x * 6.5 }); } return L; })();
+export const POSTS = (() => { const L = []; for (let i = G0; i < 10; i++) for (let j = G0; j < 10; j++) if (lit(i, j)) for (let d = 0; d < 4; d++) if (open(i, j, (d + 2) % 4)) { const [x, z] = DIR[d]; L.push({ i, j, d, x: N(i) - x * 6.9 - z * 6.5, z: N(j) - z * 6.9 + x * 6.5 }); } return L; })();
 export class Lights {
   constructor(scene, U) {
     const n = POSTS.length, o = new THREE.Object3D(), parts = [[new THREE.CylinderGeometry(.055, .075, 2.9, 10).translate(0, 1.45, 0), '#3a3f45'], [new THREE.CylinderGeometry(.13, .15, .22, 12).translate(0, .11, 0), '#2a2e33'], [new THREE.BoxGeometry(.40, 1.16, .26).translate(0, 3.42, 0), '#1e2125'], ...[0, 1, 2].map(k => [new THREE.CylinderGeometry(.165, .165, .17, 16, 1, true, -Math.PI / 2, Math.PI).rotateX(Math.PI / 2).translate(0, 3.79 - k * .36, .20), '#15171a'])];

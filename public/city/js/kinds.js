@@ -8,4 +8,4 @@ const SPEC = { 2: 'bus', 4: 'police', 7: 'trolley', 9: 'garbage', 12: 'fire', 14
 const TYPE = ['sedan', 'suv', 'sedan', 'van', 'sport', 'suv'], COL = ['#a51f24', '#1d3f6e', '#e4e2dc', '#f0b41c', '#2f5a44', '#1b1c1f', '#6f767c', '#c9c4b8'];
 export const kindOf = n => ({ ty: SPEC[n] || TYPE[(n * 5 + 1) % 6], col: COL[(n * 3) % 8] });
 /* Места для машин, которые игроки забрали у водителей: номера после припаркованных */
-export const OWN = 47, POOL = 24;
+export const OWN = 57, POOL = 24;

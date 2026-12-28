@@ -1,5 +1,5 @@
 /* Остров: 25 кварталов, 12 домов с комнатами внутри. Координаты в метрах, квартал 42 м, улица 10 м */
-import { pavement } from './street.js'; import { SIZE } from './props.js';
+import { pavement } from './street.js'; import { north } from './north.js'; import { SIZE } from './props.js';
 import { POSTS } from './lights.js';
 import { SHOP, iconOf } from './signs.js';
 import * as THREE from './three.js';
@@ -18,7 +18,7 @@ let S = 7; const rnd = () => (S = (S * 16807) % 2147483647) / 2147483647, pick =
 export const BX = i => (i - 2) * 52;
 /* Берег на севере и западе неровный: бухты и мысы */
 const shore = v => Math.max(0, 9 + 9 * Math.sin(v * .021 + 1) + 6 * Math.sin(v * .047));
-export function ground(x, z) { const ax = Math.max(0, x - LX1, LX0 - shore(z) - x), az = Math.max(0, z - LZ1, LZ0 - shore(x + 77) - z), d = Math.hypot(ax, az), i = Math.hypot(x - 207, z - 112), isl = 1.9 - i * i * .022; let h = -Math.max(0, d - 2) * .115; if (h < -5) h = -5; const m = mount(x, z); return Math.max(h, isl, m && m + .2); }
+export function ground(x, z) { const ax = Math.max(0, x - LX1, LX0 - shore(z) - x), az = Math.max(0, z - LZ1, LZ0 - shore(x + 77) - z), d = Math.hypot(ax, az), i = Math.hypot(x - 207, z - 112), isl = 1.9 - i * i * .022; let h = -Math.max(0, d - 2) * .115; if (h < -5) h = -5; const m = mount(x, z); return Math.max(h, isl, m ? m + .2 : -9); }
 export const SEA = -1.05;
 
 export function buildCity() {
@@ -267,6 +267,6 @@ export function buildCity() {
 const winterKit = { b, W, K, use, spark, ground, F };
 lands({ b, W, K, tree, bush, fl, lamp, spark, use, bench, planter, para, floors, roofStuff, shopfront, awning, crate, house, fence, lawn, room, inside, flank, stairs, F, R, rnd, pick, street, CREAM, STONE, PASTEL, WOOD, DARK, ground });
   /* То, что нарисовано, но было пустым внутри: scripts/solid.mjs */ for (let i = 0; i < EXTRA.length; i += 6) b.wall(...EXTRA.slice(i, i + 6).map(v => v / 20), { cam: EXTRA[i + 4] - EXTRA[i + 1] > 60 && (EXTRA[i + 3] - EXTRA[i]) * (EXTRA[i + 5] - EXTRA[i + 2]) > 1600 });
-  winter(winterKit); b.sizeOf = k => SIZE[k]; pavement({ b, W, K, THREE });
+  winter(winterKit); b.sizeOf = k => SIZE[k]; north({ b, W, K, tree, bush, lamp, bench, use, spark, house, lawn, planter, ground }); pavement({ b, W, K, THREE });
   return W;
 }

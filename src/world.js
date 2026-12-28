@@ -42,12 +42,12 @@ export class World {
   /* ---- сообщения игроков ---- */
   /* Мяч: [номер, x y z, скорость, поворот, лёг, «взял себе»] */
   prop(p, [, ...L], now) {
-    for (const m of L.slice(0, 12)) { if (!Array.isArray(m) || m.length !== 13) continue; const [i, x, y, z, vx, vy, vz, qx, qy, qz, qw, sl, cl] = m; if (!Number.isInteger(i) || i < 0 || i >= PROPS || !num(x, -350, 160) || !num(y, -5, 90) || !num(z, -350, 160) || ![vx, vy, vz].every(v => num(v, -60, 60)) || ![qx, qy, qz, qw].every(v => num(v, -1.01, 1.01)) || !near(p, x, z, 130)) continue;
+    for (const m of L.slice(0, 12)) { if (!Array.isArray(m) || m.length !== 13) continue; const [i, x, y, z, vx, vy, vz, qx, qy, qz, qw, sl, cl] = m; if (!Number.isInteger(i) || i < 0 || i >= PROPS || !num(x, -510, 160) || !num(y, -5, 90) || !num(z, -510, 160) || ![vx, vy, vz].every(v => num(v, -60, 60)) || ![qx, qy, qz, qw].every(v => num(v, -1.01, 1.01)) || !near(p, x, z, 130)) continue;
       const b = this.props[i], busy = b && b.own && b.own !== p.id && this.r.P.has(b.own) && now - b.at < 1500; if (busy && (!cl || now - (b.cl || 0) < 250)) continue; if (b && b.own !== p.id && !cl) continue;
       this.props[i] = { own: p.id, at: now, cl: cl ? now : b?.cl || 0, p: [x, y, z, vx, vy, vz, qx, qy, qz, qw, sl ? 1 : 0] }; this.out.add(i); }
   }
-  knock(p, [, i, dx, dz, v, foot, x, z], now) { if (!Number.isInteger(i) || i < 0 || i >= LOOSE || this.loose[i] || !num(dx, -60, 60) || !num(dz, -60, 60) || !num(v, 0, 40) || !num(x, -350, 160) || !num(z, -350, 160) || !near(p, x, z, 14)) return; const h = [dx, dz, v, foot ? 1 : 0]; this.loose[i] = { h, x, z, at: now, by: p.id }; this.r.all({ t: 'n', i, h }, p); }
-  rest(p, [, i, ...q]) { const o = this.loose[i]; if (!o || o.by !== p.id || o.h[4] || q.length !== 7 || !num(q[0], -400, 200) || !num(q[1], -40, 90) || !num(q[2], -400, 200) || !q.slice(3).every(v => num(v, -1.01, 1.01))) return; o.h[4] = q; this.r.all({ t: 'lay', i, p: q }, p); }
+  knock(p, [, i, dx, dz, v, foot, x, z], now) { if (!Number.isInteger(i) || i < 0 || i >= LOOSE || this.loose[i] || !num(dx, -60, 60) || !num(dz, -60, 60) || !num(v, 0, 40) || !num(x, -510, 160) || !num(z, -510, 160) || !near(p, x, z, 14)) return; const h = [dx, dz, v, foot ? 1 : 0]; this.loose[i] = { h, x, z, at: now, by: p.id }; this.r.all({ t: 'n', i, h }, p); }
+  rest(p, [, i, ...q]) { const o = this.loose[i]; if (!o || o.by !== p.id || o.h[4] || q.length !== 7 || !num(q[0], -560, 200) || !num(q[1], -40, 90) || !num(q[2], -560, 200) || !q.slice(3).every(v => num(v, -1.01, 1.01))) return; o.h[4] = q; this.r.all({ t: 'lay', i, p: q }, p); }
   lift(p, [, i, up, y], now) { if (!Number.isInteger(i) || i < 0 || i >= LIFTS || !num(y, -2, 110)) return; const s = this.lifts[i] = [up ? 1 : 0, y, now]; this.r.all({ t: 'lift', i, s }, p); }
   fly(p, m, now) { if (now - this.balAt < FLIGHT) return; this.balAt = now; this.r.all({ t: 'bal', at: now }); }
   paint(p, [, i, c]) { const k = this.r.cars[i]; if (k?.d !== p.id || !PAINT.includes(c)) return; k.col = c; this.r.all({ t: 'paint', i, c }, p); }
