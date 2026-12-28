@@ -3685,5 +3685,10 @@
 "Катание на ламах и барашках по всему городу": ["Riding llamas and sheep all over the city","Auf Lamas und Schafen durch die ganze Stadt reiten","Balades à dos de lama et de mouton dans toute la ville"],
 "Телефон: селфи, фото друзей и альбом во вкладке «Игра»": ["Phone: selfies, photos of friends and an album in the “Game” tab","Handy: Selfies, Fotos von Freunden und ein Album im Tab „Spiel“","Téléphone : selfies, photos d'amis et album dans l'onglet « Jeu »"],
 "Звонки друзьям в городе, с громкой связью": ["Calls to friends in the city, with a speaker","Anrufe an Freunde in der Stadt, mit Lautsprecher","Appels aux amis en ville, avec haut-parleur"],
-"Вольеры зоопарка: холмы, скалы, пещеры, деревья, кусты и цветы": ["Zoo enclosures: hills, rocks, caves, trees, bushes and flowers","Zoogehege: Hügel, Felsen, Höhlen, Bäume, Büsche und Blumen","Enclos du zoo : collines, rochers, grottes, arbres, buissons et fleurs"]
+"Вольеры зоопарка: холмы, скалы, пещеры, деревья, кусты и цветы": ["Zoo enclosures: hills, rocks, caves, trees, bushes and flowers","Zoogehege: Hügel, Felsen, Höhlen, Bäume, Büsche und Blumen","Enclos du zoo : collines, rochers, grottes, arbres, buissons et fleurs"],
+"Город: телефон закрывается, звонок ниже": ["City: phone closes, call card is lower","Stadt: Handy lässt sich schließen, Anruf sitzt tiefer","Ville : le téléphone se ferme, l'appel est plus bas"],
+"Кнопки больше не закрывают друг друга.": ["Buttons no longer cover each other.","Knöpfe verdecken sich nicht mehr.","Les boutons ne se chevauchent plus."],
+"Экран телефона точно по рамке": ["The phone screen fits its frame exactly","Der Handybildschirm passt genau in den Rahmen","L'écran du téléphone remplit bien son cadre"],
+"Крестик, чтобы убрать телефон": ["A cross to put the phone away","Ein Kreuz, um das Handy wegzulegen","Une croix pour ranger le téléphone"],
+"Уведомление о звонке ниже и ничего не закрывает": ["The call notice is lower and covers nothing","Die Anrufanzeige sitzt tiefer und verdeckt nichts","L'avis d'appel est plus bas et ne cache rien"]
 }
