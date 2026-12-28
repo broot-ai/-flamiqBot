@@ -4,7 +4,7 @@ import { DatabaseSync } from 'node:sqlite'; import { readFileSync } from 'node:f
 import worker from '../src/index.js'; import * as E from '../src/engine.js'; import { dropEmojis, hmac, hex, hookSecret, resetOff, rich, SLOTS } from '../src/tg.js'; import { NUMS } from '../public/nums.js'; import { ensureSetup } from '../src/bot.js'; import { nice, picture } from '../src/promo.js'; import { Userbot, saveApi } from '../src/userbot.js';
 
 function d1() {
-  const db = new DatabaseSync(':memory:'); for (const f of ['0001_init', '0002_userbot', '0003_stories', '0004_admin', '0005_promo', '0006_tag_style', '0007_points', '0008_tree', '0009_mail', '0010_shop', '0011_refs', '0012_look', '0013_trees', '0014_map', '0015_live', '0016_grow', '0017_zov', '0018_raffle', '0019_ban', '0020_ui', '0021_ui_set', '0022_city', '0023_toys', '0024_goods', '0025_city_pass', '0026_lang']) db.exec(readFileSync(new URL(`../migrations/${f}.sql`, import.meta.url), 'utf8'));
+  const db = new DatabaseSync(':memory:'); for (const f of ['0001_init', '0002_userbot', '0003_stories', '0004_admin', '0005_promo', '0006_tag_style', '0007_points', '0008_tree', '0009_mail', '0010_shop', '0011_refs', '0012_look', '0013_trees', '0014_map', '0015_live', '0016_grow', '0017_zov', '0018_raffle', '0019_ban', '0020_ui', '0021_ui_set', '0022_city', '0023_toys', '0024_goods', '0025_city_pass', '0026_lang', '0027_give']) db.exec(readFileSync(new URL(`../migrations/${f}.sql`, import.meta.url), 'utf8'));
   const st = (sql, a = []) => ({ bind: (...x) => st(sql, x), first: async () => db.prepare(sql).get(...a) ?? null, all: async () => ({ results: db.prepare(sql).all(...a) }), run: async () => ({ meta: { changes: Number(db.prepare(sql).run(...a).changes) } }) });
   return { prepare: s => st(s), batch: async l => { const r = []; for (const x of l) r.push(await x.run()); return r; }, raw: db };
 }
@@ -905,4 +905,16 @@ test('трейлер: отдаётся целиком и кусками, раз�
   const { film, SIZES } = await import('../src/film.js'), { readFileSync } = await import('node:fs'), B = readFileSync(new URL('../public/film/gorod.mp4', import.meta.url)); assert.equal(B.length, SIZES.gorod);
   const env = { PUBLIC_URL: 'https://x', ASSETS: { fetch: async () => new Response(B) } }, get = r => film(env, new Request('https://x/s/film/gorod.mp4', { headers: r ? { range: r } : {} }), 'gorod');
   const a = await get('bytes=70000-200000'); assert.equal(a.status, 206); assert.deepEqual(Buffer.from(await a.arrayBuffer()), B.subarray(70000, 200001)); assert.equal((await get()).status, 200); assert.equal((await get('bytes=99999999-')).status, 416);
+});
+test('игрушка в подарок: одна ссылка — один подарок, чужой личный не забрать, есть такая — ссылка цела', async () => {
+  at(T0); const t = mk({}); await t.pair(); const adm = 1, G = (id, b) => t.api(id, 'admin/give', b);
+  assert.notEqual((await G(2, { op: 'make', k: 'bear' })).s, 200); assert.notEqual((await G(2)).s, 200); assert.equal((await G(adm, { op: 'make', k: '__proto__' })).s, 400);
+  const r = await G(adm, { op: 'make', k: 'fox', n: 3, wish: '<b>Ура</b>' }); assert.equal(r.made.length, 3); assert.equal(new Set(r.made).size, 3); const [a, b, c] = r.made.map(u => u.split('gift_')[1]);
+  const p = await t.api(2, 'toygift?c=' + a); assert.deepEqual([p.state, p.k, p.wish], ['new', undefined, '<b>Ура</b>']);
+  const two = await Promise.all([t.api(2, 'toytake', { c: a }), t.api(3, 'toytake', { c: a })]); assert.deepEqual(two.map(x => x.state).sort(), ['mine', 'taken']); const w = two[0].state === 'mine' ? 2 : 3, o = 5 - w;
+  assert.deepEqual((await t.api(w, 'toyshop')).own, ['fox']); assert.equal((await t.api(w, 'me')).toys.on, 'fox'); assert.deepEqual((await t.api(o, 'toyshop')).own, []);
+  assert.equal((await t.api(w, 'toytake', { c: b })).state, 'have'); assert.equal((await t.api(o, 'toytake', { c: b })).state, 'mine'); await G(adm, { op: 'off', code: c }); assert.equal((await t.api(adm, 'toytake', { c })).state, 'none');
+  assert.equal((await G(adm, { op: 'make', k: 'fox', to: w })).s, 400); assert.equal((await G(adm, { op: 'make', k: 'duck', to: 999 })).s, 400); assert.equal((await G(adm, { op: 'make', k: 'duck', to: w })).s, 200); assert.equal((await G(adm, { op: 'make', k: 'duck', to: w })).s, 400);
+  const g = (await t.api(w, 'me')).gift; assert.ok(g); assert.equal((await t.api(o, 'toytake', { c: g })).state, 'none'); assert.equal((await t.api(w, 'toytake', { c: g })).state, 'mine'); assert.equal((await t.api(w, 'me')).gift, null); assert.equal((await t.api(w, 'me')).toys.on, 'fox');
+  for (const x of ['', 'x', "' OR 1=1 --", '__proto__']) assert.equal((await t.api(2, 'toytake', { c: x })).state, 'none'); assert.equal((await G(adm)).list.filter(x => x.who).length, 3);
 });
