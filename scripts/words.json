@@ -3708,5 +3708,10 @@
 "Приглашения в игры можно выключить в настройках города": ["Game invitations can be turned off in the city settings","Spieleinladungen lassen sich in den Stadteinstellungen abschalten","Les invitations aux jeux se coupent dans les réglages de la ville"],
 "У уведомления об игре появился крестик": ["Game notices now have a close button","Spielhinweise haben jetzt ein Kreuz","Les avis de jeu ont maintenant une croix"],
 "Уведомления не мигают и не прячут кнопки": ["Notices no longer flicker or hide buttons","Hinweise flackern nicht mehr und verdecken keine Knöpfe","Les avis ne clignotent plus et ne cachent plus les boutons"],
-"Телефон больше не виден на карте и в гардеробе": ["The phone no longer shows over the map and wardrobe","Das Handy liegt nicht mehr über Karte und Kleiderschrank","Le téléphone ne s'affiche plus sur la carte ni la garde-robe"]
+"Телефон больше не виден на карте и в гардеробе": ["The phone no longer shows over the map and wardrobe","Das Handy liegt nicht mehr über Karte und Kleiderschrank","Le téléphone ne s'affiche plus sur la carte ni la garde-robe"],
+"Без лупы и «Скопировать» в городе": ["No magnifier or Copy in the city","Keine Lupe und kein „Kopieren“ in der Stadt","Plus de loupe ni de « Copier » en ville"],
+"Долгое нажатие больше не мешает играть, а камера не прячется под кнопками Telegram.": ["Long presses no longer get in the way, and the camera isn't hidden under Telegram buttons.","Langes Drücken stört nicht mehr, und die Kamera liegt nicht unter den Telegram-Knöpfen.","L'appui long ne gêne plus et l'appareil photo n'est plus sous les boutons Telegram."],
+"При удержании не появляются лупа и копирование": ["Holding no longer brings up the magnifier and copy menu","Beim Halten erscheinen keine Lupe und kein Kopieren mehr","L'appui long n'ouvre plus la loupe ni la copie"],
+"Кнопки камеры не перекрываются кнопками Telegram": ["Camera buttons are no longer covered by Telegram buttons","Kameraknöpfe werden nicht mehr von Telegram verdeckt","Les boutons Telegram ne cachent plus ceux de l'appareil photo"],
+"Провода троллейбуса на поворотах больше не обрываются": ["Trolleybus wires no longer break off at corners","Oberleitungen reißen an Kurven nicht mehr ab","Les fils du trolleybus ne s'arrêtent plus dans les virages"]
 }
