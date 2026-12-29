@@ -5,7 +5,7 @@ import { tg, rid } from './tg.js';
 import { appUrl, botInfo, meta } from './bot.js';
 import { channel } from './channel.js';
 import { POSTS, GROUPS, MEDIA, isGif, live } from './posts.js';
-import { art, swap, cover } from './art.js';
+import { art, swap, cover, ver } from './art.js';
 /* go: куда попадёт новый человек. Картинки лежат в public/promo: k.jpg — под стикер Premium, k-l.jpg — с именем бота */
 const F = '🔥 Зажечь огонёк', T = '🎄 Поставить ёлку';
 export const ADS = [
@@ -76,7 +76,7 @@ export async function prepare(env, me, { key, k, post }) {
   if (post !== undefined) {
     const p = live().find(x => x.k === post); if (!p) return { error: $t('Этой публикации больше нет.') };
     const u = `${env.PUBLIC_URL}/${art(p.m)}`, thumb = `${env.PUBLIC_URL}/${cover(p.m)}`, [w, h, d] = size(p.m), more = { caption: $T(p.t), parse_mode: 'HTML', reply_markup: { inline_keyboard: await keys(env, me, p) } };
-    const result = isGif(swap(p.m)) ? { type: 'mpeg4_gif', id: 'p-' + p.k, mpeg4_url: u + '.mp4', mpeg4_width: w, mpeg4_height: h, mpeg4_duration: d, thumbnail_url: thumb, thumbnail_mime_type: 'image/jpeg', ...more } : { type: 'photo', id: 'p-' + p.k, photo_url: u + '.jpg', thumbnail_url: thumb, photo_width: w, photo_height: h, ...more };
+    const result = isGif(swap(p.m)) ? { type: 'mpeg4_gif', id: 'p-' + p.k, mpeg4_url: u + '.mp4', mpeg4_width: w, mpeg4_height: h, mpeg4_duration: d, thumbnail_url: thumb, thumbnail_mime_type: 'image/jpeg', ...more } : { type: 'photo', id: 'p-' + p.k, photo_url: u + '.jpg' + ver(p.m), thumbnail_url: thumb + ver(p.m), photo_width: w, photo_height: h, ...more };
     const r = await tg(env, 'savePreparedInlineMessage', { user_id: me.id, allow_user_chats: true, allow_group_chats: true, allow_channel_chats: true, result }); return r.ok ? { id: r.result.id } : { error: $t('Telegram не принял публикацию. Попробуйте ещё раз.') };
   }
   const a = ADS.find(x => x.k === k); if (!a) return { error: $t('Такой рекламы нет.') };

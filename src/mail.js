@@ -1,5 +1,5 @@
 import { L as $t, T as $T, speak, langOf, dates } from './lang.js';
-import { art } from './art.js';
+import { art, ver } from './art.js';
 /* Рассылка: картинка, текст и кнопки на выбор. Сначала письмо приходит самому владельцу, и всем уходит ровно оно */
 import { tg, say, esc, rid, buttons, paint, emojis, days } from './tg.js';
 import { KEYS, placeQuery } from '../public/places.js';
@@ -53,7 +53,7 @@ async function photo(env, uid, body, bytes) {
   return fetch(`${env.TG_API || 'https://api.telegram.org'}/bot${env.BOT_TOKEN}/sendPhoto`, { method: 'POST', body: d }).then(r => r.json()).catch(() => ({ ok: false, error_code: 0, description: 'network' }));
 }
 /* Готовая картинка или гифка с надписью на языке получателя */
-const pictures = (env, l, x, gif) => gif ? { animation: `${env.PUBLIC_URL}/${art('prem/share', l)}.mp4` } : Object.hasOwn(MEDIA, 'msg/' + x.p) ? { photo: `${env.PUBLIC_URL}/${art('msg/' + x.p, l)}.jpg` } : {};
+const pictures = (env, l, x, gif) => gif ? { animation: `${env.PUBLIC_URL}/${art(x.gif === 'year' ? 'gif/year' : 'prem/share', l)}.mp4` } : Object.hasOwn(MEDIA, 'msg/' + x.p) ? { photo: `${env.PUBLIC_URL}/${art('msg/' + x.p, l)}.jpg${ver('msg/' + x.p)}` } : {};
 /* Проба: письмо приходит владельцу и запоминается ровно в том виде, в каком дошло */
 export async function draft(env, uid, x) {
   /* Гифка только из своего набора, по названию */

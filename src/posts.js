@@ -5,7 +5,7 @@ export const GROUPS = [['name', 'Огонёк у имени'], ['new', 'Знак
 /* Размеры для Telegram: [ширина, высота, секунды] */
 const P = [1280, 960], G = d => [720, 960, d];
 export const MEDIA = {
-  'gif/hname': G(6), 'gif/hbig': G(5), 'gif/hgrow': G(6), 'gif/hcold': G(6), 'gif/family': G(3), 'gif/talk': G(6), 'gif/days': G(4), 'gif/first': G(7), 'gif/sad': G(5), 'gif/save': G(7), 'gif/colors': G(4), 'gif/wear': G(6), 'gif/worlds': G(4), 'gif/walk': G(9), 'gif/tree': G(4), 'gif/toys': [720, 720, 6], 'prem/share': [720, 720, 6],
+  'gif/hname': G(6), 'gif/hbig': G(5), 'gif/hgrow': G(6), 'gif/hcold': G(6), 'gif/family': G(3), 'gif/talk': G(6), 'gif/days': G(4), 'gif/first': G(7), 'gif/sad': G(5), 'gif/save': G(7), 'gif/colors': G(4), 'gif/wear': G(6), 'gif/worlds': G(4), 'gif/walk': G(9), 'gif/tree': G(4), 'gif/toys': [720, 720, 6], 'gif/year': [1280, 960, 6], 'prem/share': [720, 720, 6],
   invite: P, half: P, 'msg/trust': [1280, 720], 'msg/raffle': [720, 720], ...Object.fromEntries('again auto brag chat first horns ice lonely map3d mark missed more name night theme wait year toys hood hname hbig hwas hgrow hcold hteam'.split(' ').map(k => ['msg/' + k, P]))
 };
 export const isGif = m => m.startsWith('gif/') || m === 'prem/share';
@@ -64,7 +64,7 @@ export const POSTS = [
   { k: 'tree', g: 'ny', m: 'gif/tree', n: 'Ёлка с друзьями', end: J, t: '<b>Ёлка, которую наряжают друзья</b> 🎄\n\nПоставьте свою, отправьте ссылку и смотрите, что повесят. Видно, от кого подарок, если это не тайный друг 🤫', b: [[['🎄 Поставить ёлку', 'tree']], [SH]] },
   { k: 'mark', g: 'ny', m: 'msg/mark', n: 'Горит с 2026', end: Y, t: '<b>Знак «Горит с 2026»</b> ✨\n\nЕго получает каждый огонёк, который зажгли в этом году. После 31 декабря получить его уже нельзя.', b: [[['🔥 Успеть до полуночи', 'invite']], [SH]] },
   { k: 'night', g: 'ny', m: 'msg/night', n: 'Ровно в 00:00', end: Y - 3 * 36e5, t: '<b>Поздравьте друзей ровно в 00:00</b> 🎆\n\nНапишите заранее, а сообщение уйдёт само в новогоднюю полночь.', b: [[['🎄 Написать поздравление', 'greet']]] },
-  { k: 'year', g: 'ny', m: 'msg/year', n: 'Итоги 2026', end: J, t: '<b>С кем вы переписывались чаще всего в 2026-м?</b>\n\nЧеловек года, число сообщений и самый поздний час. Готовые карточки для сторис.', b: [[['✨ Мои итоги', 'year']], [SH]] },
+  { k: 'year', g: 'ny', m: 'gif/year', n: 'Итоги 2026', end: J, t: '<b>С кем вы переписывались чаще всего в 2026-м?</b>\n\nЧеловек года, число сообщений и самый поздний час. Готовые карточки для сторис.', b: [[['✨ Мои итоги', 'year']], [SH]] },
 
   { k: 'win', g: 'win', m: 'prem/share', n: 'Розыгрыш, гифка', end: RAF, t: '<b>Разыгрываем 3 Telegram Premium на 3 месяца</b> 🎁\n\nЧтобы участвовать:\n1. Подпишитесь на канал\n2. Зажгите огонёк с другом 🔥\n3. Нажмите «Участвовать»\n\nГолос за канал добавит ещё 2 шанса. Итоги 9 января.', b: [[['🎁 Участвовать', 'premium']], [CH, SH]] },
   { k: 'win2', g: 'win', m: 'msg/raffle', n: 'Розыгрыш, коротко', end: RAF, t: '<b>Premium на 3 месяца. Три победителя</b> 🎁\n\nНужны подписка на канал и один горящий огонёк с другом. Итоги 9 января.', b: [[['🎁 Участвовать', 'premium']]] },
