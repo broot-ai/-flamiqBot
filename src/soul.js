@@ -12,7 +12,7 @@ import * as Mem from './soulmem.js'; import * as Mind from './soulmind.js'; impo
 import { perceive } from './souleyes.js';
 import { later as plan } from './soulplan.js';
 export const { shape, dress, AIS } = Mind;
-const LAST = 24, ONE_DAY = 150, ALL_DAY = 4000, PAUSE = 15 * 6e4;
+const LAST = 24, ONE_DAY = 150, ALL_DAY = 4000, PAUSE = 2 * 6e4;
 const get = async (env, k) => (await env.DB.prepare('SELECT v FROM meta WHERE k=?').bind(k).first())?.v, put = (env, k, v) => env.DB.prepare('INSERT INTO meta(k,v) VALUES(?1,?2) ON CONFLICT(k) DO UPDATE SET v=?2').bind(k, v).run();
 const day = (now = Date.now()) => Math.floor(now / 864e5), sleep = (env, ms) => env.FAST ? null : new Promise(r => setTimeout(r, ms));
 export const soul = async env => JSON.parse(await get(env, 'soul') || '{}');
@@ -25,10 +25,15 @@ const CRISIS = /покончить с собой|суицид|самоуби|н�
 const FORGET = /^\W*(?:серийчик\W+)?(?:забудь|сотри|удали)\s+(?:меня|вс[её]|вс[её] (?:обо мне|про меня)|нашу переписку|мои данные|память обо мне)\W*(?:пожалуйста)?\W*$|^\W*(?:forget (?:me|everything)|vergiss mich|oublie[- ]moi)\W*$/i, HUSH = /не пиши (?:мне )?(?:первым|сам|больше)|не беспокой|don'?t (?:text|message) me first/i, OPEN = /(?:пиши|можешь писать) (?:мне )?(?:первым|сам)/i;
 
 /* Пришло сообщение в аккаунт Серийчика. c — подключение, m — сообщение вместе с текстом */
+/* Сколько ещё ждать, пока владелец пишет сам. Долгая тишина (две программы болтают друг с другом) сюда не относится: там отвечать не надо */
+export async function paused(env, uid) { const n = ((await row(env, uid))?.hush || 0) - Date.now(); return n > 0 && n <= PAUSE ? n : 0; }
+export const lastMine = async (env, uid) => (await env.DB.prepare('SELECT MAX(ts) n FROM soulmsg WHERE uid=? AND me=1').bind(uid).first())?.n || 0;
+/* Автоматизацию могли переподключить, и номер подключения сменился: берём то, что работает сейчас */
+const linkNow = (env, uid) => env.DB.prepare('SELECT * FROM biz WHERE uid=? AND enabled=1 ORDER BY updated DESC LIMIT 1').bind(uid).first();
 export async function talk(env, s, c, m) {
   const uid = m.chat.id; if (uid <= 0 || uid === 777000 || m.from.is_bot || uid === c.uid || await banned(env, uid)) return; /* служебный чат Telegram с кодами входа не читаем никогда */
   if (m.from.id === c.uid) { const o = await row(env, uid); if (Date.now() - (o?.wrote || 0) < 9e4) return; /* это его же напоминание, отправленное через вход */
-    /* Владелец сам пишет с этого аккаунта: ИИ молчит 15 минут, чтобы не перебивать */
+    /* Владелец сам пишет с этого аккаунта: ИИ ждёт две минуты после его последнего слова, а потом отвечает на то, что осталось без ответа (soultalk.js) */
     await env.DB.prepare('INSERT INTO soulone(uid,hush) VALUES(?1,?2) ON CONFLICT(uid) DO UPDATE SET hush=?2').bind(uid, Date.now() + PAUSE).run(); if (m.text && !SECRET.test(m.text)) await keep(env, uid, m.message_id, 1, m.text.slice(0, 800)); return; }
   if (!s.on || !JSON.parse(c.rights || '{}').can_reply) return;
   if (env.TALK) return env.TALK.get(env.TALK.idFromName('u' + uid)).fetch('https://talk/', { method: 'POST', body: JSON.stringify({ uid, cid: c.id, m }) });
@@ -64,7 +69,7 @@ export async function context(env, s, uid, q, code, one) {
 }
 /* Ответ одному человеку на всё, что он успел написать. commit вызывается прямо перед отправкой: после него повтора не будет, поэтому дважды одно и то же не уйдёт */
 export async function handle(env, uid, cid, ms, commit = null) {
-  const t0 = Date.now(), s = await soul(env), c = await env.DB.prepare('SELECT * FROM biz WHERE id=?').bind(cid).first(), rights = JSON.parse(c?.rights || '{}'); if (!s.on || !c?.enabled || c.uid !== s.uid || !rights.can_reply) return commit?.();
+  const t0 = Date.now(), s = await soul(env), c = await linkNow(env, s.uid), rights = JSON.parse(c?.rights || '{}'); if (!s.on || !c?.enabled || c.uid !== s.uid || !rights.can_reply) return commit?.();
   const code = await langOf(env, uid) || guess(ms.at(-1).from?.language_code);
   return speak(code, async () => {
     const S0 = sender(env, c, uid), one0 = await row(env, uid), quiet = one0?.hush > Date.now(), rest = await Mind.rest(env, s) && !quiet, got = [];
@@ -86,7 +91,11 @@ export async function handle(env, uid, cid, ms, commit = null) {
     const C = await context(env, s, uid, q, code, one), { x, F, acts, want } = C, S = sender(env, c, uid, F.names), { h, own } = await history(env, uid); if (/\?|^\[голос/.test(q) || q.length > 25) await S.typing();
     /* Прямую просьбу о кружочке или голосовом выполняем, а не обсуждаем */
     const please = want.note ? x.can.talk ? '(Он просит кружочек. Запиши: note "talk", в text — живые слова в камеру, 1–3 предложения.)' : '(Он просит кружочек. Говорящий сейчас не получится, пришли без слов: note из списка.)' : want.voice && x.can.voice ? '(Он просит голосовое. Поставь voice true, в text — что скажешь вслух.)' : ''; if (please && h.length) h.at(-1).content += '\n' + please;
+    /* Первое сообщение от него — одно и короткое, без правил и вступлений */
+    if (!one.met && h.length) h.at(-1).content += '\n(Вы только познакомились. Ответь одним коротким сообщением, одной-двумя фразами, по сути. Не рассказывай о себе и ничего не объясняй.)';
     let d = await Mind.decide(env, s, x, h);
+    /* Молчать можно только на «ок», «ахах» и смайлик. На всё остальное человек ждёт ответа */
+    const tiny = one.met && Mind.tiny(q); if (d && !tiny && !d.text && !d.note && !d.help) d = await Mind.decide(env, s, x, [...h.slice(0, -1), { role: 'user', content: h.at(-1).content + '\n(Не молчи: ответь ему текстом, коротко.)' }]) || d; if (d && !tiny && d.text) d.do = 'reply'; if (d && tiny && d.do === 'silent') { d.do = 'react'; d.text = ''; d.react ||= '❤'; }
     if (please && d && (Mind.CANT.test(d.text) || !d.text)) { d = await Mind.decide(env, s, x, [...h.slice(0, -1), { role: 'user', content: h.at(-1).content + '\n(Не отказывайся: ты это умеешь. Просто скажи что-нибудь живое.)' }]); if (d && Mind.CANT.test(d.text)) { d.text = ''; d.note = 'dance'; } }
     if (d && want.note && x.can.talk && d.text && d.note !== 'dance') { d.note = 'talk'; d.do = 'reply'; } if (d && want.voice && !want.note && x.can.voice && d.text) { d.voice = true; d.do = 'reply'; }
     /* Ответил слово в слово как раньше: просим ещё раз, а если опять — молчим */
@@ -97,11 +106,15 @@ export async function handle(env, uid, cid, ms, commit = null) {
     /* Поддержка: пересылаем только то, что человек сам попросил передать, обоим администраторам. ИИ сказал «передал», но не передал — передаём за него */
     if (!d.help && /(?:передал|отправил|переслал|передам)[^.!?]{0,40}(?:команд|поддержк|разработ|админ)/i.test(d.text)) d.help = q.replace(/\[голосовое\] /g, '').slice(0, 900);
     if (d.help) { const files = got.flatMap(({ m }) => m.photo ? [['photo', m.photo.at(-1).file_id]] : ['video', 'voice', 'document', 'video_note', 'animation'].filter(k => m[k]).map(k => [k, m[k].file_id])), f = got.at(-1).m.from, r = await toHuman(env, { id: uid, first_name: f.first_name || F.me?.first_name || '', username: f.username || null }, d.help, 'soul', files); d.text = r.ok ? $t('Передал команде вместе с твоим именем. Ответят прямо сюда, в этот чат.') : r.error; d.do = 'reply'; d.voice = false; d.note = null; d.link = null; d.sticker = null; await log(env, 'help', { ok: r.ok, info: r.error }); }
-    const done = await act(env, s, S, d, { x, F, acts, want, uid, q, last: got.at(-1).m.message_id, place: d.place || C.place }); await env.DB.prepare("INSERT INTO pulse(k,t,n) VALUES('soul',?1,1) ON CONFLICT(k,t) DO UPDATE SET n=n+1").bind(day()).run();
+    /* То, что он персонаж с ИИ, человек узнаёт сразу, но одной фразой в том же сообщении */
+    const loud = d.voice || d.note === 'talk' || !!d.help; if (!one.met && !loud && d.text && !/(?:^|[^а-яёa-z])(?:ИИ|AI|KI|IA)(?![а-яёa-z])/i.test(d.text)) { d.text = d.text.trim().replace(/\n{2,}/g, '\n').replace(/([а-яёa-z0-9}])$/i, '$1.') + ' ' + $t('Думать мне, кстати, помогает ИИ 🔥'); d.sticker = null; }
+    const go = S => act(env, s, S, d, { x, F, acts, want, uid, q, last: got.at(-1).m.message_id, place: d.place || C.place }); let done = await go(S);
+    /* Подключение сменилось прямо во время ответа: ждём новое до минуты и отправляем туда */
+    for (let i = 0; i < 6 && !done.acts.length && /CONNECTION/.test(done.err || ''); i++) { await sleep(env, 1e4); const n = await linkNow(env, s.uid); if (n && n.id !== c.id) { done = await go(sender(env, n, uid, F.names)); break; } } await env.DB.prepare("INSERT INTO pulse(k,t,n) VALUES('soul',?1,1) ON CONFLICT(k,t) DO UPDATE SET n=n+1").bind(day()).run();
     await env.DB.prepare('UPDATE soulone SET acts=?1, feel=CASE WHEN ?2 IS NULL THEN feel ELSE ?2 END WHERE uid=?3').bind(JSON.stringify([...acts, ...done.acts].slice(-20)), d.feel && d.feel !== 'calm' ? d.feel + '|' + now : null, uid).run();
     await log(env, done.acts.length ? done.acts.map(a => a.split(':')[0]).join('+') : 'silent', { by: d.by, ms: Date.now() - t0, ok: !done.err, info: done.err });
     if (d.feel) await Mood.feel(env, d.feel).catch(() => {}); if (d.forget.length) await Mem.unlearn(env, uid, d.forget, C.have); if (d.mem.length) await Mem.learn(env, uid, d.mem, 'chat', C.have); if (d.remind) await plan(env, uid, d.remind, x.off);
-    if (!one.met && done.acts.length) { await env.DB.prepare('UPDATE soulone SET met=?2 WHERE uid=?1').bind(uid, now).run(); await S.text($t('Кстати, я сказочный огонёк, а думать мне помогает ИИ 🔥 Важное о тебе я запоминаю, чтобы не переспрашивать. Напиши «забудь меня», и сотру всё. Коды и пароли мне не пиши.')); }
+    if (!one.met && !loud && done.acts.length) await env.DB.prepare('UPDATE soulone SET met=?2 WHERE uid=?1').bind(uid, now).run();
   });
 }
 /* Решение → действия. Здесь последнее слово за программой: нельзя сейчас стикер — значит, его не будет */

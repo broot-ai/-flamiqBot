@@ -12,6 +12,9 @@ export class Talk {
   }
   async alarm() {
     const q = await this.st.list({ prefix: 'q:' }), uid = await this.st.get('uid'); if (!q.size || !uid) return; this.busy = true; const keys = [...q.keys()].slice(0, 10), tries = (await this.st.get('tries') || 0) + 1;
+    /* Владелец пишет этому человеку сам: ждём, пока он закончит. На что он уже ответил, второй раз не отвечаем */
+    const wait = await Soul.paused(this.env, uid); if (wait) { this.busy = false; await this.st.put('held', 1); return this.st.setAlarm(Date.now() + wait + 1000); }
+    if (await this.st.get('held')) { await this.st.delete('held'); const mine = await Soul.lastMine(this.env, uid), old = keys.filter(k => q.get(k).at < mine); if (old.length) { await this.st.delete(old); keys.splice(0, keys.length, ...keys.filter(k => !old.includes(k))); await this.st.put('done', Number(old.at(-1).slice(2))); if (!keys.length) { this.busy = false; return; } } }
     const clear = async () => { await this.st.delete(keys); await this.st.put({ done: Number(keys.at(-1).slice(2)), tries: 0 }); }; let gone = false; const commit = async () => { if (!gone) { gone = true; await clear(); } };
     try {
       await this.st.put('tries', tries); if (tries > TRIES) { await Soul.log(this.env, 'reply', { ok: 0, info: 'три попытки не удались' }); await commit(); } else {

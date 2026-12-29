@@ -750,7 +750,7 @@
 12: import { perceive } from './souleyes.js';
 13: import { later as plan } from './soulplan.js';
 14: export const { shape, dress, AIS } = Mind;
-15: const LAST = 24, ONE_DAY = 150, ALL_DAY = 4000, PAUSE = 15 * 6e4;
+15: const LAST = 24, ONE_DAY = 150, ALL_DAY = 4000, PAUSE = 2 * 6e4;
 16: const get = async (env, k) =&gt; (await env.DB.prepare('SELECT v FROM meta WHERE k=?').bind(k).first())?.v, put = (env, k, v) =&gt; env.DB.prepare('INSERT INTO meta(k,v) VALUES(?1,?2) ON CONFLICT(k) DO UPDATE SET v=?2').bind(k, v).run();
 17: const day = (now = Date.now()) =&gt; Math.floor(now / 864e5), sleep = (env, ms) =&gt; env.FAST ? null : new Promise(r =&gt; setTimeout(r, ms));
 18: export const soul = async env =&gt; JSON.parse(await get(env, 'soul') || '{}');
@@ -763,161 +763,174 @@
 25: const FORGET = /^\W*(?:серийчик\W+)?(?:забудь|сотри|удали)\s+(?:меня|вс[её]|вс[её] (?:обо мне|про меня)|нашу переписку|мои данные|память обо мне)\W*(?:пожалуйста)?\W*$|^\W*(?:forget (?:me|everything)|vergiss mich|oublie[- ]moi)\W*$/i, HUSH = /не пиши (?:мне )?(?:первым|сам|больше)|не беспокой|don'?t (?:text|message) me first/i, OPEN = /(?:пиши|можешь писать) (?:мне )?(?:первым|сам)/i;
 26: 
 27: /* Пришло сообщение в аккаунт Серийчика. c — подключение, m — сообщение вместе с текстом */
-28: export async function talk(env, s, c, m) {
-29:   const uid = m.chat.id; if (uid &lt;= 0 || uid === 777000 || m.from.is_bot || uid === c.uid || await banned(env, uid)) return; /* служебный чат Telegram с кодами входа не читаем никогда */
-30:   if (m.from.id === c.uid) { const o = await row(env, uid); if (Date.now() - (o?.wrote || 0) &lt; 9e4) return; /* это его же напоминание, отправленное через вход */
-31:     /* Владелец сам пишет с этого аккаунта: ИИ молчит 15 минут, чтобы не перебивать */
-32:     await env.DB.prepare('INSERT INTO soulone(uid,hush) VALUES(?1,?2) ON CONFLICT(uid) DO UPDATE SET hush=?2').bind(uid, Date.now() + PAUSE).run(); if (m.text &amp;&amp; !SECRET.test(m.text)) await keep(env, uid, m.message_id, 1, m.text.slice(0, 800)); return; }
-33:   if (!s.on || !JSON.parse(c.rights || '{}').can_reply) return;
-34:   if (env.TALK) return env.TALK.get(env.TALK.idFromName('u' + uid)).fetch('https://talk/', { method: 'POST', body: JSON.stringify({ uid, cid: c.id, m }) });
-35:   return handle(env, uid, c.id, [m]);
-36: }
-37: /* Отправка: всё, что уходит человеку, идёт отсюда. raw — текст с метками вместо имён: в таком виде он остаётся в памяти разговора */
-38: function sender(env, c, uid, names = {}) {
-39:   const B = { business_connection_id: c.id, chat_id: uid }, note = async (r, raw) =&gt; { if (r.ok) await keep(env, uid, r.result?.message_id || -Date.now(), 1, raw); return r; };
-40:   return { B, typing: (action = 'typing') =&gt; tg(env, 'sendChatAction', { ...B, action }).catch(() =&gt; {}),
-41:     text: async (raw, url) =&gt; note(await tg(env, 'sendMessage', { ...B, text: Mem.fill(raw, names) + (url ? '\n' + url : ''), ...(url ? {} : { link_preview_options: { is_disabled: true } }) }), raw),
-42:     /* Оформленный ответ Telegram пускает только с аккаунта с Premium. Без него тот же текст уходит обычным видом, а пробуем снова через 6 часов */
-43:     card: async (raw, url) =&gt; {
-44:       const d = Mind.dress(Mem.fill(raw, names) + (url ? '\n' + url : '')); let r = null; if (Date.now() - (Number(await get(env, 'soulrich')) || 0) &gt; 6 * 36e5) { r = await tg(env, 'sendRichMessage', { ...B, rich_message: { html: d.html } }); if (!r.ok) { await put(env, 'soulrich', String(Date.now())); await put(env, 'soulrichwhy', String(r.description || '').slice(0, 160)); } else if (await get(env, 'soulrichwhy')) await put(env, 'soulrichwhy', ''); }
-45:       return note(r?.ok ? r : await tg(env, 'sendMessage', { ...B, text: d.plain, parse_mode: 'HTML', link_preview_options: { is_disabled: true } }), raw);
-46:     },
-47:     voice: async raw =&gt; note(await Studio.voice(env, B, Mem.fill(raw, names)), '(сказал голосом) ' + raw), talking: async (raw, scene) =&gt; note(await Studio.talking(env, B, Mem.fill(raw, names), scene), '(сказал в кружочке) ' + raw), mute: async k =&gt; note(await Studio.mute(env, B, k), `(прислал кружочек, где ${Studio.NOTES[k]})`),
-48:     sticker: async k =&gt; { const st = JSON.parse(await get(env, 'moodstk') || '{}'), i = MOODS.findIndex(x =&gt; x[0] === k); if (!st.name || i &lt; 0) return { ok: false }; const f = (await tg(env, 'getStickerSet', { name: st.name })).result?.stickers?.[i]?.file_id; return f ? note(await tg(env, 'sendSticker', { ...B, sticker: f }), `(прислал стикер ${MOODS[i][1]})`) : { ok: false }; } };
-49: }
-50: /* История для ИИ: реплики подряд склеены, большие паузы видны */
-51: async function history(env, uid) {
-52:   const rows = (await env.DB.prepare('SELECT me, data, ts FROM soulmsg WHERE uid=? AND ts&gt;? ORDER BY id DESC LIMIT ?').bind(uid, Date.now() - Mem.KEEP, LAST).all()).results.reverse(), h = [], own = []; let was = 0;
-53:   /* Как именно он ответил (голос, кружок, стикер), пишем не в его реплики, а перед следующим сообщением человека: из своих реплик ИИ копирует пометки в ответ */
-54:   let how = ''; for (const r of rows) { const raw = (await unlock(env, r.data))?.t; if (!raw) continue; const role = r.me ? 'assistant' : 'user', gap = was &amp;&amp; r.ts - was &gt; 5 * 36e5 ? `прошло ${Math.round((r.ts - was) / 36e5)} ч` : '', z = h.at(-1); was = r.ts; let x = raw;
-55:     if (r.me) { const m = /^\((сказал голосом|сказал в кружочке|прислал [^()\n]*)\)\s*/.exec(raw); if (m) how = m[1]; x = raw.replace(Mind.NOTE, '').trim(); own.push(x || raw); if (!x) continue; } else { const s = [how &amp;&amp; 'перед этим ты ' + how, gap].filter(Boolean).join(', '); how = ''; if (s) x = `(${s}) ` + raw; }
-56:     if (z?.role === role) z.content += '\n' + x; else h.push({ role, content: x }); } while (h[0]?.role === 'assistant') h.shift(); return { h, own };
-57: }
-58: const offset = (tz, now = Date.now()) =&gt; { try { const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: tz, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric' }).formatToParts(now).map(x =&gt; [x.type, +x.value])); return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute) - Math.floor(now / 6e4) * 6e4; } catch { return 3 * 36e5; } };
-59: /* Всё, что Серийчик знает к этой минуте об одном человеке и о своём сервисе */
-60: export async function context(env, s, uid, q, code, one) {
-61:   const F = await Mem.flames(env, uid), have = await Mem.all(env, uid), all = /помни(?:шь|те)|знаешь обо мне|знаешь про меня|remember|weißt du noch|souviens/i.test(q), [mem, K, mood] = [all ? have.slice(0, 60) : await Mem.recall(env, uid, q, have), await Mind.knowledge(env, q, F), await Mood.mood(env)];
-62:   const want = Mind.wants(q), acts = JSON.parse(one?.acts || '[]'), ru = code === 'ru', studio = ru &amp;&amp; s.voice !== false &amp;&amp; await Studio.alive(env), can = Mind.allow(acts, want), off = offset(F.me?.tz || 'Europe/Moscow'), place = Studio.pick(acts, new Date(Date.now() + off).getUTCHours(), Math.floor(Date.now() / 24e5) + Math.abs(uid) % 7);
-63:   return { F, have, acts, want, place, x: { code, place: Studio.PLACES[place], about: s.about, mood: Mood.line(mood, one?.feel), bond: Mem.bond(one)[1], mem: Mem.lines(mem), flames: F.text, hint: Mem.mentioned(F, q).join(', '), K: K.text, risky: K.risky, safe: K.safe, off, can: { ...can, voice: can.voice &amp;&amp; studio, talk: can.talk &amp;&amp; studio } } };
-64: }
-65: /* Ответ одному человеку на всё, что он успел написать. commit вызывается прямо перед отправкой: после него повтора не будет, поэтому дважды одно и то же не уйдёт */
-66: export async function handle(env, uid, cid, ms, commit = null) {
-67:   const t0 = Date.now(), s = await soul(env), c = await env.DB.prepare('SELECT * FROM biz WHERE id=?').bind(cid).first(), rights = JSON.parse(c?.rights || '{}'); if (!s.on || !c?.enabled || c.uid !== s.uid || !rights.can_reply) return commit?.();
-68:   const code = await langOf(env, uid) || guess(ms.at(-1).from?.language_code);
-69:   return speak(code, async () =&gt; {
-70:     const S0 = sender(env, c, uid), one0 = await row(env, uid), quiet = one0?.hush &gt; Date.now(), rest = await Mind.rest(env, s) &amp;&amp; !quiet, got = [];
-71:     for (const m of ms) {
-72:       if (SECRET.test(m.text || m.caption || '')) { await commit?.(); await S0.text($t('Ой, похоже на код или пароль. Такое никому не присылай, даже мне. Лучше удали это сообщение.')); await log(env, 'secret'); continue; }
-73:       const t = await perceive(env, m, rest); if (!t) continue; const n = await keep(env, uid, m.message_id, 0, t); if (n || commit) got.push({ m, t });
-74:     }
-75:     if (!got.length) return commit?.(); const q = got.map(x =&gt; x.t).join('\n'), now = Date.now();
-76:     const one = await env.DB.prepare('INSERT INTO soulone(uid,day,n,first,seen,total,days) VALUES(?1,?2,1,?3,?3,?4,1) ON CONFLICT(uid) DO UPDATE SET n=CASE WHEN day=?2 THEN n+1 ELSE 1 END, days=days+CASE WHEN day=?2 AND days&gt;0 THEN 0 ELSE 1 END, day=?2, first=CASE WHEN first=0 THEN ?3 ELSE first END, seen=?3, total=total+?4 RETURNING *').bind(uid, day(), now, got.length).first();
-77:     if (quiet) { await commit?.(); return; }
-78:     if (CRISIS.test(q)) { await commit?.(); await log(env, 'care'); return S0.text($t('Мне очень жаль, что тебе так тяжело, и хорошо, что ты это написал. Я всего лишь огонёк, за меня отвечает ИИ, и живого человека не заменю. Пожалуйста, прямо сейчас позвони или напиши тому, кому доверяешь. Если тебе грозит опасность, звони 112.')); }
-79:     if (FORGET.test(q)) { await commit?.(); await Mem.wipe(env, uid); await log(env, 'forget'); return tg(env, 'sendMessage', { ...S0.B, text: $t('Готово: я всё о тебе забыл, и наш разговор тоже. Можем познакомиться заново.') }); }
-80:     if (HUSH.test(q)) await env.DB.prepare('UPDATE soulone SET auto=0 WHERE uid=?').bind(uid).run(); else if (OPEN.test(q)) await env.DB.prepare('UPDATE soulone SET auto=1 WHERE uid=?').bind(uid).run();
-81:     if (one.n &gt; ONE_DAY) { await commit?.(); return one.n === ONE_DAY + 1 ? S0.text($t('Я сегодня наболтался и почти догорел. Давай завтра!')) : null; }
-82:     /* Похоже на переписку двух программ: больше 25 сообщений за 5 минут. Замолкаем на 20 минут */
-83:     if ((await env.DB.prepare('SELECT COUNT(*) n FROM soulmsg WHERE uid=? AND me=0 AND ts&gt;?').bind(uid, now - 3e5).first()).n &gt; 25) { await commit?.(); await env.DB.prepare('UPDATE soulone SET hush=? WHERE uid=?').bind(now + 12e5, uid).run(); return log(env, 'loop', { ok: 0 }); }
-84:     if (((await env.DB.prepare("SELECT n FROM pulse WHERE k='soul' AND t=?").bind(day()).first())?.n || 0) &gt;= ALL_DAY) return commit?.();
-85:     if (rights.can_read_messages) await tg(env, 'readBusinessMessage', { ...S0.B, message_id: got.at(-1).m.message_id });
-86:     const C = await context(env, s, uid, q, code, one), { x, F, acts, want } = C, S = sender(env, c, uid, F.names), { h, own } = await history(env, uid); if (/\?|^\[голос/.test(q) || q.length &gt; 25) await S.typing();
-87:     /* Прямую просьбу о кружочке или голосовом выполняем, а не обсуждаем */
-88:     const please = want.note ? x.can.talk ? '(Он просит кружочек. Запиши: note "talk", в text — живые слова в камеру, 1–3 предложения.)' : '(Он просит кружочек. Говорящий сейчас не получится, пришли без слов: note из списка.)' : want.voice &amp;&amp; x.can.voice ? '(Он просит голосовое. Поставь voice true, в text — что скажешь вслух.)' : ''; if (please &amp;&amp; h.length) h.at(-1).content += '\n' + please;
-89:     let d = await Mind.decide(env, s, x, h);
-90:     if (please &amp;&amp; d &amp;&amp; (Mind.CANT.test(d.text) || !d.text)) { d = await Mind.decide(env, s, x, [...h.slice(0, -1), { role: 'user', content: h.at(-1).content + '\n(Не отказывайся: ты это умеешь. Просто скажи что-нибудь живое.)' }]); if (d &amp;&amp; Mind.CANT.test(d.text)) { d.text = ''; d.note = 'dance'; } }
-91:     if (d &amp;&amp; want.note &amp;&amp; x.can.talk &amp;&amp; d.text &amp;&amp; d.note !== 'dance') { d.note = 'talk'; d.do = 'reply'; } if (d &amp;&amp; want.voice &amp;&amp; !want.note &amp;&amp; x.can.voice &amp;&amp; d.text) { d.voice = true; d.do = 'reply'; }
-92:     /* Ответил слово в слово как раньше: просим ещё раз, а если опять — молчим */
-93:     const same = t =&gt; { const n = v =&gt; v.toLowerCase().replace(/[^a-zа-яё0-9]/gi, ''); return n(t).length &gt; 7 &amp;&amp; own.slice(-10).some(o =&gt; n(o) === n(t)); };
-94:     if (d?.text &amp;&amp; same(d.text)) { d = await Mind.decide(env, s, x, [...h.slice(0, -1), { role: 'user', content: h.at(-1).content + '\n(Ты уже говорил точно такую фразу. Ответь по-другому.)' }]); if (d?.text &amp;&amp; same(d.text)) { d.text = ''; if (!d.react &amp;&amp; !d.note &amp;&amp; !d.sticker) d.do = 'silent'; } }
-95:     await commit?.();
-96:     if (!d) { await log(env, 'reply', { ok: 0, ms: Date.now() - t0, info: await Mind.rest(env, s) ? 'ИИ не ответил' : 'кончился лимит ИИ на сегодня' }); return await get(env, 'soulout:' + uid) === String(day()) ? null : (await put(env, 'soulout:' + uid, String(day())), S.text($t('Я сегодня наболтался и почти догорел. Давай завтра!'))); }
-97:     /* Поддержка: пересылаем только то, что человек сам попросил передать, обоим администраторам. ИИ сказал «передал», но не передал — передаём за него */
-98:     if (!d.help &amp;&amp; /(?:передал|отправил|переслал|передам)[^.!?]{0,40}(?:команд|поддержк|разработ|админ)/i.test(d.text)) d.help = q.replace(/\[голосовое\] /g, '').slice(0, 900);
-99:     if (d.help) { const files = got.flatMap(({ m }) =&gt; m.photo ? [['photo', m.photo.at(-1).file_id]] : ['video', 'voice', 'document', 'video_note', 'animation'].filter(k =&gt; m[k]).map(k =&gt; [k, m[k].file_id])), f = got.at(-1).m.from, r = await toHuman(env, { id: uid, first_name: f.first_name || F.me?.first_name || '', username: f.username || null }, d.help, 'soul', files); d.text = r.ok ? $t('Передал команде вместе с твоим именем. Ответят прямо сюда, в этот чат.') : r.error; d.do = 'reply'; d.voice = false; d.note = null; d.link = null; d.sticker = null; await log(env, 'help', { ok: r.ok, info: r.error }); }
-100:     const done = await act(env, s, S, d, { x, F, acts, want, uid, q, last: got.at(-1).m.message_id, place: d.place || C.place }); await env.DB.prepare("INSERT INTO pulse(k,t,n) VALUES('soul',?1,1) ON CONFLICT(k,t) DO UPDATE SET n=n+1").bind(day()).run();
-101:     await env.DB.prepare('UPDATE soulone SET acts=?1, feel=CASE WHEN ?2 IS NULL THEN feel ELSE ?2 END WHERE uid=?3').bind(JSON.stringify([...acts, ...done.acts].slice(-20)), d.feel &amp;&amp; d.feel !== 'calm' ? d.feel + '|' + now : null, uid).run();
-102:     await log(env, done.acts.length ? done.acts.map(a =&gt; a.split(':')[0]).join('+') : 'silent', { by: d.by, ms: Date.now() - t0, ok: !done.err, info: done.err });
-103:     if (d.feel) await Mood.feel(env, d.feel).catch(() =&gt; {}); if (d.forget.length) await Mem.unlearn(env, uid, d.forget, C.have); if (d.mem.length) await Mem.learn(env, uid, d.mem, 'chat', C.have); if (d.remind) await plan(env, uid, d.remind, x.off);
-104:     if (!one.met &amp;&amp; done.acts.length) { await env.DB.prepare('UPDATE soulone SET met=?2 WHERE uid=?1').bind(uid, now).run(); await S.text($t('Кстати, я сказочный огонёк, а думать мне помогает ИИ 🔥 Важное о тебе я запоминаю, чтобы не переспрашивать. Напиши «забудь меня», и сотру всё. Коды и пароли мне не пиши.')); }
-105:   });
-106: }
-107: /* Решение → действия. Здесь последнее слово за программой: нельзя сейчас стикер — значит, его не будет */
-108: async function act(env, s, S, d, { x, F, acts, want, uid, q, last, place }) {
-109:   const out = [], ub = env.USERBOT &amp;&amp; F &amp;&amp; (await env.DB.prepare('SELECT ub_on FROM users WHERE id=?').bind(s.uid).first())?.ub_on, asked = /\?\s*$/.test(q), can = Mind.allow(acts, want); let err = null, text = Mind.shape(d.text), had = text.l.join('').length &gt; 0;
-110:   if (d.do === 'silent' &amp;&amp; !(asked &amp;&amp; had)) return { acts: out }; const react = d.react &amp;&amp; can.react ? d.react : null, only = d.do === 'react' &amp;&amp; !asked; if (only &amp;&amp; (react &amp;&amp; ub || !had)) had = false;
-111:   if (ub) { const u = ubCall(env, s.uid, 'soul', { peer: uid, mid: last, react, pick: !had &amp;&amp; !!d.sticker }).catch(() =&gt; ({ fail: 'ub' })), r = await Promise.race([u, new Promise(r =&gt; setTimeout(r, env.FAST ? 50 : 8000))]); if (react &amp;&amp; r?.did) out.push('r'); else if (r?.fail) err = 'юзербот: ' + r.fail; }
-112:   const url = d.link ? await linkOf(env, d.link) : null, joined = text.l.join('\n'), short = joined.length &lt;= 420 &amp;&amp; !text.card; let sent = false;
-113:   if (had &amp;&amp; d.note === 'talk' &amp;&amp; x.can.talk &amp;&amp; short) { await S.typing('record_video_note'); const r = await S.talking(joined, place); if (r.ok) { out.push('n:' + place); sent = true; } else err = 'кружок: ' + r.description; }
-114:   else if (had &amp;&amp; d.voice &amp;&amp; x.can.voice &amp;&amp; short) { await S.typing('record_voice'); const r = await S.voice(joined); if (r.ok) { out.push('v'); sent = true; } else err = 'голос: ' + r.description; }
-115:   if (sent &amp;&amp; url) await S.text($t('Держи:'), url);
-116:   if (had &amp;&amp; !sent) { if (text.card) { const r = await S.card(joined, url); if (r.ok) out.push('t'); else err = r.description; } else for (const [i, l] of text.l.entries()) { if (i || l.length &gt; 60) await S.typing(); await sleep(env, Math.min(3200, 350 + l.length * 28)); const r = await S.text(l, i === text.l.length - 1 ? url : null); if (!r.ok) { err = r.description; break; } if (!i) out.push('t'); } }
-117:   if (d.note &amp;&amp; d.note !== 'talk' &amp;&amp; x.can.note) { const r = await S.mute(d.note); if (r.ok) out.push('n:' + d.note); else err = 'кружок: ' + r.description; }
-118:   else if (d.sticker &amp;&amp; can.sticker &amp;&amp; Mind.fresh(acts, d.sticker) &amp;&amp; !(asked &amp;&amp; !had) &amp;&amp; d.feel !== 'care') { const r = await S.sticker(d.sticker).catch(() =&gt; ({ ok: false })); if (r.ok) out.push('s:' + d.sticker); }
-119:   return { acts: out, err };
-120: }
-121: async function linkOf(env, k) {
-122:   const { botInfo, appUrl } = await import('./bot.js'), b = await botInfo(env), go = { app: '', invite: 'invite', gifts: 'gifts', awards: 'awards', tree: 'tree', year: 'year', remind: 'remind', shield: 'shield', biz: 'biz', ub: 'ub', help: 'ai' };
-123:   if (k in go) return appUrl(b, go[k]); if (k === 'channel') { const { channel } = await import('./channel.js'); return (await channel(env)).link; } if (k === 'stickers') { const st = JSON.parse(await get(env, 'moodstk') || '{}'); return st.name ? 'https://t.me/addstickers/' + st.name : null; } return k === 'code' ? env.PUBLIC_URL + '/code.html' : null;
-124: }
-125: /* Серийчик пишет первым: обещанное напоминание, «как прошло?», круглый огонёк, Новый год. Возвращает, получилось ли */
-126: export async function begin(env, uid, kind, why) {
-127:   const s = await soul(env), c = s.uid &amp;&amp; await env.DB.prepare('SELECT * FROM biz WHERE uid=? AND enabled=1 ORDER BY updated DESC LIMIT 1').bind(s.uid).first(), one = await row(env, uid), t0 = Date.now(); if (!s.on || !c || !one || !JSON.parse(c.rights || '{}').can_reply || await banned(env, uid)) return { drop: true };
-128:   const code = await langOf(env, uid) || 'ru'; return speak(code, async () =&gt; {
-129:     const { x, F } = await context(env, s, uid, why, code, one), { h } = await history(env, uid), tail = h.slice(-6).map(m =&gt; (m.role === 'user' ? 'Он: ' : 'Ты: ') + m.content.slice(0, 200)).join('\n'), a = await Mind.write(env, s, x, `Сейчас ты пишешь этому человеку сам. Повод: ${why}\n${tail ? 'Конец прошлого разговора:\n' + tail + '\n' : ''}Напиши одно короткое сообщение (1–2 предложения) по этому поводу, живо и по-своему, без извинений и без просьбы ответить.`); const raw = a &amp;&amp; Mind.shape(a.t).l.join('\n').slice(0, 500) || (kind === 'remind' ? $t`Ты просил напомнить: ${why.replace(/^.*?«|»[^»]*$/g, '')}` : null); if (!raw) return { ok: false };
-130:     const S = sender(env, c, uid, F.names); let ok = false, err = null; await env.DB.prepare('UPDATE soulone SET wrote=? WHERE uid=?').bind(Date.now(), uid).run();
-131:     /* Бот от имени аккаунта может писать только в чаты, где человек писал за последние сутки. Старше — только обещанное, через вход в аккаунт */
-132:     if (Date.now() - one.seen &lt; 23.5 * 36e5) { const r = await S.text(raw); ok = r.ok; err = r.description; }
-133:     else if ((kind === 'remind' || kind === 'ask') &amp;&amp; env.USERBOT) { const r = await ubCall(env, s.uid, 'soul', { peer: uid, say: Mem.fill(raw, F.names) }).catch(e =&gt; ({ fail: e.message })); ok = !!r.did; err = r.fail; if (ok) await keep(env, uid, r.mid || -Date.now(), 1, raw); } else return { drop: true };
-134:     await log(env, 'first:' + kind, { by: a?.by, ms: Date.now() - t0, ok, info: err }); return { ok };
-135:   });
-136: }
-137: /* Ответ команды человеку, который написал в поддержку через Серийчика */
-138: export async function team(env, uid, text) {
-139:   const s = await soul(env), c = s.uid &amp;&amp; await env.DB.prepare('SELECT * FROM biz WHERE uid=? AND enabled=1 ORDER BY updated DESC LIMIT 1').bind(s.uid).first(); if (!c) return false; const code = await langOf(env, uid) || 'ru';
-140:   return speak(code, async () =&gt; { const t = $t('Ответ команды Seriychik') + ':\n\n' + text; await env.DB.prepare('UPDATE soulone SET wrote=? WHERE uid=?').bind(Date.now(), uid).run(); let ok = (await sender(env, c, uid).text(t)).ok; if (!ok &amp;&amp; env.USERBOT) { const r = await ubCall(env, s.uid, 'soul', { peer: uid, say: t }).catch(() =&gt; ({})); ok = !!r.did; if (ok) await keep(env, uid, r.mid || -Date.now(), 1, t); } await log(env, 'team', { ok }); return ok; });
-141: }
-142: /* Чужой аккаунт так не привязать: ссылку получает владелец, открывает её сам аккаунт Серийчика, действует час и один раз */
-143: export async function bind(env, me, code, bot) {
-144:   const s = await soul(env); if (!s.code || s.code !== code || Date.now() - s.codeTs &gt; 36e5) return say(env, me.id, $t('Ссылка не подошла или устарела. Возьмите новую в админке.'));
-145:   if (isAdmin(env, me.id)) return say(env, me.id, $t('Это ваш личный аккаунт. Откройте ссылку с аккаунта Серийчика.'));
-146:   if (await env.DB.prepare("SELECT 1 x FROM flames WHERE (a=?1 OR b=?1) AND status='active' LIMIT 1").bind(me.id).first()) return say(env, me.id, $t('У этого аккаунта горит огонёк, значит, им пользуется человек. Нужен отдельный аккаунт.'));
-147:   await save(env, { ...s, uid: me.id, name: me.first_name, username: me.username || null, code: null, on: true }); await env.DB.prepare('UPDATE users SET remind=0, notify=0, nomail=1 WHERE id=?').bind(me.id).run();
-148:   await say(env, me.id, $t`&lt;b&gt;Аккаунт Серийчика привязан&lt;/b&gt; 🔥\n\nОстался один шаг, здесь, в этом аккаунте:\n1. Telegram → «Настройки» → «Автоматизация чатов»\n2. Вставьте &lt;code&gt;@${esc(bot)}&lt;/code&gt;\n3. Доступ: все личные чаты\n4. Разрешите отвечать на сообщения и отмечать их прочитанными\n\nПосле этого Серийчик начнёт отвечать сам.`);
-149:   return say(env, Number(env.ADMIN_ID), $t`Аккаунт Серийчика привязан: &lt;b&gt;${esc(me.first_name)}&lt;/b&gt;${me.username ? ' @' + esc(me.username) : ''}`);
-150: }
-151: export const forget = env =&gt; env.DB.batch([['DELETE FROM soulmsg WHERE ts&lt;?', Mem.KEEP], ['DELETE FROM soullog WHERE ts&lt;?', 14 * 864e5], ['DELETE FROM soultask WHERE done=1 AND at&lt;?', 14 * 864e5]].map(([q, t]) =&gt; env.DB.prepare(q).bind(Date.now() - t)));
-152: /* Человек удаляет аккаунт в приложении: память Серийчика о нём уходит тоже */
-153: export const TABLES = ['soulmsg', 'soulone', 'soulmem', 'soultask'];
-154: /* Админка, только владелец. Ключ обратно не показываем, переписку и память людей тоже */
-155: export async function admin(env, me, post, bot) {
-156:   if (!isOwner(env, me.id)) return { error: $t('Нет такого адреса.'), s: 404 }; let s = await soul(env), extra = {};
-157:   if (post) {
-158:     const { op } = post, set = async x =&gt; { s = { ...s, ...x }; await save(env, s); };
-159:     if (op === 'link') { await set({ code: rid(20), codeTs: Date.now() }); extra.link = `https://t.me/${bot}?start=soul_${s.code}`; }
-160:     else if (['on', 'voice', 'first', 'bio'].includes(op)) await set({ [op]: post.on === true });
-161:     else if (op === 'who') { if (Studio.VOICES.includes(post.who)) await set({ who: post.who }); }
-162:     else if (op === 'cap') await set({ cap: [0, 5, 15].includes(post.cap) ? post.cap : 0 });
-163:     else if (op === 'about') await set({ about: String(post.about || '').trim().slice(0, 1500) });
-164:     else if (op === 'drop') { await set({ uid: null, name: null, username: null, on: false, code: null }); await env.DB.batch(TABLES.map(x =&gt; env.DB.prepare('DELETE FROM ' + x))); }
-165:     else if (op === 'free') { await set({ by: null, model: null }); await env.DB.prepare("DELETE FROM meta WHERE k IN ('soulkey','soulerr')").run(); }
-166:     else if (op === 'key') { const by = post.by, key = String(post.key || '').trim(); if (!Object.hasOwn(AIS, by) || key.length &lt; 15 || key.length &gt; 400 || /\s/.test(key)) return { error: $t('Вставьте ключ целиком.') }; const r = await models(by, key); if (r.error) return r; if (!r.list.length) return { error: $t('Ключ принят, но моделей для разговора у него нет.') }; await put(env, 'soulkey', await lock(env, { by, key })); await set({ by, model: r.list.includes(s.model) ? s.model : null }); await put(env, 'soulerr', ''); extra.models = r.list; }
-167:     else if (op === 'models' || op === 'model') { const k = await unlock(env, await get(env, 'soulkey') || ''); if (!k || k.by !== s.by) return { error: $t('Сначала вставьте ключ.') }; const r = await models(k.by, k.key); if (r.error) return r; if (op === 'model') { if (!r.list.includes(post.model)) return { error: $t('Такой модели нет в списке.') }; await set({ model: post.model }); await put(env, 'soulerr', ''); } extra.models = r.list; }
-168:     else if (op === 'try') { const q = String(post.q || '').trim().slice(0, 500); if (!q) return { error: $t('Напишите что-нибудь Серийчику.') }; const h = (Array.isArray(post.h) ? post.h : []).slice(-10).filter(x =&gt; x &amp;&amp; typeof x.t === 'string' &amp;&amp; x.t).map(x =&gt; ({ role: x.r === 'u' ? 'user' : 'assistant', content: x.t.slice(0, 500) })); while (h[0]?.role === 'assistant') h.shift();
-169:       const { x, F } = await context(env, s, me.id, q, 'ru', await row(env, me.id)), d = await Mind.decide(env, s, x, [...h, { role: 'user', content: q }]); if (!d) return { error: $t('ИИ сейчас не отвечает. Попробуйте ещё раз.') }; const o = Mind.shape(d.text); Object.assign(extra, { say: d.do === 'silent' ? '' : Mem.fill(o.l.join('\n').replace(/^#+ /gm, '').replace(/\*\*/g, ''), F.names), mood: d.sticker, react: d.react, voice: d.voice, note: d.note, silent: d.do === 'silent', by: d.by }); }
-170:     else return { error: $t('Нет такого адреса.') };
-171:   }
-172:   const c = s.uid ? await env.DB.prepare('SELECT enabled, rights FROM biz WHERE uid=? ORDER BY updated DESC LIMIT 1').bind(s.uid).first() : null, d0 = day() * 864e5, R = JSON.parse(c?.rights || '{}');
-173:   const n = await env.DB.prepare("SELECT (SELECT n FROM pulse WHERE k='soul' AND t=?1) today, (SELECT COUNT(*) FROM soulone WHERE met&gt;0) people, (SELECT COUNT(*) FROM soulmem) mem, (SELECT COUNT(*) FROM soultask WHERE done=0) tasks").bind(day()).first(), acts = {}; for (const r of (await env.DB.prepare('SELECT act, ok FROM soullog WHERE ts&gt;=?').bind(d0).all()).results) { for (const a of r.act.split('+')) acts[a] = (acts[a] || 0) + 1; if (!r.ok) acts.bad = (acts.bad || 0) + 1; }
-174:   const ub = s.uid ? !!(await env.DB.prepare('SELECT ub_on FROM users WHERE id=?').bind(s.uid).first())?.ub_on : false, stk = JSON.parse(await get(env, 'moodstk') || '{}'), st = JSON.parse(await get(env, 'soulstudio') || '{}');
-175:   return { ub, rich: await get(env, 'soulrichwhy') || '', stk: stk.done ? 'https://t.me/addstickers/' + stk.name : null, stkn: stk.n || 0, uid: s.uid || null, name: s.name || '', username: s.username || null, on: !!s.on, voice: s.voice !== false, who: s.who || Studio.VOICE, first: s.first !== false, bio: !!s.bio, canBio: !!R.can_edit_bio, cap: s.cap || 0, live: !!c?.enabled, reply: !!(c?.enabled &amp;&amp; R.can_reply), about: s.about || '', by: s.by || null, model: s.model || null, err: await get(env, 'soulerr') || '', ais: Object.entries(AIS).map(([k, x]) =&gt; ({ k, t: x.t })), today: n.today || 0, people: n.people, mem: n.mem, tasks: n.tasks, acts, used: Math.round(await Mind.used(env)), max: Mind.CAPS[s.cap] || Mind.CAPS[0], studio: env.STUDIO ? st.err ? 'bad' : st.ts ? 'ok' : 'new' : 'none', sterr: st.err || '', log: (await env.DB.prepare('SELECT ts,act,by,ms,ok,info FROM soullog ORDER BY id DESC LIMIT 25').all()).results, bot, ...extra };
-176: }
-177: const SKIP = /embed|audio|realtime|image|tts|transcri|instruct|search|vision-|live|veo|imagen|codex|moderation/i;
-178: async function models(by, key) {
-179:   const A = AIS[by], r = await fetch(A.u + '/models', { headers: { authorization: 'Bearer ' + key }, signal: AbortSignal.timeout(12000) }).catch(() =&gt; null);
-180:   if (!r) return { error: $t('Сервис ИИ не ответил. Попробуйте ещё раз.') }; if (!r.ok) return { error: r.status === 401 || r.status === 403 || r.status === 400 ? $t('Ключ не подошёл. Проверьте, что скопировали его целиком.') : $t`Сервис ИИ ответил ошибкой ${r.status}.` };
-181:   const d = await r.json().catch(() =&gt; ({})); return { list: [...new Set((d.data || []).map(x =&gt; String(x.id).replace(/^models\//, '')))].filter(x =&gt; A.re.test(x) &amp;&amp; !SKIP.test(x)).sort().slice(0, 80) };
-182: }</pre>
+28: /* Сколько ещё ждать, пока владелец пишет сам. Долгая тишина (две программы болтают друг с другом) сюда не относится: там отвечать не надо */
+29: export async function paused(env, uid) { const n = ((await row(env, uid))?.hush || 0) - Date.now(); return n &gt; 0 &amp;&amp; n &lt;= PAUSE ? n : 0; }
+30: export const lastMine = async (env, uid) =&gt; (await env.DB.prepare('SELECT MAX(ts) n FROM soulmsg WHERE uid=? AND me=1').bind(uid).first())?.n || 0;
+31: /* Автоматизацию могли переподключить, и номер подключения сменился: берём то, что работает сейчас */
+32: const linkNow = (env, uid) =&gt; env.DB.prepare('SELECT * FROM biz WHERE uid=? AND enabled=1 ORDER BY updated DESC LIMIT 1').bind(uid).first();
+33: export async function talk(env, s, c, m) {
+34:   const uid = m.chat.id; if (uid &lt;= 0 || uid === 777000 || m.from.is_bot || uid === c.uid || await banned(env, uid)) return; /* служебный чат Telegram с кодами входа не читаем никогда */
+35:   if (m.from.id === c.uid) { const o = await row(env, uid); if (Date.now() - (o?.wrote || 0) &lt; 9e4) return; /* это его же напоминание, отправленное через вход */
+36:     /* Владелец сам пишет с этого аккаунта: ИИ ждёт две минуты после его последнего слова, а потом отвечает на то, что осталось без ответа (soultalk.js) */
+37:     await env.DB.prepare('INSERT INTO soulone(uid,hush) VALUES(?1,?2) ON CONFLICT(uid) DO UPDATE SET hush=?2').bind(uid, Date.now() + PAUSE).run(); if (m.text &amp;&amp; !SECRET.test(m.text)) await keep(env, uid, m.message_id, 1, m.text.slice(0, 800)); return; }
+38:   if (!s.on || !JSON.parse(c.rights || '{}').can_reply) return;
+39:   if (env.TALK) return env.TALK.get(env.TALK.idFromName('u' + uid)).fetch('https://talk/', { method: 'POST', body: JSON.stringify({ uid, cid: c.id, m }) });
+40:   return handle(env, uid, c.id, [m]);
+41: }
+42: /* Отправка: всё, что уходит человеку, идёт отсюда. raw — текст с метками вместо имён: в таком виде он остаётся в памяти разговора */
+43: function sender(env, c, uid, names = {}) {
+44:   const B = { business_connection_id: c.id, chat_id: uid }, note = async (r, raw) =&gt; { if (r.ok) await keep(env, uid, r.result?.message_id || -Date.now(), 1, raw); return r; };
+45:   return { B, typing: (action = 'typing') =&gt; tg(env, 'sendChatAction', { ...B, action }).catch(() =&gt; {}),
+46:     text: async (raw, url) =&gt; note(await tg(env, 'sendMessage', { ...B, text: Mem.fill(raw, names) + (url ? '\n' + url : ''), ...(url ? {} : { link_preview_options: { is_disabled: true } }) }), raw),
+47:     /* Оформленный ответ Telegram пускает только с аккаунта с Premium. Без него тот же текст уходит обычным видом, а пробуем снова через 6 часов */
+48:     card: async (raw, url) =&gt; {
+49:       const d = Mind.dress(Mem.fill(raw, names) + (url ? '\n' + url : '')); let r = null; if (Date.now() - (Number(await get(env, 'soulrich')) || 0) &gt; 6 * 36e5) { r = await tg(env, 'sendRichMessage', { ...B, rich_message: { html: d.html } }); if (!r.ok) { await put(env, 'soulrich', String(Date.now())); await put(env, 'soulrichwhy', String(r.description || '').slice(0, 160)); } else if (await get(env, 'soulrichwhy')) await put(env, 'soulrichwhy', ''); }
+50:       return note(r?.ok ? r : await tg(env, 'sendMessage', { ...B, text: d.plain, parse_mode: 'HTML', link_preview_options: { is_disabled: true } }), raw);
+51:     },
+52:     voice: async raw =&gt; note(await Studio.voice(env, B, Mem.fill(raw, names)), '(сказал голосом) ' + raw), talking: async (raw, scene) =&gt; note(await Studio.talking(env, B, Mem.fill(raw, names), scene), '(сказал в кружочке) ' + raw), mute: async k =&gt; note(await Studio.mute(env, B, k), `(прислал кружочек, где ${Studio.NOTES[k]})`),
+53:     sticker: async k =&gt; { const st = JSON.parse(await get(env, 'moodstk') || '{}'), i = MOODS.findIndex(x =&gt; x[0] === k); if (!st.name || i &lt; 0) return { ok: false }; const f = (await tg(env, 'getStickerSet', { name: st.name })).result?.stickers?.[i]?.file_id; return f ? note(await tg(env, 'sendSticker', { ...B, sticker: f }), `(прислал стикер ${MOODS[i][1]})`) : { ok: false }; } };
+54: }
+55: /* История для ИИ: реплики подряд склеены, большие паузы видны */
+56: async function history(env, uid) {
+57:   const rows = (await env.DB.prepare('SELECT me, data, ts FROM soulmsg WHERE uid=? AND ts&gt;? ORDER BY id DESC LIMIT ?').bind(uid, Date.now() - Mem.KEEP, LAST).all()).results.reverse(), h = [], own = []; let was = 0;
+58:   /* Как именно он ответил (голос, кружок, стикер), пишем не в его реплики, а перед следующим сообщением человека: из своих реплик ИИ копирует пометки в ответ */
+59:   let how = ''; for (const r of rows) { const raw = (await unlock(env, r.data))?.t; if (!raw) continue; const role = r.me ? 'assistant' : 'user', gap = was &amp;&amp; r.ts - was &gt; 5 * 36e5 ? `прошло ${Math.round((r.ts - was) / 36e5)} ч` : '', z = h.at(-1); was = r.ts; let x = raw;
+60:     if (r.me) { const m = /^\((сказал голосом|сказал в кружочке|прислал [^()\n]*)\)\s*/.exec(raw); if (m) how = m[1]; x = raw.replace(Mind.NOTE, '').trim(); own.push(x || raw); if (!x) continue; } else { const s = [how &amp;&amp; 'перед этим ты ' + how, gap].filter(Boolean).join(', '); how = ''; if (s) x = `(${s}) ` + raw; }
+61:     if (z?.role === role) z.content += '\n' + x; else h.push({ role, content: x }); } while (h[0]?.role === 'assistant') h.shift(); return { h, own };
+62: }
+63: const offset = (tz, now = Date.now()) =&gt; { try { const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: tz, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric' }).formatToParts(now).map(x =&gt; [x.type, +x.value])); return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute) - Math.floor(now / 6e4) * 6e4; } catch { return 3 * 36e5; } };
+64: /* Всё, что Серийчик знает к этой минуте об одном человеке и о своём сервисе */
+65: export async function context(env, s, uid, q, code, one) {
+66:   const F = await Mem.flames(env, uid), have = await Mem.all(env, uid), all = /помни(?:шь|те)|знаешь обо мне|знаешь про меня|remember|weißt du noch|souviens/i.test(q), [mem, K, mood] = [all ? have.slice(0, 60) : await Mem.recall(env, uid, q, have), await Mind.knowledge(env, q, F), await Mood.mood(env)];
+67:   const want = Mind.wants(q), acts = JSON.parse(one?.acts || '[]'), ru = code === 'ru', studio = ru &amp;&amp; s.voice !== false &amp;&amp; await Studio.alive(env), can = Mind.allow(acts, want), off = offset(F.me?.tz || 'Europe/Moscow'), place = Studio.pick(acts, new Date(Date.now() + off).getUTCHours(), Math.floor(Date.now() / 24e5) + Math.abs(uid) % 7);
+68:   return { F, have, acts, want, place, x: { code, place: Studio.PLACES[place], about: s.about, mood: Mood.line(mood, one?.feel), bond: Mem.bond(one)[1], mem: Mem.lines(mem), flames: F.text, hint: Mem.mentioned(F, q).join(', '), K: K.text, risky: K.risky, safe: K.safe, off, can: { ...can, voice: can.voice &amp;&amp; studio, talk: can.talk &amp;&amp; studio } } };
+69: }
+70: /* Ответ одному человеку на всё, что он успел написать. commit вызывается прямо перед отправкой: после него повтора не будет, поэтому дважды одно и то же не уйдёт */
+71: export async function handle(env, uid, cid, ms, commit = null) {
+72:   const t0 = Date.now(), s = await soul(env), c = await linkNow(env, s.uid), rights = JSON.parse(c?.rights || '{}'); if (!s.on || !c?.enabled || c.uid !== s.uid || !rights.can_reply) return commit?.();
+73:   const code = await langOf(env, uid) || guess(ms.at(-1).from?.language_code);
+74:   return speak(code, async () =&gt; {
+75:     const S0 = sender(env, c, uid), one0 = await row(env, uid), quiet = one0?.hush &gt; Date.now(), rest = await Mind.rest(env, s) &amp;&amp; !quiet, got = [];
+76:     for (const m of ms) {
+77:       if (SECRET.test(m.text || m.caption || '')) { await commit?.(); await S0.text($t('Ой, похоже на код или пароль. Такое никому не присылай, даже мне. Лучше удали это сообщение.')); await log(env, 'secret'); continue; }
+78:       const t = await perceive(env, m, rest); if (!t) continue; const n = await keep(env, uid, m.message_id, 0, t); if (n || commit) got.push({ m, t });
+79:     }
+80:     if (!got.length) return commit?.(); const q = got.map(x =&gt; x.t).join('\n'), now = Date.now();
+81:     const one = await env.DB.prepare('INSERT INTO soulone(uid,day,n,first,seen,total,days) VALUES(?1,?2,1,?3,?3,?4,1) ON CONFLICT(uid) DO UPDATE SET n=CASE WHEN day=?2 THEN n+1 ELSE 1 END, days=days+CASE WHEN day=?2 AND days&gt;0 THEN 0 ELSE 1 END, day=?2, first=CASE WHEN first=0 THEN ?3 ELSE first END, seen=?3, total=total+?4 RETURNING *').bind(uid, day(), now, got.length).first();
+82:     if (quiet) { await commit?.(); return; }
+83:     if (CRISIS.test(q)) { await commit?.(); await log(env, 'care'); return S0.text($t('Мне очень жаль, что тебе так тяжело, и хорошо, что ты это написал. Я всего лишь огонёк, за меня отвечает ИИ, и живого человека не заменю. Пожалуйста, прямо сейчас позвони или напиши тому, кому доверяешь. Если тебе грозит опасность, звони 112.')); }
+84:     if (FORGET.test(q)) { await commit?.(); await Mem.wipe(env, uid); await log(env, 'forget'); return tg(env, 'sendMessage', { ...S0.B, text: $t('Готово: я всё о тебе забыл, и наш разговор тоже. Можем познакомиться заново.') }); }
+85:     if (HUSH.test(q)) await env.DB.prepare('UPDATE soulone SET auto=0 WHERE uid=?').bind(uid).run(); else if (OPEN.test(q)) await env.DB.prepare('UPDATE soulone SET auto=1 WHERE uid=?').bind(uid).run();
+86:     if (one.n &gt; ONE_DAY) { await commit?.(); return one.n === ONE_DAY + 1 ? S0.text($t('Я сегодня наболтался и почти догорел. Давай завтра!')) : null; }
+87:     /* Похоже на переписку двух программ: больше 25 сообщений за 5 минут. Замолкаем на 20 минут */
+88:     if ((await env.DB.prepare('SELECT COUNT(*) n FROM soulmsg WHERE uid=? AND me=0 AND ts&gt;?').bind(uid, now - 3e5).first()).n &gt; 25) { await commit?.(); await env.DB.prepare('UPDATE soulone SET hush=? WHERE uid=?').bind(now + 12e5, uid).run(); return log(env, 'loop', { ok: 0 }); }
+89:     if (((await env.DB.prepare("SELECT n FROM pulse WHERE k='soul' AND t=?").bind(day()).first())?.n || 0) &gt;= ALL_DAY) return commit?.();
+90:     if (rights.can_read_messages) await tg(env, 'readBusinessMessage', { ...S0.B, message_id: got.at(-1).m.message_id });
+91:     const C = await context(env, s, uid, q, code, one), { x, F, acts, want } = C, S = sender(env, c, uid, F.names), { h, own } = await history(env, uid); if (/\?|^\[голос/.test(q) || q.length &gt; 25) await S.typing();
+92:     /* Прямую просьбу о кружочке или голосовом выполняем, а не обсуждаем */
+93:     const please = want.note ? x.can.talk ? '(Он просит кружочек. Запиши: note "talk", в text — живые слова в камеру, 1–3 предложения.)' : '(Он просит кружочек. Говорящий сейчас не получится, пришли без слов: note из списка.)' : want.voice &amp;&amp; x.can.voice ? '(Он просит голосовое. Поставь voice true, в text — что скажешь вслух.)' : ''; if (please &amp;&amp; h.length) h.at(-1).content += '\n' + please;
+94:     /* Первое сообщение от него — одно и короткое, без правил и вступлений */
+95:     if (!one.met &amp;&amp; h.length) h.at(-1).content += '\n(Вы только познакомились. Ответь одним коротким сообщением, одной-двумя фразами, по сути. Не рассказывай о себе и ничего не объясняй.)';
+96:     let d = await Mind.decide(env, s, x, h);
+97:     /* Молчать можно только на «ок», «ахах» и смайлик. На всё остальное человек ждёт ответа */
+98:     const tiny = one.met &amp;&amp; Mind.tiny(q); if (d &amp;&amp; !tiny &amp;&amp; !d.text &amp;&amp; !d.note &amp;&amp; !d.help) d = await Mind.decide(env, s, x, [...h.slice(0, -1), { role: 'user', content: h.at(-1).content + '\n(Не молчи: ответь ему текстом, коротко.)' }]) || d; if (d &amp;&amp; !tiny &amp;&amp; d.text) d.do = 'reply'; if (d &amp;&amp; tiny &amp;&amp; d.do === 'silent') { d.do = 'react'; d.text = ''; d.react ||= '❤'; }
+99:     if (please &amp;&amp; d &amp;&amp; (Mind.CANT.test(d.text) || !d.text)) { d = await Mind.decide(env, s, x, [...h.slice(0, -1), { role: 'user', content: h.at(-1).content + '\n(Не отказывайся: ты это умеешь. Просто скажи что-нибудь живое.)' }]); if (d &amp;&amp; Mind.CANT.test(d.text)) { d.text = ''; d.note = 'dance'; } }
+100:     if (d &amp;&amp; want.note &amp;&amp; x.can.talk &amp;&amp; d.text &amp;&amp; d.note !== 'dance') { d.note = 'talk'; d.do = 'reply'; } if (d &amp;&amp; want.voice &amp;&amp; !want.note &amp;&amp; x.can.voice &amp;&amp; d.text) { d.voice = true; d.do = 'reply'; }
+101:     /* Ответил слово в слово как раньше: просим ещё раз, а если опять — молчим */
+102:     const same = t =&gt; { const n = v =&gt; v.toLowerCase().replace(/[^a-zа-яё0-9]/gi, ''); return n(t).length &gt; 7 &amp;&amp; own.slice(-10).some(o =&gt; n(o) === n(t)); };
+103:     if (d?.text &amp;&amp; same(d.text)) { d = await Mind.decide(env, s, x, [...h.slice(0, -1), { role: 'user', content: h.at(-1).content + '\n(Ты уже говорил точно такую фразу. Ответь по-другому.)' }]); if (d?.text &amp;&amp; same(d.text)) { d.text = ''; if (!d.react &amp;&amp; !d.note &amp;&amp; !d.sticker) d.do = 'silent'; } }
+104:     await commit?.();
+105:     if (!d) { await log(env, 'reply', { ok: 0, ms: Date.now() - t0, info: await Mind.rest(env, s) ? 'ИИ не ответил' : 'кончился лимит ИИ на сегодня' }); return await get(env, 'soulout:' + uid) === String(day()) ? null : (await put(env, 'soulout:' + uid, String(day())), S.text($t('Я сегодня наболтался и почти догорел. Давай завтра!'))); }
+106:     /* Поддержка: пересылаем только то, что человек сам попросил передать, обоим администраторам. ИИ сказал «передал», но не передал — передаём за него */
+107:     if (!d.help &amp;&amp; /(?:передал|отправил|переслал|передам)[^.!?]{0,40}(?:команд|поддержк|разработ|админ)/i.test(d.text)) d.help = q.replace(/\[голосовое\] /g, '').slice(0, 900);
+108:     if (d.help) { const files = got.flatMap(({ m }) =&gt; m.photo ? [['photo', m.photo.at(-1).file_id]] : ['video', 'voice', 'document', 'video_note', 'animation'].filter(k =&gt; m[k]).map(k =&gt; [k, m[k].file_id])), f = got.at(-1).m.from, r = await toHuman(env, { id: uid, first_name: f.first_name || F.me?.first_name || '', username: f.username || null }, d.help, 'soul', files); d.text = r.ok ? $t('Передал команде вместе с твоим именем. Ответят прямо сюда, в этот чат.') : r.error; d.do = 'reply'; d.voice = false; d.note = null; d.link = null; d.sticker = null; await log(env, 'help', { ok: r.ok, info: r.error }); }
+109:     /* То, что он персонаж с ИИ, человек узнаёт сразу, но одной фразой в том же сообщении */
+110:     const loud = d.voice || d.note === 'talk' || !!d.help; if (!one.met &amp;&amp; !loud &amp;&amp; d.text &amp;&amp; !/(?:^|[^а-яёa-z])(?:ИИ|AI|KI|IA)(?![а-яёa-z])/i.test(d.text)) { d.text = d.text.trim().replace(/\n{2,}/g, '\n').replace(/([а-яёa-z0-9}])$/i, '$1.') + ' ' + $t('Думать мне, кстати, помогает ИИ 🔥'); d.sticker = null; }
+111:     const go = S =&gt; act(env, s, S, d, { x, F, acts, want, uid, q, last: got.at(-1).m.message_id, place: d.place || C.place }); let done = await go(S);
+112:     /* Подключение сменилось прямо во время ответа: ждём новое до минуты и отправляем туда */
+113:     for (let i = 0; i &lt; 6 &amp;&amp; !done.acts.length &amp;&amp; /CONNECTION/.test(done.err || ''); i++) { await sleep(env, 1e4); const n = await linkNow(env, s.uid); if (n &amp;&amp; n.id !== c.id) { done = await go(sender(env, n, uid, F.names)); break; } } await env.DB.prepare("INSERT INTO pulse(k,t,n) VALUES('soul',?1,1) ON CONFLICT(k,t) DO UPDATE SET n=n+1").bind(day()).run();
+114:     await env.DB.prepare('UPDATE soulone SET acts=?1, feel=CASE WHEN ?2 IS NULL THEN feel ELSE ?2 END WHERE uid=?3').bind(JSON.stringify([...acts, ...done.acts].slice(-20)), d.feel &amp;&amp; d.feel !== 'calm' ? d.feel + '|' + now : null, uid).run();
+115:     await log(env, done.acts.length ? done.acts.map(a =&gt; a.split(':')[0]).join('+') : 'silent', { by: d.by, ms: Date.now() - t0, ok: !done.err, info: done.err });
+116:     if (d.feel) await Mood.feel(env, d.feel).catch(() =&gt; {}); if (d.forget.length) await Mem.unlearn(env, uid, d.forget, C.have); if (d.mem.length) await Mem.learn(env, uid, d.mem, 'chat', C.have); if (d.remind) await plan(env, uid, d.remind, x.off);
+117:     if (!one.met &amp;&amp; !loud &amp;&amp; done.acts.length) await env.DB.prepare('UPDATE soulone SET met=?2 WHERE uid=?1').bind(uid, now).run();
+118:   });
+119: }
+120: /* Решение → действия. Здесь последнее слово за программой: нельзя сейчас стикер — значит, его не будет */
+121: async function act(env, s, S, d, { x, F, acts, want, uid, q, last, place }) {
+122:   const out = [], ub = env.USERBOT &amp;&amp; F &amp;&amp; (await env.DB.prepare('SELECT ub_on FROM users WHERE id=?').bind(s.uid).first())?.ub_on, asked = /\?\s*$/.test(q), can = Mind.allow(acts, want); let err = null, text = Mind.shape(d.text), had = text.l.join('').length &gt; 0;
+123:   if (d.do === 'silent' &amp;&amp; !(asked &amp;&amp; had)) return { acts: out }; const react = d.react &amp;&amp; can.react ? d.react : null, only = d.do === 'react' &amp;&amp; !asked; if (only &amp;&amp; (react &amp;&amp; ub || !had)) had = false;
+124:   if (ub) { const u = ubCall(env, s.uid, 'soul', { peer: uid, mid: last, react, pick: !had &amp;&amp; !!d.sticker }).catch(() =&gt; ({ fail: 'ub' })), r = await Promise.race([u, new Promise(r =&gt; setTimeout(r, env.FAST ? 50 : 8000))]); if (react &amp;&amp; r?.did) out.push('r'); else if (r?.fail) err = 'юзербот: ' + r.fail; }
+125:   const url = d.link ? await linkOf(env, d.link) : null, joined = text.l.join('\n'), short = joined.length &lt;= 420 &amp;&amp; !text.card; let sent = false;
+126:   if (had &amp;&amp; d.note === 'talk' &amp;&amp; x.can.talk &amp;&amp; short) { await S.typing('record_video_note'); const r = await S.talking(joined, place); if (r.ok) { out.push('n:' + place); sent = true; } else err = 'кружок: ' + r.description; }
+127:   else if (had &amp;&amp; d.voice &amp;&amp; x.can.voice &amp;&amp; short) { await S.typing('record_voice'); const r = await S.voice(joined); if (r.ok) { out.push('v'); sent = true; } else err = 'голос: ' + r.description; }
+128:   if (sent &amp;&amp; url) await S.text($t('Держи:'), url);
+129:   if (had &amp;&amp; !sent) { if (text.card) { const r = await S.card(joined, url); if (r.ok) out.push('t'); else err = r.description; } else for (const [i, l] of text.l.entries()) { if (i || l.length &gt; 60) await S.typing(); await sleep(env, Math.min(3200, 350 + l.length * 28)); const r = await S.text(l, i === text.l.length - 1 ? url : null); if (!r.ok) { err = r.description; break; } if (!i) out.push('t'); } }
+130:   if (d.note &amp;&amp; d.note !== 'talk' &amp;&amp; x.can.note) { const r = await S.mute(d.note); if (r.ok) out.push('n:' + d.note); else err = 'кружок: ' + r.description; }
+131:   else if (d.sticker &amp;&amp; can.sticker &amp;&amp; Mind.fresh(acts, d.sticker) &amp;&amp; !(asked &amp;&amp; !had) &amp;&amp; d.feel !== 'care') { const r = await S.sticker(d.sticker).catch(() =&gt; ({ ok: false })); if (r.ok) out.push('s:' + d.sticker); }
+132:   return { acts: out, err };
+133: }
+134: async function linkOf(env, k) {
+135:   const { botInfo, appUrl } = await import('./bot.js'), b = await botInfo(env), go = { app: '', invite: 'invite', gifts: 'gifts', awards: 'awards', tree: 'tree', year: 'year', remind: 'remind', shield: 'shield', biz: 'biz', ub: 'ub', help: 'ai' };
+136:   if (k in go) return appUrl(b, go[k]); if (k === 'channel') { const { channel } = await import('./channel.js'); return (await channel(env)).link; } if (k === 'stickers') { const st = JSON.parse(await get(env, 'moodstk') || '{}'); return st.name ? 'https://t.me/addstickers/' + st.name : null; } return k === 'code' ? env.PUBLIC_URL + '/code.html' : null;
+137: }
+138: /* Серийчик пишет первым: обещанное напоминание, «как прошло?», круглый огонёк, Новый год. Возвращает, получилось ли */
+139: export async function begin(env, uid, kind, why) {
+140:   const s = await soul(env), c = s.uid &amp;&amp; await env.DB.prepare('SELECT * FROM biz WHERE uid=? AND enabled=1 ORDER BY updated DESC LIMIT 1').bind(s.uid).first(), one = await row(env, uid), t0 = Date.now(); if (!s.on || !c || !one || !JSON.parse(c.rights || '{}').can_reply || await banned(env, uid)) return { drop: true };
+141:   const code = await langOf(env, uid) || 'ru'; return speak(code, async () =&gt; {
+142:     const { x, F } = await context(env, s, uid, why, code, one), { h } = await history(env, uid), tail = h.slice(-6).map(m =&gt; (m.role === 'user' ? 'Он: ' : 'Ты: ') + m.content.slice(0, 200)).join('\n'), a = await Mind.write(env, s, x, `Сейчас ты пишешь этому человеку сам. Повод: ${why}\n${tail ? 'Конец прошлого разговора:\n' + tail + '\n' : ''}Напиши одно короткое сообщение (1–2 предложения) по этому поводу, живо и по-своему, без извинений и без просьбы ответить.`); const raw = a &amp;&amp; Mind.shape(a.t).l.join('\n').slice(0, 500) || (kind === 'remind' ? $t`Ты просил напомнить: ${why.replace(/^.*?«|»[^»]*$/g, '')}` : null); if (!raw) return { ok: false };
+143:     const S = sender(env, c, uid, F.names); let ok = false, err = null; await env.DB.prepare('UPDATE soulone SET wrote=? WHERE uid=?').bind(Date.now(), uid).run();
+144:     /* Бот от имени аккаунта может писать только в чаты, где человек писал за последние сутки. Старше — только обещанное, через вход в аккаунт */
+145:     if (Date.now() - one.seen &lt; 23.5 * 36e5) { const r = await S.text(raw); ok = r.ok; err = r.description; }
+146:     else if ((kind === 'remind' || kind === 'ask') &amp;&amp; env.USERBOT) { const r = await ubCall(env, s.uid, 'soul', { peer: uid, say: Mem.fill(raw, F.names) }).catch(e =&gt; ({ fail: e.message })); ok = !!r.did; err = r.fail; if (ok) await keep(env, uid, r.mid || -Date.now(), 1, raw); } else return { drop: true };
+147:     await log(env, 'first:' + kind, { by: a?.by, ms: Date.now() - t0, ok, info: err }); return { ok };
+148:   });
+149: }
+150: /* Ответ команды человеку, который написал в поддержку через Серийчика */
+151: export async function team(env, uid, text) {
+152:   const s = await soul(env), c = s.uid &amp;&amp; await env.DB.prepare('SELECT * FROM biz WHERE uid=? AND enabled=1 ORDER BY updated DESC LIMIT 1').bind(s.uid).first(); if (!c) return false; const code = await langOf(env, uid) || 'ru';
+153:   return speak(code, async () =&gt; { const t = $t('Ответ команды Seriychik') + ':\n\n' + text; await env.DB.prepare('UPDATE soulone SET wrote=? WHERE uid=?').bind(Date.now(), uid).run(); let ok = (await sender(env, c, uid).text(t)).ok; if (!ok &amp;&amp; env.USERBOT) { const r = await ubCall(env, s.uid, 'soul', { peer: uid, say: t }).catch(() =&gt; ({})); ok = !!r.did; if (ok) await keep(env, uid, r.mid || -Date.now(), 1, t); } await log(env, 'team', { ok }); return ok; });
+154: }
+155: /* Чужой аккаунт так не привязать: ссылку получает владелец, открывает её сам аккаунт Серийчика, действует час и один раз */
+156: export async function bind(env, me, code, bot) {
+157:   const s = await soul(env); if (!s.code || s.code !== code || Date.now() - s.codeTs &gt; 36e5) return say(env, me.id, $t('Ссылка не подошла или устарела. Возьмите новую в админке.'));
+158:   if (isAdmin(env, me.id)) return say(env, me.id, $t('Это ваш личный аккаунт. Откройте ссылку с аккаунта Серийчика.'));
+159:   if (await env.DB.prepare("SELECT 1 x FROM flames WHERE (a=?1 OR b=?1) AND status='active' LIMIT 1").bind(me.id).first()) return say(env, me.id, $t('У этого аккаунта горит огонёк, значит, им пользуется человек. Нужен отдельный аккаунт.'));
+160:   await save(env, { ...s, uid: me.id, name: me.first_name, username: me.username || null, code: null, on: true }); await env.DB.prepare('UPDATE users SET remind=0, notify=0, nomail=1 WHERE id=?').bind(me.id).run();
+161:   await say(env, me.id, $t`&lt;b&gt;Аккаунт Серийчика привязан&lt;/b&gt; 🔥\n\nОстался один шаг, здесь, в этом аккаунте:\n1. Telegram → «Настройки» → «Автоматизация чатов»\n2. Вставьте &lt;code&gt;@${esc(bot)}&lt;/code&gt;\n3. Доступ: все личные чаты\n4. Разрешите отвечать на сообщения и отмечать их прочитанными\n\nПосле этого Серийчик начнёт отвечать сам.`);
+162:   return say(env, Number(env.ADMIN_ID), $t`Аккаунт Серийчика привязан: &lt;b&gt;${esc(me.first_name)}&lt;/b&gt;${me.username ? ' @' + esc(me.username) : ''}`);
+163: }
+164: export const forget = env =&gt; env.DB.batch([['DELETE FROM soulmsg WHERE ts&lt;?', Mem.KEEP], ['DELETE FROM soullog WHERE ts&lt;?', 14 * 864e5], ['DELETE FROM soultask WHERE done=1 AND at&lt;?', 14 * 864e5]].map(([q, t]) =&gt; env.DB.prepare(q).bind(Date.now() - t)));
+165: /* Человек удаляет аккаунт в приложении: память Серийчика о нём уходит тоже */
+166: export const TABLES = ['soulmsg', 'soulone', 'soulmem', 'soultask'];
+167: /* Админка, только владелец. Ключ обратно не показываем, переписку и память людей тоже */
+168: export async function admin(env, me, post, bot) {
+169:   if (!isOwner(env, me.id)) return { error: $t('Нет такого адреса.'), s: 404 }; let s = await soul(env), extra = {};
+170:   if (post) {
+171:     const { op } = post, set = async x =&gt; { s = { ...s, ...x }; await save(env, s); };
+172:     if (op === 'link') { await set({ code: rid(20), codeTs: Date.now() }); extra.link = `https://t.me/${bot}?start=soul_${s.code}`; }
+173:     else if (['on', 'voice', 'first', 'bio'].includes(op)) await set({ [op]: post.on === true });
+174:     else if (op === 'who') { if (Studio.VOICES.includes(post.who)) await set({ who: post.who }); }
+175:     else if (op === 'cap') await set({ cap: [0, 5, 15].includes(post.cap) ? post.cap : 0 });
+176:     else if (op === 'about') await set({ about: String(post.about || '').trim().slice(0, 1500) });
+177:     else if (op === 'drop') { await set({ uid: null, name: null, username: null, on: false, code: null }); await env.DB.batch(TABLES.map(x =&gt; env.DB.prepare('DELETE FROM ' + x))); }
+178:     else if (op === 'free') { await set({ by: null, model: null }); await env.DB.prepare("DELETE FROM meta WHERE k IN ('soulkey','soulerr')").run(); }
+179:     else if (op === 'key') { const by = post.by, key = String(post.key || '').trim(); if (!Object.hasOwn(AIS, by) || key.length &lt; 15 || key.length &gt; 400 || /\s/.test(key)) return { error: $t('Вставьте ключ целиком.') }; const r = await models(by, key); if (r.error) return r; if (!r.list.length) return { error: $t('Ключ принят, но моделей для разговора у него нет.') }; await put(env, 'soulkey', await lock(env, { by, key })); await set({ by, model: r.list.includes(s.model) ? s.model : null }); await put(env, 'soulerr', ''); extra.models = r.list; }
+180:     else if (op === 'models' || op === 'model') { const k = await unlock(env, await get(env, 'soulkey') || ''); if (!k || k.by !== s.by) return { error: $t('Сначала вставьте ключ.') }; const r = await models(k.by, k.key); if (r.error) return r; if (op === 'model') { if (!r.list.includes(post.model)) return { error: $t('Такой модели нет в списке.') }; await set({ model: post.model }); await put(env, 'soulerr', ''); } extra.models = r.list; }
+181:     else if (op === 'try') { const q = String(post.q || '').trim().slice(0, 500); if (!q) return { error: $t('Напишите что-нибудь Серийчику.') }; const h = (Array.isArray(post.h) ? post.h : []).slice(-10).filter(x =&gt; x &amp;&amp; typeof x.t === 'string' &amp;&amp; x.t).map(x =&gt; ({ role: x.r === 'u' ? 'user' : 'assistant', content: x.t.slice(0, 500) })); while (h[0]?.role === 'assistant') h.shift();
+182:       const { x, F } = await context(env, s, me.id, q, 'ru', await row(env, me.id)), d = await Mind.decide(env, s, x, [...h, { role: 'user', content: q }]); if (!d) return { error: $t('ИИ сейчас не отвечает. Попробуйте ещё раз.') }; const o = Mind.shape(d.text); Object.assign(extra, { say: d.do === 'silent' ? '' : Mem.fill(o.l.join('\n').replace(/^#+ /gm, '').replace(/\*\*/g, ''), F.names), mood: d.sticker, react: d.react, voice: d.voice, note: d.note, silent: d.do === 'silent', by: d.by }); }
+183:     else return { error: $t('Нет такого адреса.') };
+184:   }
+185:   const c = s.uid ? await env.DB.prepare('SELECT enabled, rights FROM biz WHERE uid=? ORDER BY updated DESC LIMIT 1').bind(s.uid).first() : null, d0 = day() * 864e5, R = JSON.parse(c?.rights || '{}');
+186:   const n = await env.DB.prepare("SELECT (SELECT n FROM pulse WHERE k='soul' AND t=?1) today, (SELECT COUNT(*) FROM soulone WHERE met&gt;0) people, (SELECT COUNT(*) FROM soulmem) mem, (SELECT COUNT(*) FROM soultask WHERE done=0) tasks").bind(day()).first(), acts = {}; for (const r of (await env.DB.prepare('SELECT act, ok FROM soullog WHERE ts&gt;=?').bind(d0).all()).results) { for (const a of r.act.split('+')) acts[a] = (acts[a] || 0) + 1; if (!r.ok) acts.bad = (acts.bad || 0) + 1; }
+187:   const ub = s.uid ? !!(await env.DB.prepare('SELECT ub_on FROM users WHERE id=?').bind(s.uid).first())?.ub_on : false, stk = JSON.parse(await get(env, 'moodstk') || '{}'), st = JSON.parse(await get(env, 'soulstudio') || '{}');
+188:   return { ub, rich: await get(env, 'soulrichwhy') || '', stk: stk.done ? 'https://t.me/addstickers/' + stk.name : null, stkn: stk.n || 0, uid: s.uid || null, name: s.name || '', username: s.username || null, on: !!s.on, voice: s.voice !== false, who: s.who || Studio.VOICE, first: s.first !== false, bio: !!s.bio, canBio: !!R.can_edit_bio, cap: s.cap || 0, live: !!c?.enabled, reply: !!(c?.enabled &amp;&amp; R.can_reply), about: s.about || '', by: s.by || null, model: s.model || null, err: await get(env, 'soulerr') || '', ais: Object.entries(AIS).map(([k, x]) =&gt; ({ k, t: x.t })), today: n.today || 0, people: n.people, mem: n.mem, tasks: n.tasks, acts, used: Math.round(await Mind.used(env)), max: Mind.CAPS[s.cap] || Mind.CAPS[0], studio: env.STUDIO ? st.err ? 'bad' : st.ts ? 'ok' : 'new' : 'none', sterr: st.err || '', log: (await env.DB.prepare('SELECT ts,act,by,ms,ok,info FROM soullog ORDER BY id DESC LIMIT 25').all()).results, bot, ...extra };
+189: }
+190: const SKIP = /embed|audio|realtime|image|tts|transcri|instruct|search|vision-|live|veo|imagen|codex|moderation/i;
+191: async function models(by, key) {
+192:   const A = AIS[by], r = await fetch(A.u + '/models', { headers: { authorization: 'Bearer ' + key }, signal: AbortSignal.timeout(12000) }).catch(() =&gt; null);
+193:   if (!r) return { error: $t('Сервис ИИ не ответил. Попробуйте ещё раз.') }; if (!r.ok) return { error: r.status === 401 || r.status === 403 || r.status === 400 ? $t('Ключ не подошёл. Проверьте, что скопировали его целиком.') : $t`Сервис ИИ ответил ошибкой ${r.status}.` };
+194:   const d = await r.json().catch(() =&gt; ({})); return { list: [...new Set((d.data || []).map(x =&gt; String(x.id).replace(/^models\//, '')))].filter(x =&gt; A.re.test(x) &amp;&amp; !SKIP.test(x)).sort().slice(0, 80) };
+195: }</pre>
 <h2 id="src/soulmem.js">src/soulmem.js</h2>
 <p>Что Серийчик помнит о человеке, чего не помнит никогда и как всё стереть. <a href="https://raw.githubusercontent.com/broot-ai/-flamiqBot/main/src/soulmem.js">Этот же файл на GitHub</a></p>
 <pre>1: /* Память Серийчика о людях. У каждого своя карточка, ключ — Telegram ID. Записи одного человека никогда не попадают в разговор с другим: все запросы идут с uid=?.

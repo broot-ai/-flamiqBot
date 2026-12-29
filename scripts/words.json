@@ -4052,5 +4052,9 @@
 "Голос": ["Voice","Stimme","Voix"],
 "Нажмите, чтобы послушать и выбрать": ["Tap to listen and choose","Tippen zum Anhören und Auswählen","Touchez pour écouter et choisir"],
 "Значок в админке": ["Admin icon","Symbol im Adminbereich","Icône dans l’admin"],
-"Картинка больше не закрывает строки в админке": ["The picture no longer covers rows in the admin panel","Das Bild verdeckt keine Zeilen im Adminbereich mehr","L’image ne couvre plus les lignes dans l’admin"]
+"Картинка больше не закрывает строки в админке": ["The picture no longer covers rows in the admin panel","Das Bild verdeckt keine Zeilen im Adminbereich mehr","L’image ne couvre plus les lignes dans l’admin"],
+"Думать мне, кстати, помогает ИИ 🔥": ["By the way, an AI helps me think 🔥","Übrigens hilft mir eine KI beim Denken 🔥","Au fait, une IA m’aide à réfléchir 🔥"],
+"Серийчик отвечает спокойнее": ["Seriychik replies more calmly","Seriychik antwortet ruhiger","Seriychik répond plus calmement"],
+"Знакомится одним коротким сообщением, без длинных правил": ["Introduces himself in one short message, without long rules","Stellt sich mit einer kurzen Nachricht vor, ohne lange Regeln","Se présente en un court message, sans longues règles"],
+"Не оставляет без ответа, если автоматизацию переподключили": ["No longer misses messages when automation is reconnected","Übersieht keine Nachrichten mehr, wenn die Automatisierung neu verbunden wird","Ne manque plus de messages quand l’automatisation est reconnectée"]
 }
