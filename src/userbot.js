@@ -22,13 +22,14 @@ export const isAdmin = (env, uid) => isOwner(env, uid) || String(env.ADMINS || '
 /* api_id и api_hash приложения: владелец вводит один раз, дальше они общие для всех */
 const boxKey = async env => crypto.subtle.importKey('raw', await hmac(env.BOT_TOKEN, 'flamiq-userbot-v1'), 'AES-GCM', false, ['encrypt', 'decrypt']);
 const b64 = u => { let s = ''; for (let i = 0; i < u.length; i += 8192) s += String.fromCharCode(...u.subarray(i, i + 8192)); return btoa(s); }, unb64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+export async function lock(env, x) { const iv = crypto.getRandomValues(new Uint8Array(12)); return b64(iv) + '.' + b64(new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await boxKey(env), new TextEncoder().encode(JSON.stringify(x))))); }
+export async function unlock(env, s) { try { const [iv, d] = String(s).split('.').map(unb64); return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, await boxKey(env), d))); } catch { return null; } }
 export async function saveApi(env, api) {
-  const iv = crypto.getRandomValues(new Uint8Array(12)), d = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await boxKey(env), new TextEncoder().encode(JSON.stringify(api))));
-  await env.DB.prepare("INSERT INTO meta(k,v) VALUES('api',?1) ON CONFLICT(k) DO UPDATE SET v=?1").bind(b64(iv) + '.' + b64(d)).run();
+  await env.DB.prepare("INSERT INTO meta(k,v) VALUES('api',?1) ON CONFLICT(k) DO UPDATE SET v=?1").bind(await lock(env, api)).run();
 }
 export async function getApi(env) {
   const r = await env.DB.prepare("SELECT v FROM meta WHERE k='api'").first(); if (!r) return null;
-  try { const [iv, d] = r.v.split('.').map(unb64); return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, await boxKey(env), d))); } catch { return null; }
+  return unlock(env, r.v);
 }
 export const ubCall = async (env, uid, op, data = {}) => (await env.USERBOT.get(env.USERBOT.idFromName(String(uid))).fetch('https://ub/', { method: 'POST', body: JSON.stringify({ uid, op, ...data }) })).json();
 

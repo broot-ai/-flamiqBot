@@ -3,6 +3,7 @@ import { alive as voiceAlive, lane as voiceLane } from './voice.js';
 import { L as $t, lang, guess, speak } from './lang.js';
 import { hookSecret, same, esc } from './tg.js';
 import { cron, bySlug } from './engine.js';
+import { forget } from './soul.js';
 import { ensureSetup, onUpdate, botInfo, meta, profileUrl } from './bot.js';
 import { api } from './api.js';
 import { ensurePack } from './emoji.js';
@@ -93,6 +94,7 @@ export default {
     await news(env).catch(e => console.warn('news', e.message));
     await draw(env).catch(e => console.warn('raffle', e.message));
     await loadNext(env).catch(e => console.warn('shop', e.message));
+    if (min % 10 === 0) await forget(env).catch(e => console.warn('soul', e.message));
     await probe(env).catch(e => console.warn('ai', e.message));
     if (min % 5 === 0) await cron(env);
   }

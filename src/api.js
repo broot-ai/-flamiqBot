@@ -24,7 +24,7 @@ import * as Year from './year.js';
 import * as L from './live.js';
 import * as Grow from './grow.js';
 import { okNum } from '../public/nums.js';
-import { noteOn, setNote, storied } from './storied.js'; import * as YearUse from './yearuse.js';
+import { noteOn, setNote, storied } from './storied.js'; import * as YearUse from './yearuse.js'; import * as Soul from './soul.js';
 import { tree, trees, moveToy, treeUrl, takeOff, toyGiver, spot } from './tree.js';
 import { gate, channel, channelAdmin } from './channel.js';
 import { flamesMsg, appUrl, profileUrl, botInfo, inviteUrl, shareUrl, checkin, menuFor } from './bot.js';
@@ -123,6 +123,7 @@ export async function api(env, req, url, later = p => p) {
     if (!post) return json(await Give.list(env)); const x = await read(8192); if (x.op === 'card') { const r = await Give.card(env, me, x.code); return r.error ? bad(r.error) : json(r); }
     const r = x.op === 'make' ? await Give.make(env, me, x) : x.op === 'off' ? (await Give.drop(env, x.code), {}) : { error: $t('Нет такого адреса.') }; return r.error ? bad(r.error) : json({ ...r, ...await Give.list(env) });
   }
+  if (path === 'admin/soul') { const r = await Soul.admin(env, me, post ? await read() : null, (await botInfo(env)).username); return r.error ? bad(r.error, r.s) : json(r); }
   if (path.startsWith('admin/toys')) {
     if (!isOwner(env, me.id)) return bad($t('Нет такого адреса.'), 404);
     if (post) { const x = await read(), f = { set: (e, x) => (Goods.isBill(x.id) ? Goods.setPrice : Toys.isBill(x.id) ? Toys.setPrice : Shop.setToy)(e, x), add: Shop.addToy, del: (e, x) => Shop.dropToy(e, x.id) }[path.slice(11)]; if (!f) return bad($t('Нет такого адреса.'), 404); const r = await f(env, x); if (r?.error) return bad(r.error); }
@@ -348,7 +349,7 @@ export async function api(env, req, url, later = p => p) {
         if (f.status === 'active') await E.endFlame(env, f, me.id);
         await env.DB.batch(['DELETE FROM activity WHERE flame=?', 'DELETE FROM counts WHERE flame=?', 'DELETE FROM events WHERE flame=?', 'DELETE FROM flames WHERE id=?'].map(s => env.DB.prepare(s).bind(f.id)));
       }
-      await env.DB.batch(['DELETE FROM awards WHERE uid=?', 'DELETE FROM yearuse WHERE uid=?', 'DELETE FROM city_pass WHERE uid=?', 'DELETE FROM city_goods WHERE uid=?', 'DELETE FROM city_gifts WHERE uid=?', 'DELETE FROM unlocks WHERE uid=?', 'DELETE FROM invsent WHERE uid=?', 'DELETE FROM invopen WHERE uid=?1 OR peer=?1', 'DELETE FROM bios WHERE uid=?1 OR peer=?1', 'DELETE FROM refs WHERE uid=?1 OR by=?1', 'DELETE FROM points WHERE uid=?', 'DELETE FROM acts WHERE uid=?', "UPDATE gifts SET text='' WHERE uid=?", 'DELETE FROM cards WHERE uid=?', 'DELETE FROM city WHERE uid=?', 'DELETE FROM toys WHERE uid=?', 'DELETE FROM aiday WHERE uid=?', 'DELETE FROM asks WHERE uid=?', 'DELETE FROM toygifts WHERE uid=?1 OR fo=?1', 'DELETE FROM biz WHERE uid=?', "DELETE FROM sent WHERE uid=? AND k NOT LIKE 'login:%' AND k NOT LIKE 'resend:%' AND k NOT LIKE 'qr:%' AND k NOT LIKE 'pair:%'", 'DELETE FROM users WHERE id=?'].map(s => env.DB.prepare(s).bind(me.id)));
+      await env.DB.batch(['DELETE FROM soulmsg WHERE uid=?', 'DELETE FROM soulone WHERE uid=?', 'DELETE FROM awards WHERE uid=?', 'DELETE FROM yearuse WHERE uid=?', 'DELETE FROM city_pass WHERE uid=?', 'DELETE FROM city_goods WHERE uid=?', 'DELETE FROM city_gifts WHERE uid=?', 'DELETE FROM unlocks WHERE uid=?', 'DELETE FROM invsent WHERE uid=?', 'DELETE FROM invopen WHERE uid=?1 OR peer=?1', 'DELETE FROM bios WHERE uid=?1 OR peer=?1', 'DELETE FROM refs WHERE uid=?1 OR by=?1', 'DELETE FROM points WHERE uid=?', 'DELETE FROM acts WHERE uid=?', "UPDATE gifts SET text='' WHERE uid=?", 'DELETE FROM cards WHERE uid=?', 'DELETE FROM city WHERE uid=?', 'DELETE FROM toys WHERE uid=?', 'DELETE FROM aiday WHERE uid=?', 'DELETE FROM asks WHERE uid=?', 'DELETE FROM toygifts WHERE uid=?1 OR fo=?1', 'DELETE FROM biz WHERE uid=?', "DELETE FROM sent WHERE uid=? AND k NOT LIKE 'login:%' AND k NOT LIKE 'resend:%' AND k NOT LIKE 'qr:%' AND k NOT LIKE 'pair:%'", 'DELETE FROM users WHERE id=?'].map(s => env.DB.prepare(s).bind(me.id)));
       return json({ ok: true });
     }
   }

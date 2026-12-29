@@ -2,7 +2,7 @@
    Запуск: node scripts/code.mjs. Тест следит, чтобы страница совпадала с кодом */
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 const R = new URL('../', import.meta.url), rd = f => readFileSync(new URL(f, R), 'utf8'), h = s => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'), RAW = 'https://raw.githubusercontent.com/broot-ai/-flamiqBot/main/';
-const FULL = [['src/guard.js', 'Замок и ластик: какие запросы к Telegram разрешены, что стирается из ответа'], ['src/userbot.js', 'Вход в аккаунт, сеанс, шифрование, проверка чатов'], ['src/year.js', '«Итоги года» и список близких'], ['src/commands.js', 'Команды с точкой'], ['src/points.js', 'Счётчики сообщений по видам'], ['src/engine.js', 'Огоньки и запись отметок в базу'], ['src/admin.js', 'Админка: что видит владелец'], ['src/live.js', 'Описание профиля, поздравления, эмодзи-статус']];
+const FULL = [['src/guard.js', 'Замок и ластик: какие запросы к Telegram разрешены, что стирается из ответа'], ['src/userbot.js', 'Вход в аккаунт, сеанс, шифрование, проверка чатов'], ['src/year.js', '«Итоги года» и список близких'], ['src/commands.js', 'Команды с точкой'], ['src/points.js', 'Счётчики сообщений по видам'], ['src/soul.js', 'Аккаунт Серийчика: с кем он говорит, что помнит и когда забывает'], ['src/engine.js', 'Огоньки и запись отметок в базу'], ['src/admin.js', 'Админка: что видит владелец'], ['src/live.js', 'Описание профиля, поздравления, эмодзи-статус']];
 export function page() {
   const all = readdirSync(new URL('src', R)).filter(f => f.endsWith('.js')).map(f => 'src/' + f), sql = readdirSync(new URL('migrations', R)).filter(f => f.endsWith('.sql')).sort().map(f => 'migrations/' + f), rest = [...all.filter(f => !FULL.some(x => x[0] === f)), 'wrangler.jsonc', 'test/flow.test.mjs'], a = f => `<li><a href="${RAW + f}">${f}</a></li>`;
   const code = (f, d) => `<h2 id="${f}">${f}</h2>\n<p>${d}. <a href="${RAW + f}">Этот же файл на GitHub</a></p>\n<pre>${h(rd(f).replace(/\n$/, '')).split('\n').map((l, i) => `${i + 1}: ${l}`).join('\n')}</pre>`;
@@ -14,6 +14,7 @@ export function page() {
 <h2>Как это устроено</h2>
 <ul>
 <li>Вход в аккаунт работает на сервере Cloudflare, у каждого человека свой Durable Object. Сеанс хранится зашифрованным (AES-GCM), ключ получается из секрета BOT_TOKEN. Секрет есть у владельца.</li>
+<li>Исключение одно: аккаунт самого Серийчика. Кто пишет ему, разговаривает с ИИ. Этот разговор хранится сутки зашифрованным (src/soul.js). Чаты людей между собой туда не попадают.</li>
 <li>Telegram отдаёт сообщения на сервер вместе с текстом. Все запросы идут через guard() в src/guard.js: он пропускает только запросы из списков ALLOWED и READ, а wipe() стирает текст и вложения из ответа до того, как его получит остальной код.</li>
 <li>Базу описывают миграции в конце страницы.</li>
 <li>Чего код доказать не может: владелец сервера технически способен его изменить, а совпадение этой страницы с работающим сервером снаружи не проверить.</li>

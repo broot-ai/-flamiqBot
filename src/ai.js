@@ -7,7 +7,7 @@ import en from './lang/en.js'; import de from './lang/de.js'; import fr from './
 import { say, app, esc, tg } from './tg.js';
 import { isAdmin } from './userbot.js';
 import * as E from './engine.js';
-const MODEL = ['@cf/google/gemma-4-26b-a4b-it', '@cf/qwen/qwen3-30b-a3b-fp8'], COST = { [MODEL[0]]: [9091, 27273], [MODEL[1]]: [4625, 30475] }, EMB = '@cf/baai/bge-m3';
+export const MODEL = ['@cf/google/gemma-4-26b-a4b-it', '@cf/qwen/qwen3-30b-a3b-fp8'], COST = { [MODEL[0]]: [9091, 27273], [MODEL[1]]: [4625, 30475] }, EMB = '@cf/baai/bge-m3';
 /* Бесплатно в сутки 10 000 нейронов на весь аккаунт. Остановимся раньше: дальше отвечают готовые ответы, счёт не придёт */
 const DAY_CAP = 9200, ONE_CAP = 60, IDS = Object.keys(KB), dayUtc = (now = Date.now()) => Math.floor(now / 864e5);
 const norm = s => String(s || '').toLowerCase().replace(/ё/g, 'е').replace(/[^a-zа-яäöüßàâçéèêëîïôûùœ0-9]+/g, ' ').trim(), words = s => norm(s).split(' ').filter(w => w.length > 2 && !/^(что|как|это|мне|меня|мой|моя|мои|для|или|если|где|есть|the|and|can|how|wie|ist|das|les|est|que)$/.test(w)).map(w => w.slice(0, 5));
@@ -21,7 +21,7 @@ async function vectors(env) {
   if (VEC) return VEC; const T = IDS.map(id => `${KB[id].t} ${KB[id].k} ${KB[id].a}`.slice(0, 700)), h = hash(EMB + T.join('|')), old = await env.DB.prepare("SELECT v FROM meta WHERE k='ai:vec'").first(); try { const j = JSON.parse(old?.v || '{}'); if (j.h === h) return VEC = j.v.map(s => unit([...Buffer.from(s, 'base64')].map(x => x > 127 ? x - 256 : x))); } catch {}
   const v = []; for (let i = 0; i < T.length; i += 20) v.push(...await embed(env, T.slice(i, i + 20))); await env.DB.prepare("INSERT INTO meta(k,v) VALUES('ai:vec',?1) ON CONFLICT(k) DO UPDATE SET v=?1").bind(JSON.stringify({ h, v: v.map(a => { const m = Math.max(...a.map(Math.abs)); return Buffer.from(Int8Array.from(a, x => Math.round(x / m * 127)).buffer).toString('base64'); }) })).run(); return VEC = v;
 }
-const spend = (env, n) => env.DB.prepare("INSERT INTO pulse(k,t,n) VALUES('ai',?1,?2) ON CONFLICT(k,t) DO UPDATE SET n=n+?2").bind(dayUtc(), Math.ceil(n)).run(), tally = (env, k) => env.DB.prepare('INSERT INTO pulse(k,t,n) VALUES(?1,?2,1) ON CONFLICT(k,t) DO UPDATE SET n=n+1').bind(k, dayUtc()).run();
+export const spend = (env, n) => env.DB.prepare("INSERT INTO pulse(k,t,n) VALUES('ai',?1,?2) ON CONFLICT(k,t) DO UPDATE SET n=n+?2").bind(dayUtc(), Math.ceil(n)).run(), tally = (env, k) => env.DB.prepare('INSERT INTO pulse(k,t,n) VALUES(?1,?2,1) ON CONFLICT(k,t) DO UPDATE SET n=n+1').bind(k, dayUtc()).run();
 async function may(env, uid) {
   if (!env.AI) return false; const [a, b] = await Promise.all([env.DB.prepare("SELECT n FROM pulse WHERE k='ai' AND t=?").bind(dayUtc()).first(), env.DB.prepare('INSERT INTO aiday(uid,day,n) VALUES(?1,?2,1) ON CONFLICT(uid,day) DO UPDATE SET n=n+1 RETURNING n').bind(uid, dayUtc()).first()]); return (a?.n || 0) < DAY_CAP && (b?.n || 0) <= ONE_CAP;
 }
@@ -53,7 +53,7 @@ function parse(s) { s = String(s || '').replace(/<think>[\s\S]*?<\/think>/g, '')
 const LINK = /(?:https?:\/\/|www\.|t\.me\/|tg:\/\/)\S+|\b[\w-]+\.(?:com|ru|net|org|me|io|dev|app|xyz|info)\b\S*/gi, PROMISE = /100\s?%|гарантир|невозможно|абсолютно безопас|полностью безопас|никто не (?:увидит|сможет)|guarante|impossible|completely safe|garanti|unmöglich|völlig sicher/i;
 export const tidy = s => String(s).replace(LINK, '').replace(/^#+\s*/gm, '').replace(/^\s*[-*]\s+/gm, '• ').replace(/[ \t]+/g, ' ').replace(/\n{3,}/g, '\n\n').trim().slice(0, 1400);
 const RISK = /безопас|небезоп|опасно|взлом|украд|развод|скам|мошен|довер|шпион|следит|читает|читаете|прочита|подслуш|перепис|приватн|видн[оы].{0,20}сообщ|сообщ.{0,20}вид|safe|secur|privacy|scam|hack|read my|sicher|lesen|sécuri|lire mes/i;
-const SECRET = /^\D{0,24}\d[\d\s-]{3,8}\d\D{0,6}$|(?:код|пароль|password|code|passwort)\s*[:—-]?\s*\d{4,8}|\b(?:\d[ -]?){13,19}\b/i;
+export const SECRET = /^\D{0,24}\d[\d\s-]{3,8}\d\D{0,6}$|(?:код|пароль|password|code|passwort)\s*[:—-]?\s*\d{4,8}|\b(?:\d[ -]?){13,19}\b/i;
 const btn = id => { const [t, k, v] = BTN[id]; return { t: $T(t), k, v }; };
 function pack(id, text, by, set) {
   const x = KB[id], b = x.b.map(btn); let m; if (set === 'remind_on') b.unshift(btn('remind1')); if (set === 'remind_off') b.unshift(btn('remind0')); if (set === 'notify_on') b.unshift(btn('notify1')); if (set === 'notify_off') b.unshift(btn('notify0')); if ((m = /^hour:(\d{1,2})$/.exec(set || '')) && +m[1] < 24) b.unshift({ t: $t`Напоминать в ${m[1].padStart(2, '0')}:00`, k: 'd', v: { remind: true, remind_hour: +m[1] } });

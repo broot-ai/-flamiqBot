@@ -1,5 +1,5 @@
 import { L as $t, guess, speak, speakTo, turn, langOf } from './lang.js';
-import { eraseBot } from './guard.js';
+import { eraseBot } from './guard.js'; import * as Soul from './soul.js';
 import { refused, banned } from './ban.js';
 import { answerBio } from './live.js';
 import { quit } from './mail.js';
@@ -57,7 +57,7 @@ export async function ensureSetup(env, refresh) {
 }
 
 export async function onUpdate(env, up, later = p => p) {
-  if (up.business_message) return onBizMessage(env, up.business_message);
+  if (up.business_message) return onBizMessage(env, up.business_message, later);
   const fresh = await env.DB.prepare('INSERT OR IGNORE INTO updates(id,ts) VALUES(?,?)').bind(up.update_id, Date.now()).run();
   if (!fresh.meta.changes) return;
   try {
@@ -92,6 +92,7 @@ async function onMessage(env, m) {
   if (c === '/paysupport') return say(env, me.id, M.paySupport(env.ADMIN_ID));
   if (c === '/terms') return say(env, me.id, M.terms());
   if (await AI.fromHuman(env, m)) return;
+  if (c === '/start' && /^soul_\w{20}$/.test(arg || '')) return Soul.bind(env, me, arg.slice(5), bot);
   if (c !== '/privacy') { const g = await gate(env, me.id); if (g) return say(env, me.id, gateMsg(g, c === '/start' && /^i_\w{16}$/.test(arg || '') ? arg : '')); }
   if (c === '/start' && arg?.startsWith('i_')) return showInvite(env, me, arg.slice(2));
   if (c === '/start' && arg?.startsWith('p_')) return say(env, me.id, $t('Откройте профиль в приложении.'), [[app(env, $t('Открыть профиль'), '?p=' + encodeURIComponent(arg.slice(2)))]]);
@@ -243,7 +244,7 @@ async function onBizConn(env, c) {
   await E.syncName(env, c.user.id);
   return say(env, c.user.id, M.connected((...x) => app(env, ...x), c.rights));
 }
-async function onBizMessage(env, m) {
+async function onBizMessage(env, m, later) {
   if (m.chat?.type !== 'private' || !m.from || m.is_from_offline || m.sender_business_bot) return;
   let c = await env.DB.prepare('SELECT * FROM biz WHERE id=?').bind(m.business_connection_id).first();
   if (!c) {
@@ -253,6 +254,7 @@ async function onBizMessage(env, m) {
     c = { id: r.result.id, uid: r.result.user.id, enabled: r.result.is_enabled, rights: JSON.stringify(r.result.rights || {}) };
   }
   if (!c.enabled || await banned(env, c.uid) || (m.from.id !== c.uid && m.from.id !== m.chat.id)) return;
+  { const s = await Soul.soul(env); if (s.uid && s.uid === c.uid) return later(Soul.talk(env, s, c, m).catch(e => console.warn('soul', String(e?.message).slice(0, 120)))); } /* аккаунт самого Серийчика: с ним разговаривают, поэтому ему нужен текст. У всех остальных он стирается строкой ниже */
   eraseBot(m, m.from.id === c.uid); /* дальше текста уже нет, только своя команда вроде .огонь */
   if (m.from.id === c.uid && parse(m.text) && JSON.parse(c.rights || '{}').can_reply) await dotCommand(env, c, m);
   const f = await E.pairFlame(env, c.uid, m.chat.id);
