@@ -85,6 +85,14 @@ export async function ask(env, me, { q, topic, h }) {
   if (KB[id].fix) return canon(id); if (RISK.test(q) && id !== 'shield' && /сообщ|перепис|чита|вид|read|lesen|lire/i.test(q)) return canon('msgs'); if (PROMISE.test(text)) return canon(RISK.test(q) ? 'trust' : id); if (!text) return canon(id);
   const r = pack(id, text, 'ai', o.set); if (o.set && r.b[0]?.k === 'd') { r.text = $t('Нажмите кнопку, и я сразу это изменю.'); r.b = [r.b[0], btn('remind')]; r.p = null; } return { ...r, m: o.m };
 }
+/* Знания для аккаунта Серийчика: те же проверенные ответы, что и в приложении. fix — тема, где важно каждое слово */
+export async function know(env, q) {
+  const L = lexical(q), l = L.filter(x => x[1] > .5).slice(0, 3).map(x => x[0]); let near = [];
+  if (env.AI && words(q).length) try { const [v] = await embed(env, [q.slice(0, 400)]), V = await vectors(env); near = IDS.map((id, i) => [id, V[i].reduce((s, x, j) => s + x * v[j], 0)]).sort((a, b) => b[1] - a[1]).filter(x => x[1] > .42).slice(0, 5).map(x => x[0]); await spend(env, .2); } catch (e) { console.warn('know', String(e?.message).slice(0, 80)); }
+  const ids = [...new Set([...near.slice(0, 3), ...l, ...near])].slice(0, 6), risky = RISK.test(q); if (risky) for (const k of ['trust', 'msgs']) if (!ids.includes(k)) ids.push(k);
+  return { text: ids.filter(k => k !== 'hello').map(k => `[${KB[k].t}] ${KB[k].a}`).join('\n'), risky, safe: () => FIX[/сообщ|перепис|чита|read|lesen|lire/i.test(q) ? 'msgs' : 'trust'][lang()] || KB[/сообщ|перепис|чита/i.test(q) ? 'msgs' : 'trust'].a };
+}
+export const promises = t => PROMISE.test(t);
 /* Вопрос людям: уходит администраторам, только когда человек сам нажал «Отправить» */
 export async function toHuman(env, me, q) {
   q = String(q || '').trim().slice(0, 1000); if (q.length < 3) return { error: $t('Напишите вопрос подробнее.') }; if (SECRET.test(q)) return { error: $t('Похоже на код или пароль. Уберите его, пожалуйста.') };

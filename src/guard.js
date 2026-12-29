@@ -21,7 +21,9 @@ export const ALLOWED = {
      Сразу уходит только готовая фраза другу с огоньком: poke открыт на одно сообщение, когда человек нажал «Написать другу» или «Напомнить другу» */
   'messages.SendMessage': (r, chat, kick, poke) => r.scheduleDate > Date.now() / 1000 || poke(Number(r.peer?.userId), r.message), 'messages.DeleteScheduledMessages': 1,
   /* команда вроде .огонь превращается в ответ: правится сообщение, которое человек написал сам */
-  'messages.EditMessage': 1
+  'messages.EditMessage': 1,
+  /* только у аккаунта самого Серийчика (src/soul.js) и только в чате, где он сейчас отвечает: реакция, «в сети», «выбирает стикер». У вашего аккаунта этого сделать нельзя */
+  'messages.SendReaction': (r, chat, kick, poke, me) => me(Number(r.peer?.userId)), 'messages.SetTyping': (r, chat, kick, poke, me) => me(Number(r.peer?.userId)), 'account.UpdateStatus': (r, chat, kick, poke, me) => me(0)
 };
 /* Что можно смотреть. Эти запросы ничего не меняют */
 export const READ = {
@@ -35,9 +37,9 @@ export const READ = {
   /* папки, список устройств, включён ли облачный пароль (сам пароль Telegram не показывает) и служебное */
   'messages.GetDialogFilters': 1, 'account.GetAuthorizations': 1, 'account.GetPassword': 1, 'help.GetConfig': 1, 'updates.GetState': 1
 };
-export function may(r, chat = () => false, kick = () => false, poke = () => false) {
+export function may(r, chat = () => false, kick = () => false, poke = () => false, me = () => false) {
   const n = String(r?.className || ''), a = Object.hasOwn(ALLOWED, n) ? ALLOWED[n] : Object.hasOwn(READ, n) && READ[n];
-  return typeof a === 'function' ? !!a(r, chat, kick, poke) : !!a;
+  return typeof a === 'function' ? !!a(r, chat, kick, poke, me) : !!a;
 }
 /* ЛАСТИК. Срабатывает раньше, чем ответ Telegram увидит остальная программа.
    Остаётся только ваша собственная команда: одно слово с точкой, например .огонь */
@@ -58,11 +60,11 @@ export function wipe(r) {
   if (r?.message && typeof r.message === 'object') erase(r.message);
   return r;
 }
-/* Ставится сразу после создания подключения, до первого запроса. chat отвечает, открыт ли этот чат, kick — какой сеанс закрывают прямо сейчас, poke — какое сообщение человек отправляет кнопкой */
-export function guard(c, blocked = () => {}, chat, kick, poke) {
+/* Ставится сразу после создания подключения, до первого запроса. chat отвечает, открыт ли этот чат, kick — какой сеанс закрывают прямо сейчас, poke — какое сообщение человек отправляет кнопкой, me — открыт ли чат аккаунта Серийчика */
+export function guard(c, blocked = () => {}, chat, kick, poke, me) {
   for (const k of ['invoke', 'invokeWithSender']) {
     const go = c[k]; if (typeof go !== 'function') continue;
-    c[k] = async function (r, ...a) { if (may(r, chat, kick, poke)) return wipe(await go.call(c, r, ...a)); const n = String(r?.className); blocked(n); throw new Error('Серийчику это запрещено: ' + n); };
+    c[k] = async function (r, ...a) { if (may(r, chat, kick, poke, me)) return wipe(await go.call(c, r, ...a)); const n = String(r?.className); blocked(n); throw new Error('Серийчику это запрещено: ' + n); };
   }
   const on = c.addEventHandler; if (typeof on === 'function') c.addEventHandler = (f, ...a) => on.call(c, e => f(wipe(e)), ...a);
   return c;

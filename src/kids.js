@@ -1,5 +1,6 @@
 import { tg, say, app, dropEmojis, KIDS } from './tg.js';
 import { botInfo, meta } from './bot.js';
+import { L as $t } from './lang.js';
 import * as M from './msgs.js';
 /* Серийчики дополняют готовые наборы. Если Telegram не даёт менять старый набор, собираем для них отдельный */
 export const KID_STICKERS = [['kid', '🔥'], ['kidhi', '👋'], ['kidlove', '🥰'], ['kidparty', '🎉'], ['kidtalk', '🥺'], ['kidsad', '😢'], ['kidsleep', '😴'], ['kidgold', '💛'], ['kidred', '❤️'], ['kidpink', '🩷'], ['kidviolet', '💜'], ['kidblue', '💙'], ['kidmint', '🩵'], ['kidgreen', '💚'], ['kidburg', '🍒'], ['kidhood', '🔥']];
@@ -41,6 +42,13 @@ export async function ensureHoods(env) {
     if (!await meta(env, key)) await put(env, key, { name: `${name}_by_${bot}`, base: 0, n: 0 });
     const r = await grow(env, key, { dir: 'hood', list, type: 'custom_emoji', title: `${title} @${bot}`, ext: 'tgs' }); if (r) await r.save({ done: true });
   }
+}
+/* Эмоции Серийчика: отдельный набор, им же отвечает аккаунт Серийчика (soul.js). Порядок — порядок в наборе */
+export const MOODS = [['hi', '👋'], ['hug', '🤗'], ['lol', '😂'], ['love', '😍'], ['kiss', '😘'], ['shy', '☺️'], ['plead', '🥺'], ['wow', '😱'], ['cry', '😭'], ['angry', '😡'], ['yes', '👌'], ['no', '🙅'], ['think', '🤔'], ['cool', '😎'], ['five', '🤩'], ['hundred', '💯'], ['come', '👉'], ['dance', '🕺'], ['party', '🎉'], ['cocoa', '☕'], ['morning', '☀️'], ['sleep', '😴'], ['scared', '😨'], ['santa', '🎅']];
+export async function ensureMoods(env) {
+  if (!env.ASSETS) return; const bot = (await botInfo(env)).username; if (!bot) return; if (!await meta(env, 'moodstk')) await put(env, 'moodstk', { name: `seriychik_mood_by_${bot}`, base: 0, n: 0 });
+  const r = await grow(env, 'moodstk', { dir: 'mood', list: MOODS, type: 'regular', title: `Серийчик: эмоции @${bot}` }); if (!r) return; await r.save({ done: true });
+  await say(env, Number(env.ADMIN_ID), () => $t`<b>Новые стикеры Серийчика готовы</b> 🔥\n\nВ наборе ${MOODS.length} эмоции, все двигаются.`, [[{ text: $t('Добавить стикеры'), url: 'https://t.me/addstickers/' + r.st.name }]]);
 }
 /* Бота переименовали: заголовки наборов и имя должны совпадать с новым. Адреса наборов Telegram менять не даёт */
 export async function ensureNames(env) {
