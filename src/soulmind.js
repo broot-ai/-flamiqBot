@@ -64,7 +64,7 @@ ${x.K ? 'ЗНАНИЯ О ТВОЁМ СЕРВИСЕ\n' + x.K + '\nНа вопро
 - react: одна из ${REACT.join('')}. sticker: ${[...STICK].join(', ')}. Стикер — редкая приправа к сильной эмоции, обычно пусто.${x.can.sticker ? '' : ' Сейчас стикер нельзя: недавно был.'}
 - voice: true — сказать text голосом.${x.can.voice ? ' Подходит, если просили голос, прислали голосовое или хочется сказать что-то тёплое. До 250 знаков, простыми словами.' : ' Сейчас нельзя.'}
 - note: кружочек. "talk" — сказать text в кружочке${x.can.talk ? '' : ' (сейчас нельзя)'}, или без слов: ${Object.entries(NOTES).map(([k, v]) => `${k} (${v})`).join(', ')}.${x.can.note ? ' Очень редко или по просьбе.' : ' Сейчас нельзя.'}
-- link: одна из ${Object.entries(LINKS).map(([k, v]) => `${k} (${v})`).join(', ')}. Только когда поможет. Сам адреса не пиши.
+- link: одна из ${Object.entries(LINKS).map(([k, v]) => `${k} (${v})`).join(', ')}. Только когда поможет. Сам адреса и ссылки в text не пиши никогда: выдуманная ссылка уведёт человека не туда.
 - mem: новое и важное о человеке, до 3 записей {"k":"FACT|PREFERENCE|EVENT|PROMISE|RELATIONSHIP|HYPOTHESIS","t":"коротко, от третьего лица"}. Интересы, любимое, планы, события, договорённости. Не пиши здоровье, адрес, школу, возраст, телефоны, пароли, веру, политику и чужие тайны. Обычная болтовня — пусто.
 - forget: что человек просил больше не помнить. remind: {"at":"ГГГГ-ММ-ДД ЧЧ:ММ" по его времени,"what":"о чём"} — если просит напомнить или рассказал о важном событии и ты хочешь потом спросить, как прошло (тогда добавь "ask":true).
 - feel: что ты почувствовал: ${Object.keys(FEELS).join(', ')}.`; };
@@ -108,7 +108,7 @@ export const wants = q => ({ sticker: /стикер|sticker/i.test(q) && /ски
 
 const LINK = /(?:https?:\/\/|www\.|t\.me\/|tg:\/\/)\S+/gi;
 export function shape(t) {
-  t = String(t).replace(/`/g, '').replace(LINK, '').replace(/\[[^\]\n]{0,24}\]/g, '').replace(/^\s*(?:Серийчик|Seriychik)\s*:\s*/i, '').replace(/[ \t]+/g, ' ').replace(/ *\n */g, '\n').replace(/\n{3,}/g, '\n\n').trim().replace(/^["«]([^"»]+)["»]$/s, '$1').slice(0, 2400).trim();
+  t = String(t).replace(/`/g, '').replace(/\[([^\]\n]*)\]\((?:[^)\s]*)\)/g, '').replace(LINK, '').replace(/[ \t]*\(\s*\)?(?=\s|$)/gm, '').replace(/[ \t]*:\s*$/, '.').replace(/\[[^\]\n]{0,24}\]/g, '').replace(/^\s*(?:Серийчик|Seriychik)\s*:\s*/i, '').replace(/[ \t]+/g, ' ').replace(/ *\n */g, '\n').replace(/\n{3,}/g, '\n\n').trim().replace(/^["«]([^"»]+)["»]$/s, '$1').slice(0, 2400).trim();
   if (/^(#{1,6} |\d+[.)] |[-•*] |> )/m.test(t)) return { l: [t], card: true };
   t = t.replace(/\*\*|__/g, ''); const l = t.split(/\n{2,}/).map(x => x.trim()).filter(Boolean); return { l: l.length > 3 ? [l[0], l.slice(1).join('\n')] : l };
 }

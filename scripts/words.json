@@ -4028,5 +4028,7 @@
 "Серийчик ожил": ["Seriychik came to life","Seriychik ist lebendig geworden","Seriychik a pris vie"],
 "Помнит людей, знает их огоньки, слушает голосовые, смотрит фото и видео": ["Remembers people, knows their flames, listens to voice messages, looks at photos and videos","Erinnert sich an Menschen, kennt ihre Flammen, hört Sprachnachrichten, sieht Fotos und Videos","Se souvient des gens, connaît leurs flammes, écoute les messages vocaux, regarde photos et vidéos"],
 "Отвечает своим голосом и кружочками, сам решает, когда промолчать": ["Replies in his own voice and with video messages, decides himself when to stay silent","Antwortet mit eigener Stimme und Videonachrichten und entscheidet selbst, wann er schweigt","Répond avec sa propre voix et des messages vidéo, décide lui-même quand se taire"],
-"Больше не шлёт стикер после каждого сообщения": ["No longer sends a sticker after every message","Schickt nicht mehr nach jeder Nachricht einen Sticker","N’envoie plus un sticker après chaque message"]
+"Больше не шлёт стикер после каждого сообщения": ["No longer sends a sticker after every message","Schickt nicht mehr nach jeder Nachricht einen Sticker","N’envoie plus un sticker après chaque message"],
+"Серийчик не придумывает ссылки": ["Seriychik doesn’t make up links","Seriychik erfindet keine Links","Seriychik n’invente pas de liens"],
+"Даёт только настоящие ссылки на приложение, канал и стикеры": ["He gives only real links to the app, the channel and the stickers","Er gibt nur echte Links zu App, Kanal und Stickern","Il ne donne que de vrais liens vers l’appli, le canal et les stickers"]
 }
