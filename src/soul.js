@@ -16,7 +16,7 @@ const LAST = 24, ONE_DAY = 150, ALL_DAY = 4000, PAUSE = 2 * 6e4;
 const get = async (env, k) => (await env.DB.prepare('SELECT v FROM meta WHERE k=?').bind(k).first())?.v, put = (env, k, v) => env.DB.prepare('INSERT INTO meta(k,v) VALUES(?1,?2) ON CONFLICT(k) DO UPDATE SET v=?2').bind(k, v).run();
 const day = (now = Date.now()) => Math.floor(now / 864e5), sleep = (env, ms) => env.FAST ? null : new Promise(r => setTimeout(r, ms));
 export const soul = async env => JSON.parse(await get(env, 'soul') || '{}');
-const save = (env, s) => put(env, 'soul', JSON.stringify(s));
+export const save = (env, s) => put(env, 'soul', JSON.stringify(s));
 /* Журнал: что сделал, чем думал, сколько занял, получилось ли. Ни текста, ни имени, ни номера человека здесь нет */
 export const log = (env, act, { by = null, ms = 0, ok = 1, info = null } = {}) => env.DB.prepare('INSERT INTO soullog(ts,act,by,ms,ok,info) VALUES(?,?,?,?,?,?)').bind(Date.now(), act, by, Math.round(ms), ok ? 1 : 0, info && String(info).replace(/bot\d+:[\w-]+/g, 'bot').slice(0, 160)).run().catch(() => {});
 export const keep = async (env, uid, mid, me, t) => (await env.DB.prepare('INSERT OR IGNORE INTO soulmsg(uid,mid,me,data,ts) VALUES(?,?,?,?,?)').bind(uid, mid, me, await lock(env, { t }), Date.now()).run()).meta.changes;
@@ -165,12 +165,15 @@ export const forget = env => env.DB.batch([['DELETE FROM soulmsg WHERE ts<?', Me
 /* Человек удаляет аккаунт в приложении: память Серийчика о нём уходит тоже */
 export const TABLES = ['soulmsg', 'soulone', 'soulmem', 'soultask'];
 /* Админка, только владелец. Ключ обратно не показываем, переписку и память людей тоже */
+/* Звонки: аккаунт переходит на постоянную связь и разрешает своему сеансу принимать звонки */
+export async function calls(env, s, on) { if (!env.LINE || !s.uid) return { error: $t('Телефон не подключён.') }; const r = await ubCall(env, s.uid, 'calls', { on }).catch(() => null); return r && !r.fail && !!r.calls === on ? r : { error: $t('Аккаунт Серийчика не ответил. Проверьте, что вход в него включён.') }; }
 export async function admin(env, me, post, bot) {
   if (!isOwner(env, me.id)) return { error: $t('Нет такого адреса.'), s: 404 }; let s = await soul(env), extra = {};
   if (post) {
     const { op } = post, set = async x => { s = { ...s, ...x }; await save(env, s); };
     if (op === 'link') { await set({ code: rid(20), codeTs: Date.now() }); extra.link = `https://t.me/${bot}?start=soul_${s.code}`; }
     else if (['on', 'voice', 'first', 'bio'].includes(op)) await set({ [op]: post.on === true });
+    else if (op === 'calls') { const r = await calls(env, s, post.on === true); if (r.error) return r; await set({ calls: post.on === true }); }
     else if (op === 'who') { if (Studio.VOICES.includes(post.who)) await set({ who: post.who }); }
     else if (op === 'cap') await set({ cap: [0, 5, 15].includes(post.cap) ? post.cap : 0 });
     else if (op === 'about') await set({ about: String(post.about || '').trim().slice(0, 1500) });
@@ -185,7 +188,7 @@ export async function admin(env, me, post, bot) {
   const c = s.uid ? await env.DB.prepare('SELECT enabled, rights FROM biz WHERE uid=? ORDER BY updated DESC LIMIT 1').bind(s.uid).first() : null, d0 = day() * 864e5, R = JSON.parse(c?.rights || '{}');
   const n = await env.DB.prepare("SELECT (SELECT n FROM pulse WHERE k='soul' AND t=?1) today, (SELECT COUNT(*) FROM soulone WHERE met>0) people, (SELECT COUNT(*) FROM soulmem) mem, (SELECT COUNT(*) FROM soultask WHERE done=0) tasks").bind(day()).first(), acts = {}; for (const r of (await env.DB.prepare('SELECT act, ok FROM soullog WHERE ts>=?').bind(d0).all()).results) { for (const a of r.act.split('+')) acts[a] = (acts[a] || 0) + 1; if (!r.ok) acts.bad = (acts.bad || 0) + 1; }
   const ub = s.uid ? !!(await env.DB.prepare('SELECT ub_on FROM users WHERE id=?').bind(s.uid).first())?.ub_on : false, stk = JSON.parse(await get(env, 'moodstk') || '{}'), st = JSON.parse(await get(env, 'soulstudio') || '{}');
-  return { ub, rich: await get(env, 'soulrichwhy') || '', stk: stk.done ? 'https://t.me/addstickers/' + stk.name : null, stkn: stk.n || 0, uid: s.uid || null, name: s.name || '', username: s.username || null, on: !!s.on, voice: s.voice !== false, who: s.who || Studio.VOICE, first: s.first !== false, bio: !!s.bio, canBio: !!R.can_edit_bio, cap: s.cap || 0, live: !!c?.enabled, reply: !!(c?.enabled && R.can_reply), about: s.about || '', by: s.by || null, model: s.model || null, err: await get(env, 'soulerr') || '', ais: Object.entries(AIS).map(([k, x]) => ({ k, t: x.t })), today: n.today || 0, people: n.people, mem: n.mem, tasks: n.tasks, acts, used: Math.round(await Mind.used(env)), max: Mind.CAPS[s.cap] || Mind.CAPS[0], studio: env.STUDIO ? st.err ? 'bad' : st.ts ? 'ok' : 'new' : 'none', sterr: st.err || '', log: (await env.DB.prepare('SELECT ts,act,by,ms,ok,info FROM soullog ORDER BY id DESC LIMIT 25').all()).results, bot, ...extra };
+  return { ub, rich: await get(env, 'soulrichwhy') || '', stk: stk.done ? 'https://t.me/addstickers/' + stk.name : null, stkn: stk.n || 0, uid: s.uid || null, name: s.name || '', username: s.username || null, on: !!s.on, voice: s.voice !== false, who: s.who || Studio.VOICE, calls: !!s.calls, canCall: !!env.LINE, first: s.first !== false, bio: !!s.bio, canBio: !!R.can_edit_bio, cap: s.cap || 0, live: !!c?.enabled, reply: !!(c?.enabled && R.can_reply), about: s.about || '', by: s.by || null, model: s.model || null, err: await get(env, 'soulerr') || '', ais: Object.entries(AIS).map(([k, x]) => ({ k, t: x.t })), today: n.today || 0, people: n.people, mem: n.mem, tasks: n.tasks, acts, used: Math.round(await Mind.used(env)), max: Mind.CAPS[s.cap] || Mind.CAPS[0], studio: env.STUDIO ? st.err ? 'bad' : st.ts ? 'ok' : 'new' : 'none', sterr: st.err || '', log: (await env.DB.prepare('SELECT ts,act,by,ms,ok,info FROM soullog ORDER BY id DESC LIMIT 25').all()).results, bot, ...extra };
 }
 const SKIP = /embed|audio|realtime|image|tts|transcri|instruct|search|vision-|live|veo|imagen|codex|moderation/i;
 async function models(by, key) {

@@ -51,12 +51,12 @@ def run(args, data=None, t=60):
     if p.returncode: raise RuntimeError('ffmpeg ' + p.stderr.decode(errors='ignore')[-200:])
     return p.stdout
 
-def speak(text, who='2'):
+def speak(text, who='2', call=False):
     """Текст → звук 48 кГц моно. Тон поднимаем, а темп возвращаем обратно: голос выше, но не торопится"""
     sid, up, pace = VOICES.get(str(who), VOICES['2']); so, tts, ac = voice()
     with LOCK:
-        g = so.GenerationConfig(); g.sid = sid; g.speed = pace / up; g.num_steps = 8; g.extra['lang'] = 'ru'; r = tts.generate(stress(words(text), ac), g)
-    raw = run(['-f', 'f32le', '-ar', str(r.sample_rate), '-ac', '1', '-i', 'pipe:0', '-af', f'asetrate={int(r.sample_rate * up)},aresample=48000,highpass=f=90,acompressor=threshold=-18dB:ratio=2:attack=8:release=120,alimiter=limit=0.9,adelay=120,apad=pad_dur=0.25', '-f', 's16le', '-ac', '1', '-ar', '48000', 'pipe:1'], np.array(r.samples, np.float32).tobytes())
+        g = so.GenerationConfig(); g.sid = sid; g.speed = pace / up; g.num_steps = 5 if call else 8; g.extra['lang'] = 'ru'; r = tts.generate(stress(words(text), ac), g)
+    raw = run(['-f', 'f32le', '-ar', str(r.sample_rate), '-ac', '1', '-i', 'pipe:0', '-af', f'asetrate={int(r.sample_rate * up)},aresample=48000,highpass=f=90,acompressor=threshold=-18dB:ratio=2:attack=8:release=120,alimiter=limit=0.9,adelay={20 if call else 120},apad=pad_dur={.12 if call else .25}', '-f', 's16le', '-ac', '1', '-ar', '48000', 'pipe:1'], np.array(r.samples, np.float32).tobytes())
     x = np.frombuffer(raw, np.int16); top = np.abs(x.astype(int)).max() or 1
     return (x * min(4, 29000 / top)).astype(np.int16)
 
@@ -131,8 +131,9 @@ class H(BaseHTTPRequestHandler):
             if self.path == '/look': return self.send(200, look(data))
             b = json.loads(data); text = re.sub(r'\s+', ' ', str(b.get('text', ''))).strip()[:600]
             if not re.search(r'\w', text): return self.send(400, {'error': 'text'})
-            x = speak(text, b.get('who')); r = {'sec': round(len(x) / 48000, 2)}
+            call = self.path == '/pcm'; x = speak(text, b.get('who'), call); r = {'sec': round(len(x) / 48000, 2)}
             if self.path == '/note': v, s = note(x, b.get('scene')); r.update(sec=round(s, 2), mp4=base64.b64encode(v).decode())
+            elif call: r.update(pcm=base64.b64encode(x.tobytes()).decode())
             else: r.update(ogg=base64.b64encode(ogg(x)).decode(), wave=base64.b64encode(bars(x)).decode())
             self.send(200, r)
         except Exception as e: self.send(500, {'error': type(e).__name__ + ' ' + str(e)[:160]})

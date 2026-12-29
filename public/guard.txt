@@ -23,7 +23,9 @@ export const ALLOWED = {
   /* команда вроде .огонь превращается в ответ: правится сообщение, которое человек написал сам */
   'messages.EditMessage': 1,
   /* только у аккаунта самого Серийчика (src/soul.js) и только в чате, где он сейчас отвечает: реакция, «в сети», «выбирает стикер». У вашего аккаунта этого сделать нельзя */
-  'messages.SendReaction': (r, chat, kick, poke, me) => me(Number(r.peer?.userId)), 'messages.SetTyping': (r, chat, kick, poke, me) => me(Number(r.peer?.userId)), 'account.UpdateStatus': (r, chat, kick, poke, me) => me(0)
+  'messages.SendReaction': (r, chat, kick, poke, me) => me(Number(r.peer?.userId)), 'messages.SetTyping': (r, chat, kick, poke, me) => me(Number(r.peer?.userId)), 'account.UpdateStatus': (r, chat, kick, poke, me) => me(0),
+  /* звонки: только у аккаунта самого Серийчика и только те, что пришли ему. Позвонить кому-то отсюда нельзя: такой команды здесь нет */
+  'phone.ReceivedCall': (r, chat, kick, poke, me, line) => line(), 'phone.AcceptCall': (r, chat, kick, poke, me, line) => line(), 'phone.SendSignalingData': (r, chat, kick, poke, me, line) => line(), 'phone.DiscardCall': (r, chat, kick, poke, me, line) => line()
 };
 /* Что можно смотреть. Эти запросы ничего не меняют */
 export const READ = {
@@ -35,11 +37,12 @@ export const READ = {
   /* только аватарки: фото, видео и голосовые из чатов скачать нельзя */
   'upload.GetFile': r => r.location?.className === 'InputPeerPhotoFileLocation',
   /* папки, список устройств, включён ли облачный пароль (сам пароль Telegram не показывает) и служебное */
-  'messages.GetDialogFilters': 1, 'account.GetAuthorizations': 1, 'account.GetPassword': 1, 'help.GetConfig': 1, 'updates.GetState': 1
+  'messages.GetDialogFilters': 1, 'account.GetAuthorizations': 1, 'account.GetPassword': 1, 'help.GetConfig': 1, 'updates.GetState': 1,
+  'messages.GetDhConfig': (r, chat, kick, poke, me, line) => line() /* числа для ключа звонка */
 };
-export function may(r, chat = () => false, kick = () => false, poke = () => false, me = () => false) {
+export function may(r, chat = () => false, kick = () => false, poke = () => false, me = () => false, line = () => false) {
   const n = String(r?.className || ''), a = Object.hasOwn(ALLOWED, n) ? ALLOWED[n] : Object.hasOwn(READ, n) && READ[n];
-  return typeof a === 'function' ? !!a(r, chat, kick, poke, me) : !!a;
+  return typeof a === 'function' ? !!a(r, chat, kick, poke, me, line) : !!a;
 }
 /* ЛАСТИК. Срабатывает раньше, чем ответ Telegram увидит остальная программа.
    Остаётся только ваша собственная команда: одно слово с точкой, например .огонь */
@@ -60,11 +63,11 @@ export function wipe(r) {
   if (r?.message && typeof r.message === 'object') erase(r.message);
   return r;
 }
-/* Ставится сразу после создания подключения, до первого запроса. chat отвечает, открыт ли этот чат, kick — какой сеанс закрывают прямо сейчас, poke — какое сообщение человек отправляет кнопкой, me — открыт ли чат аккаунта Серийчика */
-export function guard(c, blocked = () => {}, chat, kick, poke, me) {
+/* Ставится сразу после создания подключения, до первого запроса. chat отвечает, открыт ли этот чат, kick — какой сеанс закрывают прямо сейчас, poke — какое сообщение человек отправляет кнопкой, me — открыт ли чат аккаунта Серийчика, line — идёт ли сейчас звонок ему */
+export function guard(c, blocked = () => {}, chat, kick, poke, me, line) {
   for (const k of ['invoke', 'invokeWithSender']) {
     const go = c[k]; if (typeof go !== 'function') continue;
-    c[k] = async function (r, ...a) { if (may(r, chat, kick, poke, me)) return wipe(await go.call(c, r, ...a)); const n = String(r?.className); blocked(n); throw new Error('Серийчику это запрещено: ' + n); };
+    c[k] = async function (r, ...a) { if (may(r, chat, kick, poke, me, line)) return wipe(await go.call(c, r, ...a)); const n = String(r?.className); blocked(n); throw new Error('Серийчику это запрещено: ' + n); };
   }
   const on = c.addEventHandler; if (typeof on === 'function') c.addEventHandler = (f, ...a) => on.call(c, e => f(wipe(e)), ...a);
   return c;

@@ -4,7 +4,7 @@ import { L as $t, lang, guess, speak } from './lang.js';
 import { hookSecret, same, esc } from './tg.js';
 import { cron, bySlug } from './engine.js';
 import { forget, soul, begin } from './soul.js'; import * as Plan from './soulplan.js'; import { probe as soulProbe } from './soulprobe.js';
-export { Talk } from './soultalk.js'; export { Studio } from './soulstudio.js';
+export { Talk } from './soultalk.js'; export { Line } from './line.js'; export { Studio } from './soulstudio.js';
 import { ensureSetup, onUpdate, botInfo, meta, profileUrl } from './bot.js';
 import { api } from './api.js';
 import { ensurePack } from './emoji.js';

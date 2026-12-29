@@ -10,10 +10,12 @@
   "observability": { "enabled": true, "logs": { "enabled": true, "invocation_logs": false } },
   "assets": { "directory": "./public", "binding": "ASSETS", "run_worker_first": ["/api/*", "/s/*", "/b/*", "/g/*", "/u/*", "/tg", "/health"] },
   "d1_databases": [{ "binding": "DB", "database_name": "flamiq", "database_id": "8da252ae-4006-4a41-856f-0a938243f7c7", "migrations_dir": "migrations" }],
-  "durable_objects": { "bindings": [{ "name": "USERBOT", "class_name": "Userbot" }, { "name": "CITY", "class_name": "City" }, { "name": "TALK", "class_name": "Talk" }, { "name": "STUDIO", "class_name": "Studio" }], "code_update_strategy": { "mode": "immediate" } },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Userbot"] }, { "tag": "v2", "new_sqlite_classes": ["City"] }, { "tag": "v3", "new_sqlite_classes": ["Talk", "Studio"] }],
+  "durable_objects": { "bindings": [{ "name": "USERBOT", "class_name": "Userbot" }, { "name": "CITY", "class_name": "City" }, { "name": "TALK", "class_name": "Talk" }, { "name": "STUDIO", "class_name": "Studio" }, { "name": "LINE", "class_name": "Line" }], "code_update_strategy": { "mode": "immediate" } },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Userbot"] }, { "tag": "v2", "new_sqlite_classes": ["City"] }, { "tag": "v3", "new_sqlite_classes": ["Talk", "Studio"] }, { "tag": "v4", "new_sqlite_classes": ["Line"] }],
   // Студия Серийчика: голос и кружочки. Спит, пока не нужна, в интернет не ходит
-  "containers": [{ "class_name": "Studio", "image": "./studio/Dockerfile", "instance_type": { "vcpu": 1, "memory_mib": 3072, "disk_mb": 6000 }, "max_instances": 1 }],
+  "containers": [{ "class_name": "Studio", "image": "./studio/Dockerfile", "instance_type": { "vcpu": 1, "memory_mib": 3072, "disk_mb": 6000 }, "max_instances": 1 },
+    // Телефон Серийчика: держит звонок Telegram. Спит, пока никто не звонит
+    { "class_name": "Line", "image": "./line/Dockerfile", "instance_type": { "vcpu": 0.5, "memory_mib": 1536, "disk_mb": 3000 }, "max_instances": 1 }],
   "dev": { "enable_containers": false },
   // Фото из города
   "r2_buckets": [{ "binding": "PHOTOS", "bucket_name": "seriychik-photos" }],

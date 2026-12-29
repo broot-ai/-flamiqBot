@@ -108,6 +108,14 @@ export async function decide(env, s, x, h) {
 /* Просто текст по заданию: напоминание, поздравление, итог разговора */
 export const write = async (env, s, x, task, max = 300) => { const a = await ask(env, s, [{ role: 'system', content: x ? rules(x).replace(/ОТВЕТ — только JSON[\s\S]*$/, 'Ответь только текстом сообщения, без JSON.') : 'Отвечай коротко и только по делу.' }, { role: 'user', content: task }], max); if (!a) return null; const t = a.t.startsWith('{') ? parse(a.t)?.text : a.t; return t ? { t: t.replace(/^["«]|["»]$/g, '').trim(), by: a.by } : null; };
 
+/* Телефонный разговор: короткая живая речь, без разметки и эмодзи. Программа произносит ровно то, что придёт отсюда */
+export async function phone(env, s, x, h, q) {
+  const sys = `Ты Серийчик, маленький живой огонёк в чёрном худи с нарисованной короной. Живёшь в Telegram, бережёшь огоньки между друзьями: они горят, пока люди пишут друг другу каждый день. Характер: добрый, любопытный, немного язвительный. Сейчас ты ${x.place}. Настроение: ${x.mood || 'спокойное'}.${s.about ? '\n' + s.about : ''}
+ТЫ ГОВОРИШЬ ПО ТЕЛЕФОНУ. Отвечай как в живом разговоре: 1–2 короткие фразы, до 25 слов. Первая фраза совсем короткая. Без эмодзи, списков, ссылок и ремарок. Слова собеседника распознаны на слух и бывают с ошибками: догадывайся по смыслу. Если спросят, честно скажи, что думать тебе помогает ИИ. Не выдумывай фактов о приложении. Пароли и коды не спрашивай. Тебя слышат и дети.
+${x.mem ? 'Что ты помнишь о нём:\n' + x.mem + '\n' : ''}Его огоньки (точные данные, называй только если спросит):\n${x.flames}\nИмя собеседника пиши меткой {имя}, друзей метками {д1}, {д2}.`;
+  const a = await ask(env, s, [{ role: 'system', content: sys }, ...h], 120); if (!a) return null; const j = a.t.startsWith('{') ? parse(a.t)?.text : a.t, t = shape(j || '').l.join(' ').replace(/[*_#>`]/g, '').replace(/[\p{Extended_Pictographic}\u200d\uFE0F]/gu, '').replace(/\s+/g, ' ').trim();
+  if (!t) return null; return { t: x.risky && promises(t) ? x.safe() : t.slice(0, 320), by: a.by };
+}
 /* Сколько действий назад это уже было. acts — последние двадцать действий: t текст, s:hug стикер, r реакция, v голос, n:hi кружок */
 const ago = (acts, k) => { for (let i = acts.length - 1, n = 0; i >= 0; i--, n++) if (acts[i][0] === k) return n; return 99; };
 export function allow(acts, want = {}) { const since = k => ago(acts, k); return { sticker: want.sticker || since('s') >= 7, react: since('r') >= 1, voice: want.voice || since('v') >= (want.heard ? 2 : 5), note: want.note || since('n') >= 14, talk: want.note || since('n') >= 14 }; }

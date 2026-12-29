@@ -4056,5 +4056,14 @@
 "Думать мне, кстати, помогает ИИ 🔥": ["By the way, an AI helps me think 🔥","Übrigens hilft mir eine KI beim Denken 🔥","Au fait, une IA m’aide à réfléchir 🔥"],
 "Серийчик отвечает спокойнее": ["Seriychik replies more calmly","Seriychik antwortet ruhiger","Seriychik répond plus calmement"],
 "Знакомится одним коротким сообщением, без длинных правил": ["Introduces himself in one short message, without long rules","Stellt sich mit einer kurzen Nachricht vor, ohne lange Regeln","Se présente en un court message, sans longues règles"],
-"Не оставляет без ответа, если автоматизацию переподключили": ["No longer misses messages when automation is reconnected","Übersieht keine Nachrichten mehr, wenn die Automatisierung neu verbunden wird","Ne manque plus de messages quand l’automatisation est reconnectée"]
+"Не оставляет без ответа, если автоматизацию переподключили": ["No longer misses messages when automation is reconnected","Übersieht keine Nachrichten mehr, wenn die Automatisierung neu verbunden wird","Ne manque plus de messages quand l’automatisation est reconnectée"],
+"Серийчик учится говорить по телефону": ["Seriychik is learning to talk on the phone","Seriychik lernt telefonieren","Seriychik apprend à parler au téléphone"],
+"Скоро ему можно будет позвонить прямо в Telegram, сейчас проверяет команда": ["Soon you will be able to call him right in Telegram; the team is testing it now","Bald kannst du ihn direkt in Telegram anrufen, gerade testet das Team","Bientôt vous pourrez l’appeler directement dans Telegram ; l’équipe teste en ce moment"],
+"ответ в звонке": ["reply in a call","Antwort im Anruf","réponse en appel"],
+"Принимать звонки": ["Answer calls","Anrufe annehmen","Répondre aux appels"],
+"Проба: снимает трубку только администраторам, до 5 минут": ["Trial: answers administrators only, up to 5 minutes","Test: nimmt nur bei Administratoren ab, bis zu 5 Minuten","Essai : répond aux administrateurs seulement, 5 minutes au plus"],
+"Телефон не подключён.": ["The phone is not connected.","Das Telefon ist nicht verbunden.","Le téléphone n’est pas connecté."],
+"Аккаунт Серийчика не ответил. Проверьте, что вход в него включён.": ["Seriychik’s account did not respond. Check that its login is on.","Seriychiks Konto hat nicht geantwortet. Prüfe, ob die Anmeldung aktiv ist.","Le compte de Seriychik n’a pas répondu. Vérifiez que sa connexion est active."],
+"Звонок Серийчику": ["A call to Seriychik","Ein Anruf bei Seriychik","Un appel à Seriychik"],
+"Снять трубку может только аккаунт самого Серийчика и только когда звонят ему. Позвонить кому-то отсюда нельзя: такой команды в списке нет.": ["Only Seriychik’s own account can answer, and only when someone calls him. Calling anyone from here is impossible: there is no such command in the list.","Nur Seriychiks eigenes Konto kann abheben, und nur wenn er angerufen wird. Von hier aus jemanden anzurufen ist nicht möglich: Dieser Befehl steht nicht in der Liste.","Seul le compte de Seriychik peut décrocher, et seulement quand on l’appelle. Appeler quelqu’un d’ici est impossible : cette commande n’est pas dans la liste."]
 }

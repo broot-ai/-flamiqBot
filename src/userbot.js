@@ -11,6 +11,7 @@ import { socketClass } from './sock.js';
 import { guard } from './guard.js';
 import * as Shield from './shield.js';
 import bigInt from 'big-integer';
+import { line, welcome } from './line.js';
 
 /* Владелец на постоянной связи (работают команды в чате), остальные — короткими заходами раз в 15 минут:
    постоянное соединение стоит около 4 $ в месяц за человека, заходы — в десятки раз меньше */
@@ -54,8 +55,10 @@ export class Userbot {
   /* Сессия лежит только в зашифрованном виде (AES-GCM, ключ выводится из токена бота) */
   async key() { return this._k ||= await boxKey(this.env); }
   live() { return isOwner(this.env, this.d.uid); }
+  /* Аккаунт Серийчика с включёнными звонками тоже на постоянной связи: иначе звонок не увидеть */
+  stay() { return this.live() || !!this.d.calls; }
   /* Соединение закрывается, как только им никто не пользуется */
-  async using(f) { this.busy = (this.busy || 0) + 1; try { return await f(); } finally { if (!--this.busy && !this.qr && !(this.live() && this.d.stage === 'on')) await this.drop(); } }
+  async using(f) { this.busy = (this.busy || 0) + 1; try { return await f(); } finally { if (!--this.busy && !this.qr && !(this.stay() && this.d.stage === 'on')) await this.drop(); } }
   async save() { await this.seal('box', this.d); }
   async seal(k, v) {
     const iv = crypto.getRandomValues(new Uint8Array(12));
@@ -78,11 +81,11 @@ export class Userbot {
     const run = () => speakTo(this.env, b.uid, async () => {
       await this.open(); this.d.uid = b.uid;
       try {
-        const r = b.op === 'status' ? null : b.op === 'shield' ? { ...(b.do === 'view' ? null : await this.using(() => Shield.op(this, b))), shield: await Shield.view(this) } : b.op === 'year' ? await this.opYear(b) : b.op === 'yearpic' ? { pic: (await this.unseal(b.k === 'c' ? 'cpics' : 'ypics'))?.[b.i] || null } : b.op === 'wake' ? await this.opWake() : await this.using(() => this[{ close: 'opClose', qr: 'opQr', resend: 'opResend', start: 'opStart', code: 'opCode', password: 'opPassword', sync: 'opSync', add: 'opAdd', restyle: 'opRestyle', wake: 'opWake', name: 'opName', logout: 'opLogout', pin: 'opPin', bio: 'opBio', folder: 'opFolder', greet: 'opGreet', ungreet: 'opUngreet', poke: 'opPoke', soul: 'opSoul' }[b.op]](b));
+        const r = b.op === 'status' ? null : b.op === 'shield' ? { ...(b.do === 'view' ? null : await this.using(() => Shield.op(this, b))), shield: await Shield.view(this) } : b.op === 'year' ? await this.opYear(b) : b.op === 'yearpic' ? { pic: (await this.unseal(b.k === 'c' ? 'cpics' : 'ypics'))?.[b.i] || null } : b.op === 'wake' ? await this.opWake() : b.op === 'phone' ? await this.opPhone(b) : await this.using(() => this[{ close: 'opClose', qr: 'opQr', resend: 'opResend', start: 'opStart', code: 'opCode', password: 'opPassword', sync: 'opSync', add: 'opAdd', restyle: 'opRestyle', wake: 'opWake', name: 'opName', logout: 'opLogout', pin: 'opPin', bio: 'opBio', folder: 'opFolder', greet: 'opGreet', ungreet: 'opUngreet', poke: 'opPoke', soul: 'opSoul', calls: 'opCalls' }[b.op]](b));
         return Response.json({ ...this.view(), ...r });
       } catch (e) { console.warn('userbot', b.op, e?.errorMessage || e?.message); return Response.json({ ...this.view(), fail: human(e) }); }
     });
-    if (['name', 'status', 'wake', 'year', 'yearpic'].includes(b.op) || b.op === 'shield' && b.do === 'view') return run();
+    if (['name', 'status', 'wake', 'phone', 'year', 'yearpic'].includes(b.op) || b.op === 'shield' && b.do === 'view') return run();
     const p = (this.q || Promise.resolve()).then(run); this.q = p.catch(() => {}); return p;
   }
 
@@ -93,10 +96,11 @@ export class Userbot {
       const L = this.lib ||= await this.load();
       try { this.c?.destroy?.().catch(() => {}); } catch {}
       const c = new L.TelegramClient(new L.StringSession(this.d.session || ''), this.d.apiId, this.d.apiHash, { networkSocket: L.Socket, useWSS: false, connectionRetries: 3, requestRetries: 3, timeout: 15, autoReconnect: true, floodSleepThreshold: 20, deviceModel: 'Seriychik', systemVersion: 'Cloudflare', appVersion: '1.0', langCode: 'ru', systemLangCode: 'ru', baseLogger: L.logger });
-      guard(c, n => { console.warn('userbot guard', n); this.tick('guard:' + n); }, id => this.peers.has(id) || !!this.yearIds?.has(id) || !!this.closeIds?.has(id), h => h !== '0' && h === this.kicking, (id, text) => !!this.poking && this.poking.peer === id && this.poking.text === text && (this.peers.has(id) || !!this.souling && this.souling === id), id => !!this.souling && (!id || this.souling === id));
+      guard(c, n => { console.warn('userbot guard', n); this.tick('guard:' + n); }, id => this.peers.has(id) || !!this.yearIds?.has(id) || !!this.closeIds?.has(id), h => h !== '0' && h === this.kicking, (id, text) => !!this.poking && this.poking.peer === id && this.poking.text === text && (this.peers.has(id) || !!this.souling && this.souling === id), id => !!this.souling && (!id || this.souling === id), () => !!this.d.calls && !!this.phone);
       if (!await c.connect()) throw new Error($t('Нет соединения с Telegram'));
       this.c = c;
       if (this.d.stage === 'on' && this.live()) { c.addEventHandler(e => { if (e?.className === 'UpdateNewAuthorization') this.own(() => Shield.check(this, c, true)).catch(x => console.warn('shield', x?.message)); }); c.addEventHandler(e => this.own(() => this.onMessage(e.message)).catch(x => console.warn('userbot msg', x?.message)), new L.NewMessage({})); await c.getMe(); }
+      else if (this.d.stage === 'on' && this.d.calls) { c.addEventHandler(e => { this.pq = (this.pq || Promise.resolve()).then(() => this.onPhone(e)).catch(x => console.warn('phone', x?.errorMessage || x?.message)); }); await c.getMe(); }
       return c;
     })().finally(() => { this.opening = null; });
   }
@@ -197,7 +201,7 @@ export class Userbot {
   async beat() {
     if (this.qr) { this.qr = null; await this.drop(); }
     if (this.d.stage !== 'on') { if (this.d.stage !== 'none') await this.wipe(); return; } /* незаконченный вход стираем через 15 минут */
-    await this.st.setAlarm(Date.now() + (this.live() ? BEAT : this.d.sh?.on ? Shield.CHECK : VISIT + Math.random() * 6e4));
+    await this.st.setAlarm(Date.now() + (this.stay() ? BEAT : this.d.sh?.on ? Shield.CHECK : VISIT + Math.random() * 6e4));
     await this.shareApi(); await this.note('старт');
     let t; const stop = new Promise((_, no) => { t = setTimeout(() => no(new Error($t('Проверка зависла'))), 4 * 6e4); });
     await this.using(() => Promise.race([this.work(), stop])).catch(async e => { await this.note('сбой: ' + e.message); await this.drop(); }).finally(() => clearTimeout(t));
@@ -214,7 +218,7 @@ export class Userbot {
       /* При включённой защите заходим чаще, но сообщения смотрим как у всех: раз в 15 минут */
       if (this.d.sh?.on && !this.live() && !this.full && Date.now() - (this.d.seen || 0) < VISIT - 3e4 && !(this.y ??= await this.unseal('year') || {}).job) return; this.full = false;
       await this.note('связь есть, v2'); await this.loadPeers(); if (this.d.quiet !== 'ok' && (this.d.quiet | 0) < 5) await this.quietSelf(c); if (this.d.pin) { delete this.d.pin; await this.save(); await this.pinBot(c); } if (await this.yearRun(c)) return;
-      if (!this.live() || Date.now() - this.lastSync > SYNC) { this.lastSync = Date.now(); await this.warm(c); await this.count(c); await this.totals(c); await this.note('сообщения проверены'); await this.tagAll(c); await this.extras(c); await this.env.DB.prepare('UPDATE users SET ub_seen=? WHERE id=?').bind(Date.now(), this.d.uid).run(); await this.report('имён ' + this.d.tagged + (this.miss ? ', счётчик: ' + this.miss : '')); this.miss = null; this.d.seen = Date.now(); delete this.d.error; this.d.session = c.session.save(); await this.save(); }
+      if (!this.stay() || Date.now() - this.lastSync > SYNC) { this.lastSync = Date.now(); await this.warm(c); await this.count(c); await this.totals(c); await this.note('сообщения проверены'); await this.tagAll(c); await this.extras(c); await this.env.DB.prepare('UPDATE users SET ub_seen=? WHERE id=?').bind(Date.now(), this.d.uid).run(); await this.report('имён ' + this.d.tagged + (this.miss ? ', счётчик: ' + this.miss : '')); this.miss = null; this.d.seen = Date.now(); delete this.d.error; this.d.session = c.session.save(); await this.save(); }
     } catch (e) {
       const m = String(e?.errorMessage || e?.message);
       console.warn('userbot alarm', m); await this.note('ошибка: ' + m);
@@ -275,9 +279,9 @@ export class Userbot {
   async quietSelf(c) {
     const { Api } = this.lib;
     try {
-      await c.invoke(new Api.account.ChangeAuthorizationSettings({ hash: 0, encryptedRequestsDisabled: true, callRequestsDisabled: true }));
+      await c.invoke(new Api.account.ChangeAuthorizationSettings({ hash: 0, encryptedRequestsDisabled: true, callRequestsDisabled: !this.d.calls }));
       const me = (await c.invoke(new Api.account.GetAuthorizations())).authorizations.find(a => a.current);
-      if (!me?.callRequestsDisabled || !me?.encryptedRequestsDisabled) throw new Error($t('не применилось')); this.d.quiet = 'ok';
+      if (!!me?.callRequestsDisabled === !!this.d.calls || !me?.encryptedRequestsDisabled) throw new Error($t('не применилось')); this.d.quiet = 'ok';
     } catch (e) { const m = String(e?.errorMessage || e?.message); if (DEAD.test(m)) throw e; console.warn('userbot quiet', m); this.d.quiet = (this.d.quiet | 0) + 1; await this.tick('quiet:' + m.slice(0, 40)); }
     if (this.d.quiet === 'ok') await this.tick('quiet:ok'); await this.save();
   }
@@ -363,6 +367,36 @@ export class Userbot {
       /* Обещанное напоминание человеку, который сам писал Серийчику больше суток назад: одно сообщение, текст пришёл из soul.js */
       if (b.say) { this.poking = { peer: b.peer, text: b.say }; const m = await c.sendMessage(to, { message: b.say, parseMode: false, linkPreview: false }); return { did: true, mid: m?.id || 0 }; } return { did: true };
     } finally { this.souling = this.poking = null; }
+  }
+  /* ---- звонки: только аккаунт Серийчика ---- */
+  async mine() { const s = JSON.parse((await this.env.DB.prepare("SELECT v FROM meta WHERE k='soul'").first())?.v || '{}'); return !!s.uid && s.uid === this.d.uid; }
+  /* При входе мы выключили звонки у своего сеанса. Здесь включаем обратно */
+  async opCalls(b) {
+    if (this.d.stage !== 'on' || !await this.mine()) return { fail: 'not soul' }; this.d.calls = b.on === true; await this.save(); await this.drop(); const c = await this.client();
+    await c.invoke(new this.lib.Api.account.ChangeAuthorizationSettings({ hash: bigInt(0), encryptedRequestsDisabled: true, callRequestsDisabled: !this.d.calls })); await this.st.setAlarm(Date.now() + 1000); return { calls: this.d.calls };
+  }
+  async onPhone(e) {
+    const n = e?.className; if (n !== 'UpdatePhoneCall' && n !== 'UpdatePhoneCallSignalingData') return; const b = u => Buffer.from(u).toString('base64');
+    if (n === 'UpdatePhoneCallSignalingData') { if (this.phone && String(e.phoneCallId) === this.phone.id) await line(this.env, { op: 'sig', id: this.phone.id, d: b(e.data) }); return; }
+    const p = e.phoneCall, id = String(p.id), { Api } = this.lib, c = this.c;
+    if (p.className === 'PhoneCallRequested') {
+      const from = Number(p.adminId); if (from === this.d.uid || !await this.mine() || !await welcome(this.env, from)) return; /* остальным просто идут гудки, как раньше */
+      if (this.phone && Date.now() - this.phone.at < 9e4) return; this.phone = { id, hash: String(p.accessHash), from, at: Date.now() };
+      const peer = new Api.InputPhoneCall({ id: p.id, accessHash: p.accessHash }); await c.invoke(new Api.phone.ReceivedCall({ peer }));
+      const dh = await c.invoke(new Api.messages.GetDhConfig({ version: 0, randomLength: 256 })), r = await line(this.env, { op: 'ring', id, uid: from, me: this.d.uid, init: { gah: b(p.gAHash), g: dh.g, p: b(dh.p), random: b(dh.random) } }); if (!r.ok) this.phone = null; return;
+    }
+    if (!this.phone || this.phone.id !== id) return;
+    if (p.className === 'PhoneCall') { if (p.accessHash) this.phone.hash = String(p.accessHash);
+      const servers = p.connections.map(s => s.className === 'PhoneConnectionWebrtc' ? { id: String(s.id), ip: s.ip, ip6: s.ipv6, port: s.port, user: s.username, pass: s.password, turn: !!s.turn, stun: !!s.stun } : { id: String(s.id), ip: s.ip, ip6: s.ipv6, port: s.port, turn: true, stun: false, tcp: !!s.tcp, tag: b(s.peerTag) });
+      return line(this.env, { op: 'go', id, go: { ga: b(p.gAOrB), fp: String(p.keyFingerprint), servers, versions: p.protocol.libraryVersions, p2p: !!p.p2pAllowed, custom: p.customParameters?.data || null } }); }
+    if (p.className === 'PhoneCallDiscarded') { this.phone = null; return line(this.env, { op: 'end', id }); }
+  }
+  async opPhone(b) {
+    const h = this.phone; if (!this.d.calls || !h || h.id !== b.id) return { fail: 'нет звонка' }; const c = await this.client(), { Api } = this.lib, peer = new Api.InputPhoneCall({ id: bigInt(h.id), accessHash: bigInt(h.hash) }), u = x => Buffer.from(x, 'base64');
+    if (b.do === 'sig') await c.invoke(new Api.phone.SendSignalingData({ peer, data: u(b.d) }));
+    if (b.do === 'accept') { const q = b.protocol; await c.invoke(new Api.phone.AcceptCall({ peer, gB: u(b.gb), protocol: new Api.PhoneCallProtocol({ udpP2p: q.p2p, udpReflector: q.reflector, minLayer: q.min, maxLayer: q.max, libraryVersions: q.versions }) })); }
+    if (b.do === 'hang') { try { await c.invoke(new Api.phone.DiscardCall({ peer, duration: b.sec | 0, reason: b.sec ? new Api.PhoneCallDiscardReasonHangup() : new Api.PhoneCallDiscardReasonBusy(), connectionId: bigInt(0) })); } finally { this.phone = null; } }
+    return { did: true };
   }
   async opUngreet() {
     if (this.d.stage !== 'on') return { fail: $t('Сначала войдите.') }; const g = this.d.greet; if (!g) return {}; const c = await this.client(), { Api } = this.lib, left = []; await this.warm(c);
