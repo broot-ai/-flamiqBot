@@ -50,7 +50,10 @@ function sender(env, c, uid, names = {}) {
 /* История для ИИ: реплики подряд склеены, большие паузы видны */
 async function history(env, uid) {
   const rows = (await env.DB.prepare('SELECT me, data, ts FROM soulmsg WHERE uid=? AND ts>? ORDER BY id DESC LIMIT ?').bind(uid, Date.now() - Mem.KEEP, LAST).all()).results.reverse(), h = [], own = []; let was = 0;
-  for (const r of rows) { const x = (await unlock(env, r.data))?.t; if (!x) continue; if (r.me) own.push(x); const role = r.me ? 'assistant' : 'user', gap = was && r.ts - was > 5 * 36e5 ? `(прошло ${Math.round((r.ts - was) / 36e5)} ч) ` : '', z = h.at(-1); was = r.ts; if (z?.role === role) z.content += '\n' + gap + x; else h.push({ role, content: gap + x }); } while (h[0]?.role === 'assistant') h.shift(); return { h, own };
+  /* Как именно он ответил (голос, кружок, стикер), пишем не в его реплики, а перед следующим сообщением человека: из своих реплик ИИ копирует пометки в ответ */
+  let how = ''; for (const r of rows) { const raw = (await unlock(env, r.data))?.t; if (!raw) continue; const role = r.me ? 'assistant' : 'user', gap = was && r.ts - was > 5 * 36e5 ? `прошло ${Math.round((r.ts - was) / 36e5)} ч` : '', z = h.at(-1); was = r.ts; let x = raw;
+    if (r.me) { const m = /^\((сказал голосом|сказал в кружочке|прислал [^()\n]*)\)\s*/.exec(raw); if (m) how = m[1]; x = raw.replace(Mind.NOTE, '').trim(); own.push(x || raw); if (!x) continue; } else { const s = [how && 'перед этим ты ' + how, gap].filter(Boolean).join(', '); how = ''; if (s) x = `(${s}) ` + raw; }
+    if (z?.role === role) z.content += '\n' + x; else h.push({ role, content: x }); } while (h[0]?.role === 'assistant') h.shift(); return { h, own };
 }
 const offset = (tz, now = Date.now()) => { try { const p = Object.fromEntries(new Intl.DateTimeFormat('en-US', { timeZone: tz, hourCycle: 'h23', year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric', minute: 'numeric' }).formatToParts(now).map(x => [x.type, +x.value])); return Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute) - Math.floor(now / 6e4) * 6e4; } catch { return 3 * 36e5; } };
 /* Всё, что Серийчик знает к этой минуте об одном человеке и о своём сервисе */
