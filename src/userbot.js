@@ -343,7 +343,7 @@ export class Userbot {
     }
     return l.length ? { sent: l.length, missed: missed.slice(0, 10) } : { fail: stop || $t('Не нашли чаты с этими друзьями. Напишите им и попробуйте ещё раз.') };
   }
-  /* Кнопка «Написать другу»: одна готовая фраза одному другу с огоньком. Замок закрывается сразу после неё */
+  /* Кнопки «Написать другу» и «Напомнить другу»: одна готовая фраза одному другу с огоньком. Замок закрывается сразу после неё */
   async opPoke(b) {
     if (this.d.stage !== 'on') return { fail: $t('Сначала войдите.') }; await this.loadPeers(); if (!this.peers.has(b.peer)) return { fail: $t('Огонёк не найден или завершён.') };
     const c = await this.client(); await this.warm(c); const to = await c.getInputEntity(b.peer); let m;

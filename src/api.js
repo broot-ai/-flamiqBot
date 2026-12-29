@@ -1,5 +1,5 @@
 import * as Photos from './photos.js';
-import { L as $t, T as $T, guess, turn, isLang, langOf } from './lang.js';
+import { L as $t, T as $T, guess, turn, isLang, langOf, speak, pickOf } from './lang.js';
 import { art } from './art.js';
 import { setLook } from './look.js';
 import * as City from './city.js'; import { voice } from './voice.js';
@@ -47,7 +47,7 @@ async function view(env, f, uid, p) {
   /* Считает ли сообщения кто-то из двоих: тогда отмечаться руками не нужно */
   const auto = !!(await env.DB.prepare('SELECT EXISTS(SELECT 1 FROM users WHERE id IN (?1,?2) AND ub_on=1) OR EXISTS(SELECT 1 FROM biz WHERE uid IN (?1,?2) AND enabled=1) x').bind(f.a, f.b).first()).x;
   const v = { id: f.id, wear: f.wear || null, bg: f.bg || null, y26: !!f.y26, skin: f.skin, hue: f.hue, title: f.title || '', auto, lost, msgs: st.msgs, talk: st.days, name: p?.first_name || $t('Друг'), username: p?.username, streak: f.streak, best: f.best, freezes: f.freezes, me: act.includes(uid), peer: act.includes(p?.id), left: 1440 - t.min, today: t.day, tz: f.tz, created: f.created };
-  if (auto && !v.me) v.say = phrase(v); return v;
+  if (auto && !(v.me && v.peer)) v.say = speak(pickOf(p), () => phrase(v)); /* на языке друга: читать будет он */ return v;
 }
 async function state(env, me) {
   const rows = (await env.DB.prepare("SELECT * FROM flames WHERE (a=?1 OR b=?1) AND status='active'").bind(me.id).all()).results;
@@ -246,7 +246,7 @@ export async function api(env, req, url, later = p => p) {
     /* Сообщение другу от имени человека: уходит, только когда он сам нажал кнопку, и не чаще раза в день */
     case 'poke': {
       const f = await flame(); if (!f) return bad($t('Огонёк не найден или завершён.'), 404); if (!me.ub_on) return bad($t('Сначала войдите в аккаунт.'));
-      const peer = E.other(f, me.id), v = await view(env, f, me.id); if (v.me) return json(v); if (body.say !== v.say) return json({ ...v, fresh: true }); /* уходит ровно то, что человек видел под кнопкой */ const k = `pk:${f.id}:${v.today}`; if (!await once(env, me.id, k)) return json({ ...v, open: true });
+      const peer = E.other(f, me.id), v = await view(env, f, me.id); if (v.me && v.peer) return json(v); if (body.say !== v.say) return json({ ...v, fresh: true }); /* уходит ровно то, что человек видел под кнопкой */ const k = `${v.me ? 'pr' : 'pk'}:${f.id}:${v.today}`; if (!await once(env, me.id, k)) return v.me ? bad($t('Сегодня вы уже напоминали.')) : json({ ...v, open: true });
       const r = await ubCall(env, me.id, 'poke', { peer, text: v.say }).catch(() => ({}));
       if (!r.poked) { await env.DB.prepare('DELETE FROM sent WHERE uid=? AND k=?').bind(me.id, k).run(); return json({ ...v, open: true }); }
       return json({ ...await view(env, await E.getFlame(env, f.id), me.id), sent: true });
