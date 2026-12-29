@@ -1,9 +1,9 @@
-import { L as $t } from '../../lang.js';
+import { star } from '../../star.js'; import { L as $t } from '../../lang.js';
 /* Кофейня, ресторан, цветы, попкорн: меню, оплата звёздами, то, что в руках, подарок другому игроку и кинозал */
 import * as THREE from './three.js';
 import { GOODS, GOOD, isGood, isFlower, BOOST } from '../../goods.js';
 import { Toy } from './toys.js'; import { pay } from './pay.js';
-const STAR = '<svg class="st" viewBox="0 0 24 24"><path fill="#ffc62e" d="M12 2.300l2.900 6.200 6.800.8-5 4.700 1.300 6.700L12 17.400l-6 3.300 1.300-6.700-5-4.700 6.800-.8z"/></svg>', TITLE = { cafe: $t('Кафе «Уголёк»'), food: $t('Ресторан'), flower: $t('Цветы'), film: $t('Попкорн') }, FILM = 53.7;
+const STAR = star('st'), TITLE = { cafe: $t('Кафе «Уголёк»'), food: $t('Ресторан'), flower: $t('Цветы'), film: $t('Попкорн') }, FILM = 53.7;
 export class Market {
   /* c: UI, WA, api, W, scene, town, me, hero, bits, Sound, pause(v), hold(), show(), boost(сек), salute(), clock(), inside */
   constructor(c) {

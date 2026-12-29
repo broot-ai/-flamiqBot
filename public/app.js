@@ -1,3 +1,4 @@
+import { star } from './star.js';
 import { L as $t, T as $T, form, locale, lang, LANGS } from './lang.js';
 import { live } from './live.js';
 import { shield } from './shield.js';
@@ -248,7 +249,7 @@ function awardSheet(c) {
   sheet($t`<div class="bigaw">${award(n, !!a)}</div><h2 class="mid big">${NAMES[n]}</h2>${a ? $t`<p class="mid dim">Растаял ${new Date(a.ts).toLocaleDateString(locale(), { day: 'numeric', month: 'long' })}</p>` : $t`<p class="mid">Лёд растает, когда наберёте ${pts(S.points.cost[n])}. Осталось ${pts(Math.max(0, left))}.</p><p class="mid dim small">Или сразу, если продержите с другом ${days(n)} подряд.</p>`}<button class="btn alt" data-a="close">Понятно</button>`);
 }
 /* ---- подарки Telegram ---- */
-const STAR = '<svg class="star" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.300l2.900 6 6.600.9-4.800 4.600 1.200 6.500L12 17.200l-5.900 3.100 1.200-6.500L2.500 9.200l6.600-.9z" fill="#ffb800" stroke="#e58a00" stroke-width="1.200" stroke-linejoin="round"/></svg>';
+const STAR = star('star');
 let GL = null, GF = null;
 const gan = (g, cls = '') => `<span class="gan ${cls}" data-id="${g.id}" data-kind="${g.kind}" data-e="${esc(g.e)}"></span>`;
 const friends = () => $t`<div class="fr" role="radiogroup" aria-label="Кому">${S.flames.map(f => `<button role="radio" aria-checked="${f.id === GF}" data-a="gfriend" data-k="${f.id}">${ava({ ...f, peer: true }, 'peer')}<span class="small">${esc(f.name)}</span></button>`).join('')}</div>`;
