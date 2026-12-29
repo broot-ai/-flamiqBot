@@ -18,5 +18,5 @@
   "ai": { "binding": "AI" },
   "triggers": { "crons": ["* * * * *"] },
   // Секрет BOT_TOKEN добавляется в панели Cloudflare, в репозитории его быть не должно.
-  "vars": { "APP_NAME": "Seriychik", "PUBLIC_URL": "https://flamiq.brootai.workers.dev", "ADMIN_ID": "6254951831", "ADMINS": "6749983146", "UB_LIMIT": "100", "LOGS": "-1006028992709" }
+  "vars": { "APP_NAME": "Seriychik", "PUBLIC_URL": "https://flamiq.brootai.workers.dev", "ADMIN_ID": "6254951831", "ADMINS": "6749983146", "UB_LIMIT": "200", "LOGS": "-1006028992709" }
 }
