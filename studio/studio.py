@@ -1,34 +1,63 @@
 """Студия Серийчика: голос, говорящие кружочки, разбор чужих видео.
 Работает в отдельном контейнере без выхода в интернет. Ничего не хранит и не пишет в журнал ни текст, ни звук."""
-import base64, glob, io, json, os, re, subprocess, tempfile, threading, wave
+import base64, glob, io, json, os, re, subprocess, tempfile, threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import numpy as np
-from piper_tts import PiperVoice, SynthesisConfig
 
-VOICE = os.environ.get('VOICE', '/voice/ru_RU-dmitri-medium.onnx')
+VOICE = os.environ.get('VOICE', '/voice')
 FACES = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'faces')
-UP = 1.36            # насколько голос выше обычного: так звучит маленький огонёк
 FPS = 30
 LOCK = threading.Lock()
 _voice = None
+# Голоса на выбор: номер в модели, насколько поднять тон, темп. Темп вместе с паузами около 3,7 слога в секунду, как в спокойном разговоре
+VOICES = {'1': (5, 1.18, 1.02), '2': (2, 1.10, 1.08), '3': (3, 1.0, .90), '4': (8, 1.26, .97)}
 
 def voice():
+    """Модель голоса и программа ударений. Обе грузятся один раз, при старте"""
     global _voice
-    if _voice is None: _voice = PiperVoice.load(VOICE)
+    with LOCK:
+        if _voice is None:
+            import sherpa_onnx as so
+            from silero_stress import load_accentor
+            f = lambda n: os.path.join(VOICE, n)
+            m = so.OfflineTtsSupertonicModelConfig(duration_predictor=f('duration_predictor.int8.onnx'), text_encoder=f('text_encoder.int8.onnx'), vector_estimator=f('vector_estimator.int8.onnx'), vocoder=f('vocoder.int8.onnx'), tts_json=f('tts.json'), unicode_indexer=f('unicode_indexer.bin'), voice_style=f('voice.bin'))
+            _voice = (so, so.OfflineTts(so.OfflineTtsConfig(model=so.OfflineTtsModelConfig(supertonic=m, num_threads=max(1, os.cpu_count() or 1)))), load_accentor())
     return _voice
+
+VOW = '[аеёиоуыэюя]'
+# Слова, где программа ударений ошибается, и чужие слова русскими буквами
+FIX = [(r'^(сер)и(йчик)', r'\1+и\2'), (r'^(замор)о(з(?:к|ок))', r'\1+о\2'), (r'^(подел)и(тесь|сь)', r'\1+и\2')]
+SAY = {'telegram': 'телеграм', 'premium': 'премиум', 'seriychik': 'Серийчик', 'seriychikapp': 'Серийчик', 'ai': 'и-и', 'ии': 'и-и', 'mini': 'мини', 'app': 'апп', 'ok': 'окей', 'iphone': 'айфон'}
+
+def words(t):
+    """Цифры и латиница → русские слова: иначе голос читает их как попало"""
+    from num2words import num2words
+    n = lambda x: num2words(int(x), lang='ru')
+    t = re.sub(r'\b([01]?\d|2[0-3]):([0-5]\d)\b', lambda m: n(m[1]) + ' ' + ('ноль-ноль' if m[2] == '00' else ('ноль ' if m[2][0] == '0' else '') + n(m[2])), t)
+    t = re.sub(r'(\d+)\s*%', lambda m: m[1] + ' процентов', t); t = re.sub(r'\d{1,9}', lambda m: n(m[0]), t)
+    return re.sub(r'[A-Za-z]+|\bИИ\b', lambda m: SAY.get(m[0].lower(), m[0]), t)
+
+def stress(t, ac):
+    """Ударение над каждым словом. У слов в один слог и слов с «ё» пометка не нужна"""
+    def one(m):
+        s = m[0]; b = s.replace('+', '')
+        for a, c in FIX:
+            if re.match(a, b, re.I): s = re.sub(a, c, b, flags=re.I); break
+        return b if 'ё' in b.lower() or len(re.findall(VOW, b, re.I)) < 2 else re.sub(r'\+(.)', lambda q: q[1] + '\u0301', s).replace('+', '')
+    return re.sub(r'[а-яё+]+', one, ac(t), flags=re.I)
 
 def run(args, data=None, t=60):
     p = subprocess.run(['ffmpeg', '-hide_banner', '-loglevel', 'error', *args], input=data, capture_output=True, timeout=t)
     if p.returncode: raise RuntimeError('ffmpeg ' + p.stderr.decode(errors='ignore')[-200:])
     return p.stdout
 
-def speak(text):
-    """Текст → звук 48 кГц моно. Говорим медленнее, потом поднимаем тон: темп остаётся живым"""
-    b = io.BytesIO()
-    with LOCK, wave.open(b, 'wb') as w: voice().synthesize_wav(text, w, syn_config=SynthesisConfig(length_scale=1.22, noise_scale=.75, noise_w_scale=.9))
-    with wave.open(io.BytesIO(b.getvalue())) as w: rate = w.getframerate()
-    raw = run(['-i', 'pipe:0', '-af', f'asetrate={int(rate * UP)},aresample=48000,highpass=f=110,equalizer=f=3200:t=h:w=1800:g=3,acompressor=threshold=-18dB:ratio=3:attack=6:release=90,alimiter=limit=0.9,adelay=120,apad=pad_dur=0.25', '-f', 's16le', '-ac', '1', '-ar', '48000', 'pipe:1'], b.getvalue())
-    x = np.frombuffer(raw, np.int16); top = np.abs(x).max() or 1
+def speak(text, who='2'):
+    """Текст → звук 48 кГц моно. Тон поднимаем, а темп возвращаем обратно: голос выше, но не торопится"""
+    sid, up, pace = VOICES.get(str(who), VOICES['2']); so, tts, ac = voice()
+    with LOCK:
+        g = so.GenerationConfig(); g.sid = sid; g.speed = pace / up; g.num_steps = 8; g.extra['lang'] = 'ru'; r = tts.generate(stress(words(text), ac), g)
+    raw = run(['-f', 'f32le', '-ar', str(r.sample_rate), '-ac', '1', '-i', 'pipe:0', '-af', f'asetrate={int(r.sample_rate * up)},aresample=48000,highpass=f=90,acompressor=threshold=-18dB:ratio=2:attack=8:release=120,alimiter=limit=0.9,adelay=120,apad=pad_dur=0.25', '-f', 's16le', '-ac', '1', '-ar', '48000', 'pipe:1'], np.array(r.samples, np.float32).tobytes())
+    x = np.frombuffer(raw, np.int16); top = np.abs(x.astype(int)).max() or 1
     return (x * min(4, 29000 / top)).astype(np.int16)
 
 def ogg(x):
@@ -102,7 +131,7 @@ class H(BaseHTTPRequestHandler):
             if self.path == '/look': return self.send(200, look(data))
             b = json.loads(data); text = re.sub(r'\s+', ' ', str(b.get('text', ''))).strip()[:600]
             if not re.search(r'\w', text): return self.send(400, {'error': 'text'})
-            x = speak(text); r = {'sec': round(len(x) / 48000, 2)}
+            x = speak(text, b.get('who')); r = {'sec': round(len(x) / 48000, 2)}
             if self.path == '/note': v, s = note(x, b.get('scene')); r.update(sec=round(s, 2), mp4=base64.b64encode(v).decode())
             else: r.update(ogg=base64.b64encode(ogg(x)).decode(), wave=base64.b64encode(bars(x)).decode())
             self.send(200, r)

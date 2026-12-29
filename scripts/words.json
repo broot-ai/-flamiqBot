@@ -4044,5 +4044,11 @@
 "Серийчик не использует двусмысленных слов в переписке и голосовых": ["Seriychik no longer uses ambiguous words in chats and voice messages","Seriychik nutzt in Chats und Sprachnachrichten keine zweideutigen Wörter mehr","Seriychik n’utilise plus de mots ambigus dans les messages et les vocaux"],
 "Серийчик говорит чище": ["Seriychik speaks more clearly","Seriychik spricht klarer","Seriychik parle plus clairement"],
 "Понятнее говорит, со сколькими друзьями горят огоньки": ["Says more clearly how many friends you keep flames with","Sagt klarer, mit wie vielen Freunden deine Flammen brennen","Dit plus clairement avec combien d’amis vos flammes brûlent"],
-"Больше не пишет служебные пометки вроде «сказал голосом»": ["No longer writes internal notes such as “said by voice”","Schreibt keine internen Vermerke mehr wie „per Sprache gesagt“","N’écrit plus de notes internes comme « dit à la voix »"]
+"Больше не пишет служебные пометки вроде «сказал голосом»": ["No longer writes internal notes such as “said by voice”","Schreibt keine internen Vermerke mehr wie „per Sprache gesagt“","N’écrit plus de notes internes comme « dit à la voix »"],
+"Новый голос Серийчика": ["Seriychik’s new voice","Seriychiks neue Stimme","La nouvelle voix de Seriychik"],
+"Говорит спокойнее, с живой интонацией": ["Speaks more calmly, with lively intonation","Spricht ruhiger und mit lebendiger Betonung","Parle plus calmement, avec une intonation vivante"],
+"Цифры и время читает словами": ["Reads numbers and times as words","Liest Zahlen und Uhrzeiten als Wörter","Lit les chiffres et les heures en toutes lettres"],
+"Правильно ставит ударения": ["Puts the stress on the right syllables","Betont die richtigen Silben","Place correctement les accents"],
+"Голос": ["Voice","Stimme","Voix"],
+"Нажмите, чтобы послушать и выбрать": ["Tap to listen and choose","Tippen zum Anhören und Auswählen","Touchez pour écouter et choisir"]
 }
