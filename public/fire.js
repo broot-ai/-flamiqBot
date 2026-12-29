@@ -245,15 +245,15 @@ export function banScene() {
     spots: [[-.56, .60, .20], [.80, .10, .20], [.10, -.80, .20], [-.80, -.18, .20], [.24, -.20, .20]].map(([x, y, z], i) => ({ p: [x, y, z], n: [x * .3, y * .15, 1], ph: i * 2.3 })),
     async load() { this.fs = (await import('./ban-shader.js')).BAN; }, textures(gl, tex, src, prog) { gl.uniform1f(gl.getUniformLocation(prog, 'FOV'), this.F); } });
 }
-/* Знак года: 2026 — фиолетовый с красной лентой, 2027 — синяя полночь с бирюзовой */
-const BG = {}, NIGHT = [['vec3(.30,.0,.04),vec3(.60,.03,.08),vec3(.90,.13,.15),vec3(1.,.34,.29),vec3(1.,.66,.56)', 'vec3(.0,.10,.22),vec3(.0,.28,.46),vec3(.0,.56,.76),vec3(.10,.80,.94),vec3(.62,1.,1.)'], ['vec3(1.,.50,.42)', 'vec3(.25,.90,1.)'], ['vec3(.05,.01,.13),vec3(.16,.04,.30),vec3(.34,.10,.58),vec3(.56,.26,.86),vec3(.80,.60,1.)', 'vec3(.01,.02,.12),vec3(.02,.07,.30),vec3(.06,.18,.62),vec3(.20,.42,.95),vec3(.62,.82,1.)']];
+/* Знак года: 2026 — медаль с лентой, 2027 — Серийчик в худи и золотые цифры-шары */
+let BG;
 export function badgeScene(y = 2026) {
-  const k = kids.live(), tx = kidTex('live');
-  return BG[y] ||= make({ ...k, label: y === 2027 ? $t('Значок «Первый огонёк 2027». Вращается пальцем') : $t('Значок «Горит с 2026». Вращается пальцем'), fallback: `<img class="still" src="/map/g-y${y % 100}.webp" alt="">`, value: 'none', F: .208, HOME: .06, TURN: -.22, wrap: true, small: .042, air: lamps,
+  if (y === 2027) return first27(); const k = kids.live(), tx = kidTex('live');
+  return BG ||= make({ ...k, label: $t('Значок «Горит с 2026». Вращается пальцем'), fallback: '<img class="still" src="/map/g-y26.webp" alt="">', value: 'none', F: .208, HOME: .06, TURN: -.22, wrap: true, small: .042, air: lamps,
     spots: [[-.27, .29, .36], [-.42, -.17, .24], [.20, -.35, .40], [.30, .42, .27], [-.70, .68, .09], [.78, -.60, .21]].map(([x, y, z]) => ({ p: [x, y, z], n: [x * .3, y * .2, 1], ph: x * 9 + y * 5 })),
     async load() {
-      const [s, b] = await Promise.all([import('./badge-shader.js'), fetch(y === 2027 ? '/badge-dig27.bin' : '/badge-dig.bin').then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); }), tx.load()]);
-      this.fs = y === 2027 ? NIGHT.reduce((t, [a, b]) => t.replace(a, b), s.BADGE) : s.BADGE; const d = new DataView(b); this.dig = new Float32Array(384 * 136); for (let i = 0; i < this.dig.length; i++) this.dig[i] = d.getInt16(i * 2, true) / 60000;
+      const [s, b] = await Promise.all([import('./badge-shader.js'), fetch('/badge-dig.bin').then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); }), tx.load()]);
+      this.fs = s.BADGE; const d = new DataView(b); this.dig = new Float32Array(384 * 136); for (let i = 0; i < this.dig.length; i++) this.dig[i] = d.getInt16(i * 2, true) / 60000;
     },
     textures(gl, tex) { tex(2, 'dig'); gl.texImage2D(gl.TEXTURE_2D, 0, gl.R16F, 384, 136, 0, gl.RED, gl.FLOAT, this.dig); tx.textures(gl, tex); } });
 }
@@ -261,9 +261,7 @@ export function badgeScene(y = 2026) {
 let HD;
 const mixc = (a, b, k) => a.map((v, i) => v + (b[i] - v) * k), COAL = [.045, .04, .06], SNOW = [1, 1, 1], PAL = {};
 const hoodPal = k => PAL[k] ||= k === 'fire' ? ['#0c090e', '#1a0c11', '#5c1408', '#cd3404', '#fa680a', '#ff9e1c', '#ffcd46', '#ffeb96'].flatMap(rgb) : (c => [mixc(COAL, c, .02), mixc(COAL, c, .07), mixc(COAL, c, .30), mixc(COAL, c, .76), c, mixc(c, SNOW, .34), mixc(c, SNOW, .64), mixc(c, SNOW, .88)].flat())(rgb(TONES[k][4]));
-async function hoodScene() {
-  const { HOOD } = await import('./hood-shader.js');
-  return HD ||= make({ label: $t('Серийчик в худи. Вращается пальцем'), fallback: '<img class="still" src="/hood.webp" alt="">', fs: HOOD, value: 'lit', start: 1, F: .192, HOME: .04, TURN: 0, star: ['255,240,190', '255,190,90', '255,120,40'], big: [1, 2, 0], small: 0, shine: () => 0, spots: [], low: .9,
+const hoodKit = () => ({ label: $t('Серийчик в худи. Вращается пальцем'), fallback: '<img class="still" src="/hood.webp" alt="">', value: 'lit', start: 1, F: .192, HOME: .04, TURN: 0, star: ['255,240,190', '255,190,90', '255,120,40'], big: [1, 2, 0], small: 0, shine: () => 0, spots: [], low: .9,
     async load() {
       const im = n => { const i = new Image(); i.src = `/${n}.webp`; return i.decode().then(() => i); }, [b, a, c] = await Promise.all([fetch('/hood.bin').then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); }), im('hood-pic'), im('hood-icon')]);
       const d = new DataView(b); this.geo = new Float32Array(b.byteLength / 2); for (let i = 0; i < this.geo.length; i++) this.geo[i] = d.getInt16(i * 2, true) / (i % 2 ? 8000 : 20000); this.pics = [a, c];
@@ -282,6 +280,17 @@ async function hoodScene() {
     },
     back(g, m, t, W, proj) { if (this.out) smoke(g, m, t, W, proj, [[[.42, .80, 0], 34, .11, .045, .036, 0], [[.68, .52, 0], 22, .085, .04, .028, 2.4], [[.02, .60, 0], 16, .10, .03, .022, 4.1]]); else g.clearRect(0, 0, W, W); },
     mood(out) { this.out = out; } });
+async function hoodScene() { const { HOOD } = await import('./hood-shader.js'); return HD ||= make({ ...hoodKit(), fs: HOOD }); }
+let N27; const CONF = ['#ffd95c', '#ff5d7a', '#4fb4ff', '#6fe08a', '#c58bff', '#ffffff'];
+function first27() {
+  const h = hoodKit(); return N27 ||= make({ ...h, back: null, mood: null, label: $t('Значок «Первый огонёк 2027». Вращается пальцем'), fallback: '<img class="still" src="/map/g-y27.webp" alt="">', F: .234, HOME: .05, TURN: -.12, wrap: true,
+    async load() { const [s, b] = await Promise.all([import('./ny27-shader.js'), fetch('/dig-2027.bin').then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); }), h.load.call(this)]); this.fs = s.NY27; const d = new DataView(b); this.dig = new Float32Array(320 * 112); for (let i = 0; i < this.dig.length; i++) this.dig[i] = d.getInt16(i * 2, true) / 60000; },
+    textures(gl, tex, src, prog) { h.textures.call(this, gl, tex, src, prog); tex(3, 'dig'); gl.texImage2D(gl.TEXTURE_2D, 0, gl.R16F, 320, 112, 0, gl.RED, gl.FLOAT, this.dig); },
+    /* Конфетти: сыплется по бокам, лицо и цифры не закрывает */
+    air(g, t, W, m, proj) {
+      for (let i = 0; i < 26; i++) { const r = x => i * x % 1, l = (t / 7 + r(.387)) % 1, sd = i % 2 ? 1 : -1, q = proj(mul(m, [sd * (.72 + .50 * r(.618)) + .05 * Math.sin(t * 1.7 + i), 1.12 - 1.75 * l, -.35 + .5 * r(.271)])), z = W * (.009 + .008 * r(.73)), a = t * (1.2 + r(.91) * 1.6) + i;
+        g.save(); g.globalAlpha = Math.min(1, 5 * l, 5 * (1 - l)); g.translate(q[0] * W, q[1] * W); g.rotate(a * .7); g.scale(1, .25 + .75 * Math.abs(Math.cos(a))); g.fillStyle = CONF[i % 6]; if (i % 3) g.fillRect(-z, -z * .55, z * 2, z * 1.1); else { g.beginPath(); g.arc(0, 0, z * .7, 0, 7); g.fill(); } g.restore(); }
+    } });
 }
 /* Фигурки с лицом: у них свои тексты и картинки, лёд им не нужен */
 export const face3 = k => k === 'kid' || k === 'hood';
