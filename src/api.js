@@ -6,7 +6,7 @@ import * as City from './city.js'; import { voice } from './voice.js';
 import * as Raffle from './raffle.js';
 import { checkInit, tooMany, take, rid, once, say, esc, days, tg, emojis, SLOTS, COLORS, KIDS } from './tg.js';
 import * as E from './engine.js';
-import * as M from './msgs.js';
+import * as M from './msgs.js'; import { phrase } from './poke.js';
 import { getApi, isAdmin, isOwner, ubCall } from './userbot.js';
 import * as Mail from './mail.js';
 import * as Shop from './shop.js';
@@ -46,7 +46,8 @@ async function view(env, f, uid, p) {
   const st = await E.stats(env, f);
   /* Считает ли сообщения кто-то из двоих: тогда отмечаться руками не нужно */
   const auto = !!(await env.DB.prepare('SELECT EXISTS(SELECT 1 FROM users WHERE id IN (?1,?2) AND ub_on=1) OR EXISTS(SELECT 1 FROM biz WHERE uid IN (?1,?2) AND enabled=1) x').bind(f.a, f.b).first()).x;
-  return { id: f.id, wear: f.wear || null, bg: f.bg || null, y26: !!f.y26, skin: f.skin, hue: f.hue, title: f.title || '', auto, lost, msgs: st.msgs, talk: st.days, name: p?.first_name || $t('Друг'), username: p?.username, streak: f.streak, best: f.best, freezes: f.freezes, me: act.includes(uid), peer: act.includes(p?.id), left: 1440 - t.min, today: t.day, tz: f.tz, created: f.created };
+  const v = { id: f.id, wear: f.wear || null, bg: f.bg || null, y26: !!f.y26, skin: f.skin, hue: f.hue, title: f.title || '', auto, lost, msgs: st.msgs, talk: st.days, name: p?.first_name || $t('Друг'), username: p?.username, streak: f.streak, best: f.best, freezes: f.freezes, me: act.includes(uid), peer: act.includes(p?.id), left: 1440 - t.min, today: t.day, tz: f.tz, created: f.created };
+  if (auto && !v.me) v.say = phrase(v); return v;
 }
 async function state(env, me) {
   const rows = (await env.DB.prepare("SELECT * FROM flames WHERE (a=?1 OR b=?1) AND status='active'").bind(me.id).all()).results;
@@ -242,6 +243,14 @@ export async function api(env, req, url, later = p => p) {
     case 'invsent': await Grow.sentOne(env, me.id); return json({ ok: true });
     case 'storied': later(storied(env, me, String(body.k || '')).catch(e => console.warn('storied', e.message))); return json({ ok: true });
     case 'movetoy': return await moveToy(env, me.id, String(body.id || ''), body.a, body.y) ? json({ ok: true }) : bad($t('Эту игрушку перевесить нельзя.'), 404);
+    /* Сообщение другу от имени человека: уходит, только когда он сам нажал кнопку, и не чаще раза в день */
+    case 'poke': {
+      const f = await flame(); if (!f) return bad($t('Огонёк не найден или завершён.'), 404); if (!me.ub_on) return bad($t('Сначала войдите в аккаунт.'));
+      const peer = E.other(f, me.id), v = await view(env, f, me.id); if (v.me) return json(v); if (body.say !== v.say) return json({ ...v, fresh: true }); /* уходит ровно то, что человек видел под кнопкой */ const k = `pk:${f.id}:${v.today}`; if (!await once(env, me.id, k)) return json({ ...v, open: true });
+      const r = await ubCall(env, me.id, 'poke', { peer, text: v.say }).catch(() => ({}));
+      if (!r.poked) { await env.DB.prepare('DELETE FROM sent WHERE uid=? AND k=?').bind(me.id, k).run(); return json({ ...v, open: true }); }
+      return json({ ...await view(env, await E.getFlame(env, f.id), me.id), sent: true });
+    }
     case 'nudge': {
       const f = await flame(); if (!f) return bad($t('Огонёк не найден или завершён.'), 404);
       const p = await E.getUser(env, E.other(f, me.id)), v = await view(env, f, me.id, p);

@@ -70,7 +70,7 @@ code{font:14px/1.5 ui-monospace,Menlo,monospace;background:var(--soot);padding:2
 .on{color:#34c759;font-size:15px;font-weight:600;flex:none}.get{background:var(--heat);color:var(--ink);font-size:15px;font-weight:700;border-radius:30px;padding:7px 13px;flex:none}
 .row.sub{padding-left:50px}#sheet .row.sub{padding-left:0;margin-bottom:10px}
 .demo{border-radius:30px;padding:14px 16px;margin-bottom:10px;background:var(--ash)}.demo>div{display:flex;align-items:center;gap:13px}.demo .av{width:54px;height:54px}.demo .t b{display:block;font-size:19px}.demo em{font-style:normal;color:#ff9a56}
-.note{font-size:15px;color:var(--smoke);margin:0 2px 12px}.note.ok{color:#34c759}
+.note{font-size:15px;color:var(--smoke);margin:0 2px 12px}.note.ok{color:#34c759}.sayl{margin:10px 12px 0;font-size:14px;line-height:1.35;overflow-wrap:anywhere}
 .chk{list-style:none;padding:0;margin:0 0 14px}.chk li{padding-left:32px;position:relative;margin-bottom:10px}.chk li::before{content:"";position:absolute;left:0;top:2px;width:21px;height:21px;border-radius:50%;background:#34c759 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 21 21'%3E%3Cpath d='m6 10.700 3 3 6-6.400' fill='none' stroke='%23fff' stroke-width='2.200' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E")}
 #sheet ol .chip{margin-top:8px}
 .bub{display:flex;flex-direction:column;align-items:flex-end;gap:8px;margin-bottom:18px}.out{background:#2f6fc0;border-radius:18px 18px 5px 18px;padding:9px 14px}.out i{display:block;font-style:normal;text-align:center;font-weight:600;background:rgba(255,255,255,.17);border-radius:30px;padding:8px;margin:9px -6px -2px}.turn{align-self:center}

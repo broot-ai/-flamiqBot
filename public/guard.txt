@@ -1,7 +1,7 @@
 /* ЗАМОК СЕРИЙЧИКА
    Через этот файл проходит каждый запрос Серийчика к Telegram от имени вошедшего человека.
    Делать и смотреть можно только то, что перечислено ниже. Текст сообщений стирается на входе.
-   Всё остальное не отправляется вовсе: подписаться на канал, вступить в группу, написать кому-то сейчас,
+   Всё остальное не отправляется вовсе: подписаться на канал, вступить в группу, написать кому-то без вас,
    переслать, удалить чат, отметить прочитанным, сменить пароль, потратить звёзды. */
 export const ALLOWED = {
   /* вход и выход */
@@ -17,8 +17,9 @@ export const ALLOWED = {
   'account.UpdateProfile': 1,
   /* только если человек сам включил: закрепить бота, папка «Огоньки» */
   'messages.ToggleDialogPin': 1, 'messages.UpdateDialogFilter': 1,
-  /* только если человек сам написал текст: поздравление в «Отложенные» на полночь и его отмена */
-  'messages.SendMessage': r => r.scheduleDate > Date.now() / 1000, 'messages.DeleteScheduledMessages': 1,
+  /* поздравление в «Отложенные» на полночь, текст написал сам человек, и его отмена.
+     Сразу уходит только готовая фраза другу с огоньком: poke открыт на одно сообщение, когда человек нажал «Написать другу» */
+  'messages.SendMessage': (r, chat, kick, poke) => r.scheduleDate > Date.now() / 1000 || poke(Number(r.peer?.userId), r.message), 'messages.DeleteScheduledMessages': 1,
   /* команда вроде .огонь превращается в ответ: правится сообщение, которое человек написал сам */
   'messages.EditMessage': 1
 };
@@ -34,9 +35,9 @@ export const READ = {
   /* папки, список устройств, включён ли облачный пароль (сам пароль Telegram не показывает) и служебное */
   'messages.GetDialogFilters': 1, 'account.GetAuthorizations': 1, 'account.GetPassword': 1, 'help.GetConfig': 1, 'updates.GetState': 1
 };
-export function may(r, chat = () => false, kick = () => false) {
+export function may(r, chat = () => false, kick = () => false, poke = () => false) {
   const n = String(r?.className || ''), a = Object.hasOwn(ALLOWED, n) ? ALLOWED[n] : Object.hasOwn(READ, n) && READ[n];
-  return typeof a === 'function' ? !!a(r, chat, kick) : !!a;
+  return typeof a === 'function' ? !!a(r, chat, kick, poke) : !!a;
 }
 /* ЛАСТИК. Срабатывает раньше, чем ответ Telegram увидит остальная программа.
    Остаётся только ваша собственная команда: одно слово с точкой, например .огонь */
@@ -57,11 +58,11 @@ export function wipe(r) {
   if (r?.message && typeof r.message === 'object') erase(r.message);
   return r;
 }
-/* Ставится сразу после создания подключения, до первого запроса. chat отвечает, открыт ли этот чат, kick — какой сеанс закрывают прямо сейчас */
-export function guard(c, blocked = () => {}, chat, kick) {
+/* Ставится сразу после создания подключения, до первого запроса. chat отвечает, открыт ли этот чат, kick — какой сеанс закрывают прямо сейчас, poke — какое сообщение человек отправляет кнопкой */
+export function guard(c, blocked = () => {}, chat, kick, poke) {
   for (const k of ['invoke', 'invokeWithSender']) {
     const go = c[k]; if (typeof go !== 'function') continue;
-    c[k] = async function (r, ...a) { if (may(r, chat, kick)) return wipe(await go.call(c, r, ...a)); const n = String(r?.className); blocked(n); throw new Error('Серийчику это запрещено: ' + n); };
+    c[k] = async function (r, ...a) { if (may(r, chat, kick, poke)) return wipe(await go.call(c, r, ...a)); const n = String(r?.className); blocked(n); throw new Error('Серийчику это запрещено: ' + n); };
   }
   const on = c.addEventHandler; if (typeof on === 'function') c.addEventHandler = (f, ...a) => on.call(c, e => f(wipe(e)), ...a);
   return c;

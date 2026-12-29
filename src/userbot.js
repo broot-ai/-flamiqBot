@@ -77,7 +77,7 @@ export class Userbot {
     const run = () => speakTo(this.env, b.uid, async () => {
       await this.open(); this.d.uid = b.uid;
       try {
-        const r = b.op === 'status' ? null : b.op === 'shield' ? { ...(b.do === 'view' ? null : await this.using(() => Shield.op(this, b))), shield: await Shield.view(this) } : b.op === 'year' ? await this.opYear(b) : b.op === 'yearpic' ? { pic: (await this.unseal(b.k === 'c' ? 'cpics' : 'ypics'))?.[b.i] || null } : b.op === 'wake' ? await this.opWake() : await this.using(() => this[{ close: 'opClose', qr: 'opQr', resend: 'opResend', start: 'opStart', code: 'opCode', password: 'opPassword', sync: 'opSync', add: 'opAdd', restyle: 'opRestyle', wake: 'opWake', name: 'opName', logout: 'opLogout', pin: 'opPin', bio: 'opBio', folder: 'opFolder', greet: 'opGreet', ungreet: 'opUngreet' }[b.op]](b));
+        const r = b.op === 'status' ? null : b.op === 'shield' ? { ...(b.do === 'view' ? null : await this.using(() => Shield.op(this, b))), shield: await Shield.view(this) } : b.op === 'year' ? await this.opYear(b) : b.op === 'yearpic' ? { pic: (await this.unseal(b.k === 'c' ? 'cpics' : 'ypics'))?.[b.i] || null } : b.op === 'wake' ? await this.opWake() : await this.using(() => this[{ close: 'opClose', qr: 'opQr', resend: 'opResend', start: 'opStart', code: 'opCode', password: 'opPassword', sync: 'opSync', add: 'opAdd', restyle: 'opRestyle', wake: 'opWake', name: 'opName', logout: 'opLogout', pin: 'opPin', bio: 'opBio', folder: 'opFolder', greet: 'opGreet', ungreet: 'opUngreet', poke: 'opPoke' }[b.op]](b));
         return Response.json({ ...this.view(), ...r });
       } catch (e) { console.warn('userbot', b.op, e?.errorMessage || e?.message); return Response.json({ ...this.view(), fail: human(e) }); }
     });
@@ -92,7 +92,7 @@ export class Userbot {
       const L = this.lib ||= await this.load();
       try { this.c?.destroy?.().catch(() => {}); } catch {}
       const c = new L.TelegramClient(new L.StringSession(this.d.session || ''), this.d.apiId, this.d.apiHash, { networkSocket: L.Socket, useWSS: false, connectionRetries: 3, requestRetries: 3, timeout: 15, autoReconnect: true, floodSleepThreshold: 20, deviceModel: 'Seriychik', systemVersion: 'Cloudflare', appVersion: '1.0', langCode: 'ru', systemLangCode: 'ru', baseLogger: L.logger });
-      guard(c, n => { console.warn('userbot guard', n); this.tick('guard:' + n); }, id => this.peers.has(id) || !!this.yearIds?.has(id) || !!this.closeIds?.has(id), h => h !== '0' && h === this.kicking);
+      guard(c, n => { console.warn('userbot guard', n); this.tick('guard:' + n); }, id => this.peers.has(id) || !!this.yearIds?.has(id) || !!this.closeIds?.has(id), h => h !== '0' && h === this.kicking, (id, text) => !!this.poking && this.poking.peer === id && this.poking.text === text && this.peers.has(id));
       if (!await c.connect()) throw new Error($t('Нет соединения с Telegram'));
       this.c = c;
       if (this.d.stage === 'on' && this.live()) { c.addEventHandler(e => { if (e?.className === 'UpdateNewAuthorization') this.own(() => Shield.check(this, c, true)).catch(x => console.warn('shield', x?.message)); }); c.addEventHandler(e => this.own(() => this.onMessage(e.message)).catch(x => console.warn('userbot msg', x?.message)), new L.NewMessage({})); await c.getMe(); }
@@ -342,6 +342,13 @@ export class Userbot {
       await sleep(this.pause / 6);
     }
     return l.length ? { sent: l.length, missed: missed.slice(0, 10) } : { fail: stop || $t('Не нашли чаты с этими друзьями. Напишите им и попробуйте ещё раз.') };
+  }
+  /* Кнопка «Написать другу»: одна готовая фраза одному другу с огоньком. Замок закрывается сразу после неё */
+  async opPoke(b) {
+    if (this.d.stage !== 'on') return { fail: $t('Сначала войдите.') }; await this.loadPeers(); if (!this.peers.has(b.peer)) return { fail: $t('Огонёк не найден или завершён.') };
+    const c = await this.client(); await this.warm(c); const to = await c.getInputEntity(b.peer); let m;
+    this.poking = { peer: b.peer, text: b.text }; try { m = await c.sendMessage(to, { message: b.text, parseMode: false, linkPreview: false }); } finally { this.poking = null; }
+    await this.mark(b.peer, true, m?.date || Math.floor(Date.now() / 1000)); return { poked: true };
   }
   async opUngreet() {
     if (this.d.stage !== 'on') return { fail: $t('Сначала войдите.') }; const g = this.d.greet; if (!g) return {}; const c = await this.client(), { Api } = this.lib, left = []; await this.warm(c);

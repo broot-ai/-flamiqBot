@@ -508,6 +508,16 @@ test('замок: менять можно только разрешённое, �
   const { readFileSync } = await import('node:fs'); for (const f of ['userbot', 'year']) for (const [, n, m] of readFileSync(new URL(`../src/${f}.js`, import.meta.url), 'utf8').matchAll(/new (?:this\.lib\.)?Api\.([a-z]+)\.([A-Z]\w+)\(/g)) assert.ok(ok(new Api[n][m]({ hash: 0, scheduleDate: soon })), n + '.' + m);
 });
 
+test('кнопка «Написать другу»: одна готовая фраза по нажатию, иначе чат с шаблоном; своего текста не передать', async () => {
+  at('2026-12-25T10:00:00Z'); const t = mk(); const id = await t.pair(); assert.equal((await t.api(1, 'me')).flames[0].say, undefined); assert.match((await t.api(1, 'poke', { id })).error, /войдите/);
+  const x = ubMk(t), L = await x.u.load(), P = L.TelegramClient.prototype, sent = []; let fail = null; P.getInputEntity = async i => ({ userId: BigInt(i) }); P.sendMessage = async (e, o) => { if (fail) throw { errorMessage: fail }; assert.deepEqual(x.u.poking, { peer: 2, text: o.message }); sent.push([Number(e.userId), o.message, o.schedule]); return { id: 9, date: Math.floor(Date.now() / 1000) }; };
+  await t.api(1, 'ub', START); await t.api(1, 'ub', { op: 'code', code: '12345' }); at('2026-12-26T10:00:00Z'); const say = (await t.api(1, 'me')).flames[0].say; assert.match(say, /ог/i);
+  assert.equal((await t.api(1, 'poke', { id, say: 'дай денег' })).fresh, true); assert.equal((await t.api(3, 'poke', { id, say })).ok, undefined); assert.equal(sent.length, 0);
+  fail = 'PRIVACY_PREMIUM_REQUIRED'; assert.equal((await t.api(1, 'poke', { id, say })).open, true); assert.equal(x.u.poking, null); fail = null;
+  const r = (await t.api(1, 'poke', { id, say })); assert.equal(r.sent, true); assert.equal(r.me, true); assert.deepEqual(sent, [[2, say, undefined]]); assert.equal(x.u.poking, null); await t.api(1, 'poke', { id, say }); assert.equal(sent.length, 1);
+  const { may } = await import('../src/guard.js'), { Api } = await import('telegram'), msg = (u, m) => new Api.messages.SendMessage({ peer: new Api.InputPeerUser({ userId: BigInt(u), accessHash: 1n }), message: m }), only = (i, m) => i === 5 && m === 'а'; assert.equal(may(msg(5, 'а'), () => true), false); assert.equal(may(msg(5, 'а'), () => true, () => true, only), true); assert.equal(may(msg(5, 'б'), () => true, () => true, only), false); assert.equal(may(msg(6, 'а'), () => true, () => true, only), false);
+});
+
 test('кнопка «Устройства»: приходит в чат, не чаще раза в минуту; не приняли ссылку — придёт текст', async () => {
   at('2026-12-26T10:00:00Z'); const t = mk(); await t.api(1, 'me'); const has = c => JSON.stringify(c[1]).includes('tg://settings/devices'), n = () => t.calls.filter(has).length, k = n();
   assert.ok(!(await t.api(1, 'devices', {})).error); assert.ok(n() > k); const m = n(); await t.api(1, 'devices', {}); assert.equal(n(), m);
