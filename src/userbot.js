@@ -4,7 +4,7 @@ import { act } from './points.js';
 import * as E from './engine.js';
 import * as Y from './year.js';
 import { bioLine } from './live.js';
-import { yearDone } from './msgs.js';
+import { yearDone } from './msgs.js'; import * as YearUse from './yearuse.js';
 import { appUrl, botInfo } from './bot.js';
 import { claim, parse, run } from './commands.js';
 import { socketClass } from './sock.js';
@@ -248,7 +248,7 @@ export class Userbot {
       }
       if (j.i < j.q.length) { await this.seal('year', this.y); await this.note(`итоги: чат ${j.i + 1} из ${j.q.length}`); await this.st.setAlarm(Date.now() + 300); return true; }
       const data = Y.finish(j.y, j.st, j.q); await this.yearPics(c, data.top.map(t => j.q.find(x => x.id === t.id)));
-      this.y = { data }; await this.seal('year', this.y); await this.note('итоги готовы, чатов ' + data.chats);
+      this.y = { data }; await this.seal('year', this.y); await this.note('итоги готовы, чатов ' + data.chats); await YearUse.done(this.env, this.d.uid, j.y).catch(e => console.warn('yearuse', e.message));
       /* Пишем, только если человек закрыл приложение и сам не увидит */
       if (data.n && Date.now() - (this.asked || 0) > 9e3) await say(this.env, this.d.uid, yearDone(j.y, appUrl(await botInfo(this.env), 'ry_' + await E.slugOf(this.env, await E.getUser(this.env, this.d.uid))))).catch(() => {});
       return false;

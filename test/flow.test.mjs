@@ -4,7 +4,7 @@ import { DatabaseSync } from 'node:sqlite'; import { readFileSync } from 'node:f
 import worker from '../src/index.js'; import * as E from '../src/engine.js'; import { dropEmojis, hmac, hex, hookSecret, resetOff, rich, SLOTS } from '../src/tg.js'; import { NUMS } from '../public/nums.js'; import { ensureSetup } from '../src/bot.js'; import { nice, picture } from '../src/promo.js'; import { Userbot, saveApi } from '../src/userbot.js';
 
 function d1() {
-  const db = new DatabaseSync(':memory:'); for (const f of ['0001_init', '0002_userbot', '0003_stories', '0004_admin', '0005_promo', '0006_tag_style', '0007_points', '0008_tree', '0009_mail', '0010_shop', '0011_refs', '0012_look', '0013_trees', '0014_map', '0015_live', '0016_grow', '0017_zov', '0018_raffle', '0019_ban', '0020_ui', '0021_ui_set', '0022_city', '0023_toys', '0024_goods', '0025_city_pass', '0026_lang', '0027_give', '0028_pulse', '0029_ai', '0030_photos']) db.exec(readFileSync(new URL(`../migrations/${f}.sql`, import.meta.url), 'utf8'));
+  const db = new DatabaseSync(':memory:'); for (const f of ['0001_init', '0002_userbot', '0003_stories', '0004_admin', '0005_promo', '0006_tag_style', '0007_points', '0008_tree', '0009_mail', '0010_shop', '0011_refs', '0012_look', '0013_trees', '0014_map', '0015_live', '0016_grow', '0017_zov', '0018_raffle', '0019_ban', '0020_ui', '0021_ui_set', '0022_city', '0023_toys', '0024_goods', '0025_city_pass', '0026_lang', '0027_give', '0028_pulse', '0029_ai', '0030_photos', '0031_yearuse']) db.exec(readFileSync(new URL(`../migrations/${f}.sql`, import.meta.url), 'utf8'));
   const st = (sql, a = []) => ({ bind: (...x) => st(sql, x), first: async () => db.prepare(sql).get(...a) ?? null, all: async () => ({ results: db.prepare(sql).all(...a) }), run: async () => ({ meta: { changes: Number(db.prepare(sql).run(...a).changes) } }) });
   return { prepare: s => st(s), batch: async l => { const r = []; for (const x of l) r.push(await x.run()); return r; }, raw: db };
 }
@@ -518,6 +518,15 @@ test('кнопка «Написать другу»: одна готовая фр
   const rem = (await t.api(1, 'me')).flames[0].say; assert.match(rem, /ждём твоё/); const bots = t.calls.length; assert.equal((await t.api(1, 'poke', { id, say: rem })).sent, true); assert.deepEqual(sent[1], [2, rem, undefined]); assert.equal(t.calls.slice(bots).filter(c => c[1].chat_id === 2).length, 0); assert.match((await t.api(1, 'poke', { id, say: rem })).error, /уже напоминали/); assert.equal(sent.length, 2);
   for (const [l, re] of [['en', /your turn/], ['de', /fehlt deine/], ['fr', /on attend/]]) { await t.api(2, 'lang', { lang: l }); assert.match((await t.api(1, 'me')).flames[0].say, re); } /* язык друга, а не отправителя */
   const { may } = await import('../src/guard.js'), { Api } = await import('telegram'), msg = (u, m) => new Api.messages.SendMessage({ peer: new Api.InputPeerUser({ userId: BigInt(u), accessHash: 1n }), message: m }), only = (i, m) => i === 5 && m === 'а'; assert.equal(may(msg(5, 'а'), () => true), false); assert.equal(may(msg(5, 'а'), () => true, () => true, only), true); assert.equal(may(msg(5, 'б'), () => true, () => true, only), false); assert.equal(may(msg(6, 'а'), () => true, () => true, only), false);
+});
+
+test('итоги в админке: кто открыл, посчитал и поделился; уведомление один раз; самих итогов нет', async () => {
+  at('2026-12-26T10:00:00Z'); const t = mk(), U = await import('../src/yearuse.js'), nap = () => new Promise(r => setTimeout(r, 25)); for (const i of [1, 5, 6]) await t.api(i, 'me'); const got = () => t.calls.filter(c => c[0] === 'sendMessage' && c[1].chat_id === 1);
+  await t.api(5, 'year'); await t.api(5, 'year'); await nap(); let b = await t.api(1, 'admin/year'); assert.equal(b.n.opened, 1); assert.equal(b.n.done, 0); assert.equal(b.rows[0].id, 5);
+  await U.done(t.env, 5, 2026); await U.done(t.env, 5, 2026); await U.done(t.env, 1, 2026); assert.equal(got().length, 1); assert.match(got()[0][1].text, /U5/); assert.match(JSON.stringify(got()[0][1].reply_markup), /admin=year/);
+  await t.api(6, 'storied', { k: 'year' }); await t.api(6, 'storied', { k: 'yearsave' }); await nap(); assert.equal(got().length, 2); b = await t.api(1, 'admin/year?f=story'); assert.deepEqual(b.rows.map(x => x.id), [6]); assert.equal(b.rows[0].stories, 1); assert.equal(b.n.kept, 1); assert.equal(b.n.done, 2);
+  assert.equal((await t.api(1, 'admin/year', { on: false })).on, false); await U.done(t.env, 6, 2026); at('2026-12-26T11:00:00Z'); await t.api(5, 'storied', { k: 'year' }); await nap(); assert.equal(got().length, 2);
+  assert.equal((await t.api(5, 'admin/year')).s, 404); assert.equal((await t.api(5, 'admin/year', { on: true })).s, 404); await t.api(5, 'admin/year'); assert.ok(!JSON.stringify(await t.api(1, 'admin/year')).includes('top'));
 });
 
 test('кнопка «Устройства»: приходит в чат, не чаще раза в минуту; не приняли ссылку — придёт текст', async () => {

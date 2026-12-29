@@ -24,7 +24,7 @@ import * as Year from './year.js';
 import * as L from './live.js';
 import * as Grow from './grow.js';
 import { okNum } from '../public/nums.js';
-import { noteOn, setNote, storied } from './storied.js';
+import { noteOn, setNote, storied } from './storied.js'; import * as YearUse from './yearuse.js';
 import { tree, trees, moveToy, treeUrl, takeOff, toyGiver, spot } from './tree.js';
 import { gate, channel, channelAdmin } from './channel.js';
 import { flamesMsg, appUrl, profileUrl, botInfo, inviteUrl, shareUrl, checkin, menuFor } from './bot.js';
@@ -137,13 +137,17 @@ export async function api(env, req, url, later = p => p) {
     else if (op === 'stop') await Mail.stop(env, x.id); else return bad($t('Нет такого адреса.'), 404);
     return state();
   }
+  if (path === 'admin/year') {
+    if (!isAdmin(env, me.id)) return bad($t('Нет такого адреса.'), 404); if (post) { if (!isOwner(env, me.id)) return bad($t('Нет такого адреса.'), 404); await YearUse.setNote(env, (await read()).on === true); }
+    const y = Year.season() || 2026; if (!post) later(YearUse.back(env, y, id => ubCall(env, id, 'year'))); return json({ ...await YearUse.board(env, y, url.searchParams), owner: isOwner(env, me.id) });
+  }
   if (path === 'admin/ban' && post) { if (!isOwner(env, me.id)) return bad($t('Закрыть доступ может только владелец.'), 403); const b = await read(), e = await (b.on === true ? Ban.ban : Ban.unban)(env, Number(b.id) || 0); return e ? bad(e) : json({ ok: true }); }
   if (path.startsWith('admin/')) return isAdmin(env, me.id) && !post ? admin(env, path.slice(6), url.searchParams, json, bad) : bad($t('Нет такого адреса.'), 404);
   if (!post) {
     if (path === 'me') return json(await state(env, me));
     if (path === 'tree') { const x = await tree(env, me, url.searchParams.get('p')); return x ? json(x) : bad($t('Ёлка не найдена. Возможно, хозяин сменил ссылку.'), 404); }
     /* Итоги года: отчёт и фото собеседников видит только сам человек */
-    if (path === 'year') { const y = Year.season(); if (!y) return bad($t('Итоги года откроются в декабре.'), 404); const r = me.ub_on ? (await ubCall(env, me.id, 'year')).year : null, b = await botInfo(env); return json({ year: y, on: !!me.ub_on, state: 'none', ...r, own: await Year.own(env, me), link: appUrl(b, 'ry_' + await E.slugOf(env, me)) }); }
+    if (path === 'year') { const y = Year.season(); if (!y) return bad($t('Итоги года откроются в декабре.'), 404); const r = me.ub_on ? (await ubCall(env, me.id, 'year')).year : null, b = await botInfo(env); later(YearUse.hit(env, me.id, y, 'opened').then(() => r?.state === 'done' && YearUse.hit(env, me.id, y, 'done', Number(r.data?.ts) || Date.now())).catch(e => console.warn('yearuse', e.message))); return json({ year: y, on: !!me.ub_on, state: 'none', ...r, own: await Year.own(env, me), link: appUrl(b, 'ry_' + await E.slugOf(env, me)) }); }
     if (path === 'yearpic') { const p = me.ub_on ? (await ubCall(env, me.id, 'yearpic', { k: url.searchParams.get('k') === 'c' ? 'c' : 'y', i: Math.max(0, Math.min(5, Number(url.searchParams.get('i')) || 0)) })).pic : null; return p ? new Response(Uint8Array.from(atob(p), c => c.charCodeAt(0)), { headers: { 'content-type': 'image/jpeg', 'x-content-type-options': 'nosniff', 'cache-control': 'private, no-store' } }) : new Response(null, { status: 204 }); }
     if (path === 'close') { if (!me.ub_on) return json({ on: false, list: [] }); const r = await ubCall(env, me.id, 'close', { tz: me.tz }); return r.fail ? bad(r.fail) : json({ on: true, ts: r.close?.ts, list: r.close?.l || [] }); }
     if (path === 'trees') return json(await trees(env, me));
@@ -241,7 +245,7 @@ export async function api(env, req, url, later = p => p) {
       return r.ok ? json({ id: r.result.id }) : bad($t('Telegram не принял приглашение. Отправьте ссылку.'));
     }
     case 'invsent': await Grow.sentOne(env, me.id); return json({ ok: true });
-    case 'storied': later(storied(env, me, String(body.k || '')).catch(e => console.warn('storied', e.message))); return json({ ok: true });
+    case 'storied': if (body.k === 'yearsend' || body.k === 'yearsave') { later(YearUse.hit(env, me.id, Year.season(), body.k === 'yearsend' ? 'sent' : 'saved').catch(e => console.warn('yearuse', e.message))); return json({ ok: true }); } later(storied(env, me, String(body.k || '')).catch(e => console.warn('storied', e.message))); return json({ ok: true });
     case 'movetoy': return await moveToy(env, me.id, String(body.id || ''), body.a, body.y) ? json({ ok: true }) : bad($t('Эту игрушку перевесить нельзя.'), 404);
     /* Сообщение другу от имени человека: уходит, только когда он сам нажал кнопку, и не чаще раза в день */
     case 'poke': {
@@ -344,7 +348,7 @@ export async function api(env, req, url, later = p => p) {
         if (f.status === 'active') await E.endFlame(env, f, me.id);
         await env.DB.batch(['DELETE FROM activity WHERE flame=?', 'DELETE FROM counts WHERE flame=?', 'DELETE FROM events WHERE flame=?', 'DELETE FROM flames WHERE id=?'].map(s => env.DB.prepare(s).bind(f.id)));
       }
-      await env.DB.batch(['DELETE FROM awards WHERE uid=?', 'DELETE FROM city_pass WHERE uid=?', 'DELETE FROM city_goods WHERE uid=?', 'DELETE FROM city_gifts WHERE uid=?', 'DELETE FROM unlocks WHERE uid=?', 'DELETE FROM invsent WHERE uid=?', 'DELETE FROM invopen WHERE uid=?1 OR peer=?1', 'DELETE FROM bios WHERE uid=?1 OR peer=?1', 'DELETE FROM refs WHERE uid=?1 OR by=?1', 'DELETE FROM points WHERE uid=?', 'DELETE FROM acts WHERE uid=?', "UPDATE gifts SET text='' WHERE uid=?", 'DELETE FROM cards WHERE uid=?', 'DELETE FROM city WHERE uid=?', 'DELETE FROM toys WHERE uid=?', 'DELETE FROM aiday WHERE uid=?', 'DELETE FROM asks WHERE uid=?', 'DELETE FROM toygifts WHERE uid=?1 OR fo=?1', 'DELETE FROM biz WHERE uid=?', "DELETE FROM sent WHERE uid=? AND k NOT LIKE 'login:%' AND k NOT LIKE 'resend:%' AND k NOT LIKE 'qr:%' AND k NOT LIKE 'pair:%'", 'DELETE FROM users WHERE id=?'].map(s => env.DB.prepare(s).bind(me.id)));
+      await env.DB.batch(['DELETE FROM awards WHERE uid=?', 'DELETE FROM yearuse WHERE uid=?', 'DELETE FROM city_pass WHERE uid=?', 'DELETE FROM city_goods WHERE uid=?', 'DELETE FROM city_gifts WHERE uid=?', 'DELETE FROM unlocks WHERE uid=?', 'DELETE FROM invsent WHERE uid=?', 'DELETE FROM invopen WHERE uid=?1 OR peer=?1', 'DELETE FROM bios WHERE uid=?1 OR peer=?1', 'DELETE FROM refs WHERE uid=?1 OR by=?1', 'DELETE FROM points WHERE uid=?', 'DELETE FROM acts WHERE uid=?', "UPDATE gifts SET text='' WHERE uid=?", 'DELETE FROM cards WHERE uid=?', 'DELETE FROM city WHERE uid=?', 'DELETE FROM toys WHERE uid=?', 'DELETE FROM aiday WHERE uid=?', 'DELETE FROM asks WHERE uid=?', 'DELETE FROM toygifts WHERE uid=?1 OR fo=?1', 'DELETE FROM biz WHERE uid=?', "DELETE FROM sent WHERE uid=? AND k NOT LIKE 'login:%' AND k NOT LIKE 'resend:%' AND k NOT LIKE 'qr:%' AND k NOT LIKE 'pair:%'", 'DELETE FROM users WHERE id=?'].map(s => env.DB.prepare(s).bind(me.id)));
       return json({ ok: true });
     }
   }
