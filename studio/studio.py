@@ -8,7 +8,7 @@ from piper_tts import PiperVoice, SynthesisConfig
 VOICE = os.environ.get('VOICE', '/voice/ru_RU-dmitri-medium.onnx')
 FACES = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'faces')
 UP = 1.36            # насколько голос выше обычного: так звучит маленький огонёк
-FPS, LOOP, MOUTHS = 30, 84, 4
+FPS = 30
 LOCK = threading.Lock()
 _voice = None
 
@@ -47,14 +47,32 @@ def mouths(x, n):
         if abs(int(m[i]) - int(m[i - 1])) > 2: m[i] = m[i - 1] + (2 if m[i] > m[i - 1] else -2)
     return m
 
-def note(x, scene):
-    d = os.path.join(FACES, scene)
-    if not re.fullmatch(r'[a-z]{2,12}', scene or '') or not os.path.isdir(d): d = os.path.join(FACES, sorted(os.listdir(FACES))[0])
-    n = min(FPS * 59, int(np.ceil(len(x) / 48000 * FPS))); m = mouths(x, n)
-    pics = b''.join(open(f'{d}/{int(m[i])}-{i % LOOP:02d}.jpg', 'rb').read() for i in range(n))
+_scene = {}
+
+def scene(k):
+    """Место съёмки: круг из кадров и отдельно губы для каждого кадра. В памяти держим одно последнее"""
+    names = sorted(os.listdir(FACES))
+    if k not in names: k = names[0]
+    if k not in _scene:
+        d = os.path.join(FACES, k); p = json.load(open(d + '/pos.json')); w, h, n = p['w'], p['h'], p['n']
+        raw = lambda f, W, H: np.frombuffer(run(['-i', f, '-f', 'rawvideo', '-pix_fmt', 'rgb24', 'pipe:1']), np.uint8).reshape(-1, H, W, 3)
+        e = lambda s: np.clip(np.minimum(np.arange(s), np.arange(s)[::-1]) / 7, 0, 1); m = (e(h)[:, None] * e(w)[None, :])[..., None].astype(np.float32)
+        _scene.clear(); _scene[k] = (raw(d + '/base.mp4', 400, 400)[:n], raw(d + '/mouth.mp4', w * 3, h)[:n], p, m)
+    return _scene[k]
+
+def note(x, k):
+    with LOCK: base, lips, p, mask = scene(k)
+    n = min(FPS * 59, int(np.ceil(len(x) / 48000 * FPS))); m = mouths(x, n); N, w, h = len(base), p['w'], p['h']; at = int(abs(int(x[::997].astype(np.int64).sum()))) % N   # каждый раз начинаем с другого места круга
     with tempfile.TemporaryDirectory() as t:
         with open(t + '/a.raw', 'wb') as f: f.write(x.tobytes())
-        run(['-f', 'mjpeg', '-framerate', str(FPS), '-i', 'pipe:0', '-f', 's16le', '-ar', '48000', '-ac', '1', '-i', t + '/a.raw', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '24', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '64k', '-shortest', '-movflags', '+faststart', '-y', t + '/o.mp4'], pics, 90)
+        e = subprocess.Popen(['ffmpeg', '-hide_banner', '-loglevel', 'error', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', '400x400', '-framerate', str(FPS), '-i', 'pipe:0', '-f', 's16le', '-ar', '48000', '-ac', '1', '-i', t + '/a.raw', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '24', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '64k', '-shortest', '-movflags', '+faststart', '-y', t + '/o.mp4'], stdin=subprocess.PIPE)
+        for i in range(n):
+            f = (at + i) % N; q = base[f]
+            if m[i]:
+                q = q.copy(); a, b = p['at'][f]; s = q[b:b + h, a:a + w]; l = lips[f][:, (m[i] - 1) * w:m[i] * w]; q[b:b + h, a:a + w] = (s * (1 - mask) + l * mask).astype(np.uint8)
+            e.stdin.write(q.tobytes())
+        e.stdin.close()
+        if e.wait(90): raise RuntimeError('ffmpeg note')
         return open(t + '/o.mp4', 'rb').read(), n / FPS
 
 def look(data):

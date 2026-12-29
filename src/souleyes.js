@@ -8,7 +8,7 @@ const WHISPER = '@cf/openai/whisper-large-v3-turbo', wait = (p, ms) => Promise.r
 export const redact = t => String(t || '').replace(/\b(?:\d[ -]?){13,19}\b/g, '[номер скрыт]').replace(/\b(?:sk|pk|ghp|xox[bp]|AIza)[-_A-Za-z0-9]{12,}\b/g, '[ключ скрыт]').replace(/((?:парол\S*|password|пин|pin|код|code|cvv)\s*[:=—-]?\s*)[^\s,.]{3,}/gi, '$1[скрыто]');
 export async function file(env, id, size, max = 19e6) {
   if (size > max) return null; const f = await tg(env, 'getFile', { file_id: id }); if (!f.ok) return null;
-  const r = await fetch(`https://api.telegram.org/file/bot${env.BOT_TOKEN}/${f.result.file_path}`, { signal: AbortSignal.timeout(20000) }); return r.ok ? new Uint8Array(await r.arrayBuffer()) : null;
+  try { const r = await fetch(`https://api.telegram.org/file/bot${env.BOT_TOKEN}/${f.result.file_path}`, { signal: AbortSignal.timeout(20000) }); return r.ok ? new Uint8Array(await r.arrayBuffer()) : null; } catch (e) { say('file', e); return null; } /* файл не пришёл — отвечаем на остальное */
 }
 export async function hear(env, bytes, sec) { try { const o = await wait(env.AI.run(WHISPER, { audio: typeof bytes === 'string' ? bytes : b64(bytes) }), 25000); await spend(env, Math.min(60, sec || 20) * .8 + 1); return redact(String(o?.text || '').trim()).slice(0, 900); } catch (e) { say('hear', e); return ''; } }
 /* Картинка → два-три предложения. Описание хранится вместе с разговором, сама картинка нет */

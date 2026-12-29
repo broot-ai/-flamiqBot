@@ -95,15 +95,16 @@ export async function know(env, q) {
 }
 export const promises = t => PROMISE.test(t);
 /* Вопрос людям: уходит администраторам, только когда человек сам нажал «Отправить» */
-export async function toHuman(env, me, q) {
+export async function toHuman(env, me, q, via = null, files = []) {
   q = String(q || '').trim().slice(0, 1000); if (q.length < 3) return { error: $t('Напишите вопрос подробнее.') }; if (SECRET.test(q)) return { error: $t('Похоже на код или пароль. Уберите его, пожалуйста.') };
   if ((await env.DB.prepare('SELECT COUNT(DISTINCT ts) n FROM asks WHERE uid=? AND ts>?').bind(me.id, Date.now() - 864e5).first()).n >= 5) return { error: $t('Сегодня вы уже отправили 5 вопросов. Команда ответит на них.') };
-  const ts = Date.now(); let ok = 0; for (const a of [...new Set([env.ADMIN_ID, ...String(env.ADMINS || '').split(',')].map(Number).filter(Boolean))]) { const r = await say(env, a, () => [{ c: [`<h3>${$t('Вопрос в поддержку')}</h3>`, `<p><b>${esc(me.first_name)}</b>${me.username ? ' @' + esc(me.username) : ''}</p>`, `<blockquote>${esc(q)}</blockquote>`, `<footer>${$t('Ответьте на это сообщение, и бот передаст ответ человеку.')}</footer>`] }]); const mid = r?.result?.message_id; if (r?.ok && mid) { ok++; await env.DB.prepare('INSERT OR REPLACE INTO asks(admin,mid,uid,ts) VALUES(?,?,?,?)').bind(a, mid, me.id, ts).run(); } }
+  const ts = Date.now(); let ok = 0; for (const a of [...new Set([env.ADMIN_ID, ...String(env.ADMINS || '').split(',')].map(Number).filter(Boolean))]) { const r = await say(env, a, () => [{ c: [`<h3>${$t('Вопрос в поддержку')}</h3>`, `<p><b>${esc(me.first_name)}</b>${me.username ? ' @' + esc(me.username) : ''}</p>`, `<blockquote>${esc(q)}</blockquote>`, `<footer>${via ? $t('Написал аккаунту Серийчика. ') : ''}${$t('Ответьте на это сообщение, и бот передаст ответ человеку.')}</footer>`] }]); const mid = r?.result?.message_id; if (r?.ok && mid) { ok++; await env.DB.prepare('INSERT OR REPLACE INTO asks(admin,mid,uid,ts,via) VALUES(?,?,?,?,?)').bind(a, mid, me.id, ts, via).run(); for (const [k, id] of files.slice(0, 3)) await tg(env, 'send' + k[0].toUpperCase() + k.slice(1).replace(/_(\w)/, (_, c) => c.toUpperCase()), { chat_id: a, [k]: id, reply_parameters: { message_id: mid, allow_sending_without_reply: true } }).catch(() => {}); } }
   if (ok) await tally(env, 'human'); return ok ? { ok: true } : { error: $t('Не получилось отправить. Попробуйте позже.') };
 }
 /* Администратор ответил на вопрос в чате с ботом */
 export async function fromHuman(env, m) {
-  if (!isAdmin(env, m.from.id) || !m.reply_to_message || !m.text || m.text[0] === '/') return false; const a = await env.DB.prepare('SELECT uid FROM asks WHERE admin=? AND mid=?').bind(m.from.id, m.reply_to_message.message_id).first(); if (!a) return false;
+  if (!isAdmin(env, m.from.id) || !m.reply_to_message || !m.text || m.text[0] === '/') return false; const a = await env.DB.prepare('SELECT uid, via FROM asks WHERE admin=? AND mid=?').bind(m.from.id, m.reply_to_message.message_id).first(); if (!a) return false;
+  if (a.via === 'soul') { const { team } = await import('./soul.js'); const ok = await team(env, a.uid, m.text.slice(0, 3000)); await say(env, m.from.id, ok ? $t('Передал ✅') : $t('Не дошло: человек давно не писал Серийчику, а Telegram не даёт ответить позже суток.')); return true; }
   const r = await say(env, a.uid, () => [{ c: [`<h3>${$t('Ответ команды Seriychik')}</h3>`, `<blockquote>${esc(m.text.slice(0, 3000))}</blockquote>`, [[app(env, $t('Спросить ещё'), '?go=ai')]]] }]); await say(env, m.from.id, r?.ok ? $t('Передал ✅') : $t('Не дошло: человек остановил бота.')); return true;
 }
 /* Обычный текст боту в личку: тот же помощник, кнопки ведут в приложение */
