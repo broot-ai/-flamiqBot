@@ -4071,5 +4071,7 @@
 "Новая ссылка в город": ["New link to the city","Neuer Link in die Stadt","Nouveau lien vers la ville"],
 "Прежняя ссылка в игру больше не работает": ["The old game link no longer works","Der alte Spiel-Link funktioniert nicht mehr","L’ancien lien du jeu ne fonctionne plus"],
 "Старая ссылка перестанет работать у всех. Кто вошёл по ней, больше не попадёт в игру без новой ссылки. Прогресс сохранится. Сбросить?": ["The old link will stop working for everyone. Those who joined with it will need the new link. Progress is kept. Reset?","Der alte Link funktioniert dann für niemanden mehr. Wer ihn genutzt hat, braucht den neuen. Der Fortschritt bleibt. Zurücksetzen?","L’ancien lien ne marchera plus pour personne. Ceux qui l’ont utilisé auront besoin du nouveau. La progression est conservée. Réinitialiser ?"],
-"Сбросить ссылку для всех": ["Reset the link for everyone","Link für alle zurücksetzen","Réinitialiser le lien pour tous"]
+"Сбросить ссылку для всех": ["Reset the link for everyone","Link für alle zurücksetzen","Réinitialiser le lien pour tous"],
+"Вкладка «Игра» закрыта": ["The Game tab is closed","Der Tab „Spiel“ ist geschlossen","L’onglet « Jeu » est fermé"],
+"Игру убрали из меню на время доработки": ["The game is off the menu while we work on it","Das Spiel ist aus dem Menü, solange wir daran arbeiten","Le jeu est retiré du menu pendant sa mise au point"]
 }
