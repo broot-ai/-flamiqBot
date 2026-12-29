@@ -80,7 +80,7 @@ function dress(same) {
   foot.forEach(e => e.remove()); c.append(...d.childNodes); u.append(...foot); d.innerHTML = LG.X; d.append(c); if (foot.length) d.append(u);
   s.classList.add('lg', 'pop'); s.classList.toggle('same', same); c.addEventListener('scroll', () => c.classList.toggle('scr', c.scrollTop > 6), { passive: true });
 }
-function sheet(html, plain) { shut = null; const s = $('#sheet'), same = !s.hidden && s.classList.contains('lg'); s.classList.remove('lg', 'pop', 'same', 'nuw'); s.innerHTML = '<div role="dialog" aria-modal="true">' + html + '</div>'; s.hidden = false; back(); if (!plain && LOOK.get() === 'tg') dress(same); }
+function sheet(html, plain) { shut = null; const s = $('#sheet'), same = !s.hidden && s.classList.contains('lg'); s.classList.remove('lg', 'pop', 'same'); s.innerHTML = '<div role="dialog" aria-modal="true">' + html + '</div>'; s.hidden = false; back(); if (!plain && LOOK.get() === 'tg') dress(same); }
 /* Синяя шторка входа. Между её шагами она не выезжает заново */
 function login(card, under, cls = '') { const s = $('#sheet'), same = !s.hidden && s.classList.contains('lg'); sheet(LG.frame(card, under), true); s.classList.add('lg'); s.classList.toggle('same', same); if (cls) $('#sheet .lgc').classList.add(cls); LG.track($('#sheet .lgw')); }
 /* Клавиатура не закрывает шторку входа */
@@ -472,36 +472,6 @@ function looksSheet() {
   sheet($t`<h2 class="mid">Оформление</h2><div class="uis" role="radiogroup" aria-label="Оформление">
     <button data-a="setui" data-k="tg" role="radio" aria-checked="${u === 'tg'}"><img src="${LOOKP}tg.webp" alt=""><b>Telegram</b><span>Светлое или тёмное, как у вас в Telegram</span></button>
     <button data-a="setui" data-k="own" role="radio" aria-checked="${u === 'own'}"><img src="${LOOKP}own.webp" alt=""><b>Серийчик</b><span>Всегда тёмное, с огненной шапкой</span></button></div><button class="btn" data-a="close">Готово</button>`);
-}
-/* Новая тема: шторка при входе. Ползунок можно тянуть и нажимать, приложение за шторкой меняется сразу */
-function newLook() {
-  sheet($t`<div class="nu"><div class="nuv" aria-hidden="true"><img class="nuo" src="${LOOKP}own.webp" alt=""><img class="nut" src="${LOOKP}tg.webp" alt=""></div><h2></h2><p></p>
-    <button class="nus" role="switch" aria-label="Тема Telegram" aria-checked="false"><i></i><span>Оставить как есть</span><span>Telegram</span></button><div class="nuk"></div></div>`, true);
-  $('#sheet').classList.add('nuw'); const b = $('#sheet .nus'), box = $('#sheet .nu'); let on = LOOK.get() === 'tg', from = null, moved = false;
-  /* Пока тема не включена — предлагаем её. Включили — сразу объясняем, как вернуть прежнюю */
-  const say = () => {
-    box.querySelector('h2').textContent = on ? $t('Тема Telegram включена') : $t('Новая тема Telegram');
-    box.querySelector('p').textContent = on ? $t('Обои, чаты и кнопки теперь как в самом Telegram.') : $t('Обои, чаты и кнопки как в самом Telegram. Листайте телефоны или двигайте ползунок.');
-    box.querySelector('.nuk').innerHTML = on ? $t('<b class="nuh">Как вернуть прежнюю</b><ol class="nur"><li>Профиль</li><li>Оформление</li><li>Серийчик</li></ol><button class="nub" data-a="close">Понятно</button>') : $t('<button class="nub" data-a="nuon">Включить тему</button><button class="nuz" data-a="nuno">Не интересно</button>');
-  };
-  const put = k => box.style.setProperty('--k', k), done = v => {
-    put(+v); b.setAttribute('aria-checked', v); if (v === on) return; on = v; hap('medium'); LOOK.set(v ? 'tg' : 'own'); render(); say(); save();
-  }, save = () => call('settings', { ui: LOOK.get() }).then(x => { S = x; }).catch(e => toast(e.message));
-  put(+on); b.setAttribute('aria-checked', on); say();
-  /* Просто закрыли, ничего не выбрав, — покажем снова при следующем входе */
-  acts.nuon = () => done(true); acts.nuno = () => { closeSheet(); save(); };
-  b.onpointerdown = e => { from = e.clientX; moved = false; b.setPointerCapture(e.pointerId); };
-  b.onpointermove = e => { if (from === null) return; const d = e.clientX - from; if (Math.abs(d) > 5) moved = true; if (moved) { box.classList.add('drag'); put(Math.min(1, Math.max(0, +on + d / (b.clientWidth / 2)))); } };
-  b.onpointerup = e => { if (from === null) return; from = null; box.classList.remove('drag'); const r = b.getBoundingClientRect(); done(moved ? +box.style.getPropertyValue('--k') > .5 : e.clientX > r.left + r.width / 2); };
-  b.onpointercancel = () => { from = null; box.classList.remove('drag'); put(+on); };
-  /* Телефоны листаются пальцем: влево — Telegram, вправо — прежняя. Нажатие на крайний телефон выбирает его */
-  const v = $('#sheet .nuv'); let vx = null, vt = 0, vm = false;
-  v.onpointerdown = e => { vx = e.clientX; vt = e.timeStamp; vm = false; v.setPointerCapture(e.pointerId); };
-  v.onpointermove = e => { if (vx === null) return; const d = vx - e.clientX; if (Math.abs(d) > 6) vm = true; if (vm) { box.classList.add('drag'); put(Math.min(1, Math.max(0, +on + d / (v.clientWidth * .55)))); } };
-  v.onpointerup = e => { if (vx === null) return; const d = vx - e.clientX, fast = Math.abs(d) > 24 && e.timeStamp - vt < 300, r = v.getBoundingClientRect(), x = (e.clientX - r.left) / r.width; vx = null; box.classList.remove('drag'); done(fast ? d > 0 : vm ? +box.style.getPropertyValue('--k') > .5 : x > .76 ? true : x < .24 ? false : on); };
-  v.onpointercancel = () => { vx = null; box.classList.remove('drag'); put(+on); };
-  b.onkeydown = e => { if ([' ', 'Enter', 'ArrowLeft', 'ArrowRight'].includes(e.key)) { e.preventDefault(); done(e.key === 'ArrowLeft' ? false : e.key === 'ArrowRight' ? true : !on); } };
-  shut = () => { $('#sheet').classList.remove('nuw'); };
 }
 function helpSheet(k) {
   const [top, text, go] = helps({ award, S, esc, inits, mark, days, eimg, tile, tg: LOOK.get() === 'tg' })[k]();
@@ -965,7 +935,6 @@ async function boot() {
     const inv = sp.match(/^i_(\w{16})$/), place = q.get('go') || (/^play_/.test(sp) ? 'city' : q.get('ub') || sp === 'ub' ? 'ub' : sp === 'trust' ? sp : sp.match(/^(?:go_|(?:r_)?[A-Za-z0-9]{3,20}-)([a-z]+)$/)?.[1] || '');
     if (inv) { const o = await call('invite?t=' + inv[1]); sheet($t`<img class="gpic" src="/map/g-half.webp" alt=""><h2 class="mid big">${esc(o.name)} держит половину огонька</h2><p class="mid">Вторая половина ваша. Зажгите её и пишите друг другу каждый день.</p>${o.fresh ? $t('<p class="note mid">🎁 Вы здесь впервые, поэтому оба получите рожки для Серийчика.</p>') : ''}<button class="btn" data-a="accept" data-t="${inv[1]}">Зажечь вторую половину</button><button class="btn alt" data-a="close">Отказаться</button>`); }
     else if (Object.hasOwn(GOTO, place)) await GOTO[place]();
-    else if (!open && !sp && S.me.ui_new) setTimeout(() => { if ($('#sheet').hidden && !open) newLook(); }, 700);
     else if (!open) setTimeout(() => offer().catch(() => {}), 900);
   } catch (e) { if (barred) return; if (e.gate) return; if (S) return toast(e.message); root.innerHTML = $t`<div class="empty"><h1>Не получилось открыть</h1><p class="dim">${esc(e.message)}</p><button class="btn" data-a="retry">Попробовать ещё раз</button></div>`; }
 }

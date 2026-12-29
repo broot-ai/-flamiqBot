@@ -3876,5 +3876,7 @@
 "Уведомления для команды": ["Notifications for the team","Benachrichtigungen für das Team","Notifications pour l’équipe"],
 "Служебные уведомления бота приходят владельцу и администраторам": ["The bot’s service notifications go to the owner and the admins","Service-Benachrichtigungen des Bots gehen an Inhaber und Admins","Les notifications de service du bot arrivent au propriétaire et aux administrateurs"],
 "Больше мест для аккаунтов": ["More room for accounts","Mehr Platz für Accounts","Plus de place pour les comptes"],
-"Подключить аккаунт теперь могут до 200 человек": ["Up to 200 people can now connect their account","Jetzt können bis zu 200 Personen ihren Account verbinden","Jusqu’à 200 personnes peuvent maintenant connecter leur compte"]
+"Подключить аккаунт теперь могут до 200 человек": ["Up to 200 people can now connect their account","Jetzt können bis zu 200 Personen ihren Account verbinden","Jusqu’à 200 personnes peuvent maintenant connecter leur compte"],
+"Тема Telegram у всех": ["Telegram theme for everyone","Telegram-Design für alle","Thème Telegram pour tous"],
+"Приложение теперь у всех в теме Telegram. Прежнюю можно вернуть: Профиль → «Оформление»": ["The app now uses the Telegram theme for everyone. To bring the old one back: Profile → Theme","Die App nutzt jetzt bei allen das Telegram-Design. Das alte findest du unter Profil → Design","L’app utilise maintenant le thème Telegram pour tous. Pour retrouver l’ancien : Profil → Apparence"]
 }

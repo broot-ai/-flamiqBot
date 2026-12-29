@@ -3,7 +3,7 @@ if (!new URLSearchParams(location.search).has('home') && window.Telegram?.WebApp
 
 /* Оформление ставим до первой отрисовки, чтобы экран не мигал. tg — в стиле Telegram (светлое и тёмное, как в самом Telegram), own — своё тёмное */
 {
-  const w = window.Telegram?.WebApp, el = document.documentElement, read = () => { try { return localStorage.getItem('look'); } catch { return null; } }; let ui = read() === 'tg' ? 'tg' : 'own', scene = false;
+  const w = window.Telegram?.WebApp, el = document.documentElement, read = () => { try { return localStorage.getItem('look'); } catch { return null; } }; let ui = read() === 'own' ? 'own' : 'tg', scene = false;
   const paint = () => {
     const t = ui === 'tg', day = t && w?.colorScheme === 'light', c = scene || !day ? '#000000' : '#efeff4';
     el.classList.toggle('tg', t); el.classList.toggle('lite', day); el.classList.toggle('nite', t && !day);

@@ -767,11 +767,11 @@ test('пост розыгрыша: одинаковый в «Позвать» и
   const n = ani.length; await t.api(1, 'admin/mail/test', { text: 'Эй', gif: 'https://evil.example/x.mp4' }); assert.equal(ani.length, n); assert.equal((await t.api(2, 'admin/mail/test', { text: z.t, gif: 'raffle' })).s, 404);
 });
 
-test('оформление: по умолчанию прежнее и шторка о новом, выбор хранится, чужое значение не проходит', async () => {
-  at('2026-12-27T10:00:00Z'); const t = mk(); await t.pair(); let m = (await t.api(1, 'me')).me; assert.equal(m.ui, 'own'); assert.equal(m.ui_new, true);
-  m = (await t.api(1, 'settings', { ui: 'tg' })).me; assert.equal(m.ui, 'tg'); assert.equal(m.ui_new, false); m = (await t.api(2, 'me')).me; assert.equal(m.ui, 'own'); assert.equal(m.ui_new, true);
+test('оформление: по умолчанию тема Telegram, выбор хранится, чужое значение не проходит', async () => {
+  at('2026-12-27T10:00:00Z'); const t = mk(); await t.pair(); let m = (await t.api(1, 'me')).me; assert.equal(m.ui, 'tg');
+  m = (await t.api(1, 'settings', { ui: 'tg' })).me; assert.equal(m.ui, 'tg'); m = (await t.api(2, 'me')).me; assert.equal(m.ui, 'tg');
   assert.ok((await t.api(1, 'settings', { ui: '<x>' })).error); assert.equal((await t.api(1, 'me')).me.ui, 'tg');
-  m = (await t.api(2, 'settings', { ui: 'own' })).me; assert.equal(m.ui, 'own'); assert.equal(m.ui_new, false);
+  m = (await t.api(2, 'settings', { ui: 'own' })).me; assert.equal(m.ui, 'own'); assert.equal((await t.api(2, 'me')).me.ui, 'own');
 });
 
 /* ---------- Город Серийчика ---------- */
