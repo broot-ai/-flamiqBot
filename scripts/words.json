@@ -3778,5 +3778,8 @@
 "Тёмные дома и рваные окна убраны, вечернее небо снова цветное": ["Dark houses and broken windows are gone, the evening sky is colourful again","Dunkle Häuser und kaputte Fenster sind weg, der Abendhimmel ist wieder bunt","Les maisons sombres et les fenêtres abîmées ont disparu, le ciel du soir est de nouveau coloré"],
 "Игра идёт плавнее": ["The game runs smoother","Das Spiel läuft flüssiger","Le jeu est plus fluide"],
 "Телефон больше не рисует то, что у вас за спиной.": ["Your phone no longer draws what is behind you.","Dein Handy zeichnet nicht mehr, was hinter dir liegt.","Ton téléphone ne dessine plus ce qui est derrière toi."],
-"Меньше рывков в начале игры и при поездке по городу": ["Less stutter at the start and while driving around the city","Weniger Ruckler zu Beginn und bei der Fahrt durch die Stadt","Moins de saccades au début et en roulant en ville"]
+"Меньше рывков в начале игры и при поездке по городу": ["Less stutter at the start and while driving around the city","Weniger Ruckler zu Beginn und bei der Fahrt durch die Stadt","Moins de saccades au début et en roulant en ville"],
+"Подарки ровнее": ["Neater gifts","Geschenke ordentlicher","Cadeaux mieux alignés"],
+"Поправили отступы на вкладке подарков.": ["We fixed the spacing on the Gifts tab.","Wir haben die Abstände im Geschenke-Tab korrigiert.","Nous avons corrigé les espacements dans l'onglet Cadeaux."],
+"Карточка игрушек больше не прилипает к подаркам": ["The toy card no longer sticks to the gifts","Die Spielzeugkarte klebt nicht mehr an den Geschenken","La carte des jouets ne colle plus aux cadeaux"]
 }

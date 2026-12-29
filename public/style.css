@@ -406,6 +406,8 @@ html:not(.tg) .aic{--aic:var(--blue)}.aic{width:25px;height:25px;margin:-4px 9px
 #tys{width:min(74vw,320px);aspect-ratio:1;margin:0 auto -6px}#tys canvas,#tys img,.tby canvas,.tby img{display:block;width:100%;height:100%;object-fit:contain;touch-action:pan-y}#tyi .btn{margin:14px 0 10px}#tyi .star{width:20px;height:20px;vertical-align:-3px;margin:0 3px}
 .tys{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}.tys button{padding:6px 4px 12px;border-radius:22px;background:var(--ash);text-align:center}.tys button[aria-pressed=true]{box-shadow:inset 0 0 0 2.5px var(--blue)}.tys img{display:block;width:100%;aspect-ratio:1;object-fit:contain}.tys b,.tys span{display:block;font-size:14px;line-height:1.25}.tys span{margin-top:3px;color:var(--smoke)}.tys .star{width:16px;height:16px;vertical-align:-2.5px;margin-right:3px}
 .stage .tby{position:absolute;left:1%;bottom:-3%;width:46%;aspect-ratio:1;z-index:2}.tyc>img{transform:scale(1.12)}
+/* Подарки (и текст, пока их нет) не прилипают к карточке игрушек */
+.tyc+#gl{margin-top:10px}
 .stage{position:relative}
 
 /* Готовые публикации в рекламной панели */
