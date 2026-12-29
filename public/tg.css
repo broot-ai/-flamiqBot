@@ -66,7 +66,7 @@ flex:1 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain;-webkit-ove
 /* Переключатели разделов */
 .lite .seg{background:rgba(118,118,128,.12)}.lite #sheet .seg{background:#ededf1}.lite .seg [aria-selected=true],.lite .cdg [aria-selected=true]{background:#fff;color:#000;box-shadow:0 2px 8px rgba(0,0,0,.1)}.lite .seg button{color:#000;font-weight:500}.lite .cdg{background:#ededf1}
 .lite .tpls button{color:#000}.lite .tpls [aria-selected=true],.lite #sheet .tpls [aria-selected=true]{background:#0088ff;color:#fff}.lite #sheet .tpls button{color:#000}
-.nite .hot{color:#ff9f0a}.lite .hot{color:#e27a00}.lite .cool{color:#1f97d6}.lite .price{color:#b87400;background:rgba(255,170,20,.18)}.lite .y26{color:#a86a00}.lite .only{color:#8a5a00}.lite .lim{background:#e9e9ee}
+.nite .hot{color:#ff9f0a}.lite .hot{color:#e27a00}.lite .cool{color:#1f97d6}.lite .price{color:#b87400;background:rgba(255,170,20,.18)}.lite .y26{color:#a86a00}.lite .y26.y27{color:#0a6fb8}.lite .only{color:#8a5a00}.lite .lim{background:#e9e9ee}
 .tg .bar i,.tg .lvp i,.tg .ybar i,.tg .fun i{background:var(--blue)}.tg .fun i{opacity:.85}.tg .stp .now,.tg .stp .was{border-color:var(--blue)}
 .tg .steps i{background:var(--blue)}
 

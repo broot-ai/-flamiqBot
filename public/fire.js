@@ -245,14 +245,15 @@ export function banScene() {
     spots: [[-.56, .60, .20], [.80, .10, .20], [.10, -.80, .20], [-.80, -.18, .20], [.24, -.20, .20]].map(([x, y, z], i) => ({ p: [x, y, z], n: [x * .3, y * .15, 1], ph: i * 2.3 })),
     async load() { this.fs = (await import('./ban-shader.js')).BAN; }, textures(gl, tex, src, prog) { gl.uniform1f(gl.getUniformLocation(prog, 'FOV'), this.F); } });
 }
-let BG;
-export function badgeScene() {
+/* Знак года: 2026 — фиолетовый с красной лентой, 2027 — синяя полночь с бирюзовой */
+const BG = {}, NIGHT = [['vec3(.30,.0,.04),vec3(.60,.03,.08),vec3(.90,.13,.15),vec3(1.,.34,.29),vec3(1.,.66,.56)', 'vec3(.0,.10,.22),vec3(.0,.28,.46),vec3(.0,.56,.76),vec3(.10,.80,.94),vec3(.62,1.,1.)'], ['vec3(1.,.50,.42)', 'vec3(.25,.90,1.)'], ['vec3(.05,.01,.13),vec3(.16,.04,.30),vec3(.34,.10,.58),vec3(.56,.26,.86),vec3(.80,.60,1.)', 'vec3(.01,.02,.12),vec3(.02,.07,.30),vec3(.06,.18,.62),vec3(.20,.42,.95),vec3(.62,.82,1.)']];
+export function badgeScene(y = 2026) {
   const k = kids.live(), tx = kidTex('live');
-  return BG ||= make({ ...k, label: $t('Значок «Горит с 2026». Вращается пальцем'), fallback: '<img class="still" src="/map/g-y26.webp" alt="">', value: 'none', F: .208, HOME: .06, TURN: -.22, wrap: true, small: .042, air: lamps,
+  return BG[y] ||= make({ ...k, label: y === 2027 ? $t('Значок «Первый огонёк 2027». Вращается пальцем') : $t('Значок «Горит с 2026». Вращается пальцем'), fallback: `<img class="still" src="/map/g-y${y % 100}.webp" alt="">`, value: 'none', F: .208, HOME: .06, TURN: -.22, wrap: true, small: .042, air: lamps,
     spots: [[-.27, .29, .36], [-.42, -.17, .24], [.20, -.35, .40], [.30, .42, .27], [-.70, .68, .09], [.78, -.60, .21]].map(([x, y, z]) => ({ p: [x, y, z], n: [x * .3, y * .2, 1], ph: x * 9 + y * 5 })),
     async load() {
-      const [s, b] = await Promise.all([import('./badge-shader.js'), fetch('/badge-dig.bin').then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); }), tx.load()]);
-      this.fs = s.BADGE; const d = new DataView(b); this.dig = new Float32Array(384 * 136); for (let i = 0; i < this.dig.length; i++) this.dig[i] = d.getInt16(i * 2, true) / 60000;
+      const [s, b] = await Promise.all([import('./badge-shader.js'), fetch(y === 2027 ? '/badge-dig27.bin' : '/badge-dig.bin').then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); }), tx.load()]);
+      this.fs = y === 2027 ? NIGHT.reduce((t, [a, b]) => t.replace(a, b), s.BADGE) : s.BADGE; const d = new DataView(b); this.dig = new Float32Array(384 * 136); for (let i = 0; i < this.dig.length; i++) this.dig[i] = d.getInt16(i * 2, true) / 60000;
     },
     textures(gl, tex) { tex(2, 'dig'); gl.texImage2D(gl.TEXTURE_2D, 0, gl.R16F, 384, 136, 0, gl.RED, gl.FLOAT, this.dig); tx.textures(gl, tex); } });
 }

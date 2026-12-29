@@ -4,7 +4,7 @@ import { DatabaseSync } from 'node:sqlite'; import { readFileSync } from 'node:f
 import worker from '../src/index.js'; import * as E from '../src/engine.js'; import { dropEmojis, hmac, hex, hookSecret, resetOff, rich, SLOTS } from '../src/tg.js'; import { NUMS } from '../public/nums.js'; import { ensureSetup } from '../src/bot.js'; import { nice, picture } from '../src/promo.js'; import { Userbot, saveApi } from '../src/userbot.js';
 
 function d1() {
-  const db = new DatabaseSync(':memory:'); for (const f of ['0001_init', '0002_userbot', '0003_stories', '0004_admin', '0005_promo', '0006_tag_style', '0007_points', '0008_tree', '0009_mail', '0010_shop', '0011_refs', '0012_look', '0013_trees', '0014_map', '0015_live', '0016_grow', '0017_zov', '0018_raffle', '0019_ban', '0020_ui', '0021_ui_set', '0022_city', '0023_toys', '0024_goods', '0025_city_pass', '0026_lang', '0027_give', '0028_pulse', '0029_ai', '0030_photos', '0031_yearuse']) db.exec(readFileSync(new URL(`../migrations/${f}.sql`, import.meta.url), 'utf8'));
+  const db = new DatabaseSync(':memory:'); for (const f of ['0001_init', '0002_userbot', '0003_stories', '0004_admin', '0005_promo', '0006_tag_style', '0007_points', '0008_tree', '0009_mail', '0010_shop', '0011_refs', '0012_look', '0013_trees', '0014_map', '0015_live', '0016_grow', '0017_zov', '0018_raffle', '0019_ban', '0020_ui', '0021_ui_set', '0022_city', '0023_toys', '0024_goods', '0025_city_pass', '0026_lang', '0027_give', '0028_pulse', '0029_ai', '0030_photos', '0031_yearuse', '0032_y27']) db.exec(readFileSync(new URL(`../migrations/${f}.sql`, import.meta.url), 'utf8'));
   const st = (sql, a = []) => ({ bind: (...x) => st(sql, x), first: async () => db.prepare(sql).get(...a) ?? null, all: async () => ({ results: db.prepare(sql).all(...a) }), run: async () => ({ meta: { changes: Number(db.prepare(sql).run(...a).changes) } }) });
   return { prepare: s => st(s), batch: async l => { const r = []; for (const x of l) r.push(await x.run()); return r; }, raw: db };
 }
@@ -176,6 +176,14 @@ test('рост: рожки обоим за нового друга и тольк
   const f2 = await join(9, 3); assert.equal(f2.gift, false); assert.equal((await t.api(1, 'me')).flames.every(x => x.y26), true);
   const r = await t.api(1, 'admin/grow'); assert.deepEqual([r.sent, r.opened, r.lit, r.fresh, r.horns, r.worn, r.y26, r.alone], [1, 2, 3, 1, 2, 1, 3, 1]); assert.equal(r.top[0].id, 1); assert.equal(r.days[0].fresh, 1); assert.equal(r.alones[0].id, 4); assert.equal((await t.api(2, 'admin/grow')).s, 404);
   at('2026-12-31T20:59:00Z'); const f3 = await join(2, 4); assert.equal((await t.api(4, 'me')).flames[0].y26, true); at('2026-12-31T21:05:00Z'); const f4 = await join(3, 4); assert.equal((await t.api(4, 'me')).flames.find(x => x.id === f4.id).y26, false); assert.equal((await t.api(4, 'me')).flames.find(x => x.id === f3.id).y26, true);
+});
+test('знак «Первый огонёк 2027»: только 1 января по часам огонька, когда отметились оба, и навсегда', async () => {
+  at('2026-12-28T10:00:00Z'); const t = mk(); for (const id of [1, 2, 3, 4, 5]) await t.api(id, 'me'); const link = async id => (await t.api(id, 'me')).link.split('i_')[1], join = async (a, b) => (await t.api(b, 'accept', { t: await link(a) })), has = async (id, f) => (await t.api(id, 'me')).flames.find(x => x.id === f.id).y27;
+  at('2026-12-31T20:59:00Z'); const a = await join(1, 2); assert.equal(await has(1, a), false);
+  at('2026-12-31T21:10:00Z'); const mark = (id, f) => t.api(id, 'checkin', { id: f.id }); await mark(1, a); assert.equal(await has(1, a), false); await mark(2, a); assert.equal(await has(1, a), true); assert.equal(await has(2, a), true);
+  const b = await join(3, 4); assert.equal(await has(3, b), true);
+  at('2027-01-01T20:55:00Z'); const c = await join(1, 5); assert.equal(await has(5, c), true); at('2027-01-01T21:05:00Z'); const d = await join(2, 5); assert.equal(await has(5, d), false); assert.equal(await has(5, c), true);
+  const r = await t.api(1, 'admin/grow'); assert.equal(r.y27, 3); assert.equal(r.y27new, 2);
 });
 test('рассылка по категориям: только нужным, имена у каждого свои, без двух подряд, отказ работает; шаблоны проходят проверку', async () => {
   const { ZOV, SEGS } = await import('../public/zov.js'), { step } = await import('../src/mail.js'); at('2026-12-25T10:00:00Z'); const t = mk(), got = () => t.calls.filter(c => c[0] === 'sendMessage' && /Эй/.test(c[1].text)).map(c => [c[1].chat_id, c[1].text]);

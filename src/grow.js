@@ -1,4 +1,4 @@
-/* Рост: приглашение «половинка огонька», рожки за нового друга, знак «Горит с 2026» и счётчики для админки */
+/* Рост: приглашение «половинка огонька», рожки за нового друга, знаки «Горит с 2026» и «Первый огонёк 2027», счётчики для админки */
 export const GIFT = 'horns', NEW = 48 * 36e5; /* новым считаем того, кто пришёл в бот не раньше двух суток назад и ещё ни с кем не держал огонёк */
 export const Y27 = Date.UTC(2027, 0, 1) / 864e5; /* первый день 2027 года по часам огонька */
 const day = () => Math.floor(Date.now() / 864e5);
@@ -15,7 +15,7 @@ export const openedOne = (env, uid, peer) => env.DB.prepare('INSERT OR IGNORE IN
 export async function report(env) {
   const all = async (s, ...v) => (await env.DB.prepare(s).bind(...v).all()).results, one = async (s, ...v) => (await env.DB.prepare(s).bind(...v).first()), t = day(), d7 = t - 6;
   const s = await one(`SELECT (SELECT COALESCE(SUM(n),0) FROM invsent) sent, (SELECT COUNT(*) FROM invopen) opened, (SELECT COUNT(*) FROM flames WHERE inviter IS NOT NULL) lit, (SELECT COUNT(*) FROM flames WHERE fresh=1) fresh, (SELECT COUNT(*) FROM unlocks WHERE k='${GIFT}') horns,
-    (SELECT COUNT(*) FROM flames WHERE wear='${GIFT}' AND status='active') worn, (SELECT COUNT(*) FROM flames WHERE y26=1) y26, (SELECT COUNT(*) FROM flames WHERE y26=1 AND status='active' AND streak>0) y26on,
+    (SELECT COUNT(*) FROM flames WHERE wear='${GIFT}' AND status='active') worn, (SELECT COUNT(*) FROM flames WHERE y26=1) y26, (SELECT COUNT(*) FROM flames WHERE y26=1 AND status='active' AND streak>0) y26on, (SELECT COUNT(*) FROM flames WHERE y27=1) y27, (SELECT COUNT(*) FROM flames WHERE y27=1 AND NOT EXISTS(SELECT 1 FROM events e WHERE e.flame=flames.id AND e.kind='day' AND e.day<${Y27})) y27new,
     (SELECT COUNT(*) FROM users u WHERE blocked=0 AND NOT EXISTS(SELECT 1 FROM flames WHERE (a=u.id OR b=u.id) AND status='active')) alone`);
   const by = Object.fromEntries(Array.from({ length: 7 }, (_, i) => [d7 + i, { day: d7 + i, sent: 0, opened: 0, lit: 0, fresh: 0 }])), put = (k, l) => l.forEach(x => { if (by[x.d]) by[x.d][k] = x.n; });
   put('sent', await all('SELECT day d, SUM(n) n FROM invsent WHERE day>=? GROUP BY day', d7)); put('opened', await all('SELECT CAST(ts/86400000 AS INTEGER) d, COUNT(*) n FROM invopen WHERE ts>=? GROUP BY 1', d7 * 864e5));

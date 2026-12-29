@@ -95,6 +95,7 @@ export async function mark(env, f, uid, ts, src) {
 async function onDay(env, f, day) {
   await env.DB.prepare('INSERT OR IGNORE INTO events(flame,day,kind,n,ts) VALUES(?,?,?,?,?)').bind(f.id, day, 'day', f.streak, Date.now()).run();
   if (day < Grow.Y27 && !f.y26) await env.DB.prepare('UPDATE flames SET y26=1 WHERE id=?').bind(f.id).run();
+  if (day === Grow.Y27 && !f.y27) await env.DB.prepare('UPDATE flames SET y27=1 WHERE id=?').bind(f.id).run(); /* «Первый огонёк 2027»: оба отметились именно 1 января */
   for (const uid of [f.a, f.b]) await give(env, uid, `d:${f.a}:${f.b}:${day}`, DAY); /* по паре, а не по огоньку: завершить и зажечь заново ради очков нельзя */
   if (MILESTONES.includes(f.streak)) {
     const ins = env.DB.prepare('INSERT OR IGNORE INTO awards(uid,n,flame,ts) VALUES(?,?,?,?)');

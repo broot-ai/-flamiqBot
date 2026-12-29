@@ -423,7 +423,7 @@ const GOTO = {
   ub: async () => { if (S.me.ub_on) ubSheet(await call('ub', { op: 'status' })); else await offer(true); }, biz: () => acts.biz(), style: () => styleSheet(false), emoji: () => S.pack ? go('glass') : helpSheet('live'),
   live: () => { toTab('me'); helpSheet('live'); }, sticks: () => { toTab('me'); helpSheet('sticks'); }, folder: () => { toTab('me'); helpSheet('folder'); }, remind: () => { toTab('me'); helpSheet('remind'); }, bio: () => { toTab('me'); LV.acts.bio(); },
   tz: () => { toTab('me'); acts.tz(); }, links: () => go('links'), cmds: () => go('cmds'), looks: () => { toTab('me'); looksSheet(); }, how: () => go('how'), channel: () => helpSheet('channel'),
-  mark: () => GR.acts.mark(), greet: () => LV.acts.greet(), year: () => S.year ? go('year') : toast($t('Итоги года откроются в декабре')),
+  mark: () => GR.acts.mark(), y27: () => GR.acts.y27(), greet: () => LV.acts.greet(), year: () => S.year ? go('year') : toast($t('Итоги года откроются в декабре')),
   map: () => S.flames.length ? go('m:' + S.flames[0].id) : GOTO.invite(), story: () => { const f = S.flames.find(x => x.streak > 0); f ? go('s:' + f.id) : GOTO.invite(); }
 };
 const GR = grow({ S: () => S, call: (...a) => call(...a), run: (...a) => run(...a), sheet: h => sheet(h), esc, days, toast: (...a) => toast(...a), hap: (...a) => hap(...a), go: x => go(x), ARR, face: (...a) => face(...a), who: (...a) => who(...a), row: x => pairRowA(x), watch: () => watch(),

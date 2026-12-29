@@ -46,7 +46,7 @@ async function view(env, f, uid, p) {
   const st = await E.stats(env, f);
   /* Считает ли сообщения кто-то из двоих: тогда отмечаться руками не нужно */
   const auto = !!(await env.DB.prepare('SELECT EXISTS(SELECT 1 FROM users WHERE id IN (?1,?2) AND ub_on=1) OR EXISTS(SELECT 1 FROM biz WHERE uid IN (?1,?2) AND enabled=1) x').bind(f.a, f.b).first()).x;
-  const v = { id: f.id, wear: f.wear || null, bg: f.bg || null, y26: !!f.y26, skin: f.skin, hue: f.hue, title: f.title || '', auto, lost, msgs: st.msgs, talk: st.days, name: p?.first_name || $t('Друг'), username: p?.username, streak: f.streak, best: f.best, freezes: f.freezes, me: act.includes(uid), peer: act.includes(p?.id), left: 1440 - t.min, today: t.day, tz: f.tz, created: f.created };
+  const v = { id: f.id, wear: f.wear || null, bg: f.bg || null, y26: !!f.y26, y27: !!f.y27, skin: f.skin, hue: f.hue, title: f.title || '', auto, lost, msgs: st.msgs, talk: st.days, name: p?.first_name || $t('Друг'), username: p?.username, streak: f.streak, best: f.best, freezes: f.freezes, me: act.includes(uid), peer: act.includes(p?.id), left: 1440 - t.min, today: t.day, tz: f.tz, created: f.created };
   if (auto && !(v.me && v.peer)) v.say = speak(pickOf(p), () => phrase(v)); /* на языке друга: читать будет он */ return v;
 }
 async function state(env, me) {

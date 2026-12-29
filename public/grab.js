@@ -11,7 +11,7 @@ function lift(cell, e, hap) {
   const mark = cell.dataset.mark, n = +cell.dataset.n || 0, free = cell.dataset.free === '1', img = cell.querySelector('img'), r = img.getBoundingClientRect(), size = Math.min(innerWidth * .92, innerHeight * .5, 400);
   const x0 = r.left + r.width / 2 + scrollX, y0 = r.top + r.height / 2 + scrollY, half = size / 2 + 6;
   const x1 = Math.max(half, Math.min(document.documentElement.clientWidth - half, x0)), y1 = Math.max(scrollY + half + 40, Math.min(scrollY + innerHeight - half - 70, y0));
-  const box = document.createElement('div'), shade = document.createElement('div'), sc = mark ? mark === 'horns' ? hornScene() : badgeScene() : awardScene(free), pic = img.cloneNode();
+  const box = document.createElement('div'), shade = document.createElement('div'), sc = mark ? mark === 'horns' ? hornScene() : badgeScene(mark === 'y27' ? 2027 : 2026) : awardScene(free), pic = img.cloneNode();
   shade.className = 'dusk'; box.className = 'lift'; box.style.width = box.style.height = size + 'px'; box.append(pic, sc.el); document.body.append(shade, box); img.style.visibility = 'hidden';
   sc.dye(n); sc.set(mark || free ? 1 : .55); sc.down(e);
   const s0 = r.width / size; let p = 0, v = 0, want = 1, last = performance.now(), live = true, shown = 0, off = 0;
