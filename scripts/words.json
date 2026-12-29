@@ -3804,5 +3804,9 @@
 "Напоминание уходит от вас": ["Reminders come from you","Erinnerungen kommen von dir","Les rappels viennent de toi"],
 "«Напомнить другу» теперь пишет от вашего имени.": ["“Remind friend” now writes on your behalf.","Der Knopf zum Erinnern schreibt jetzt in deinem Namen.","Le bouton de rappel écrit maintenant en ton nom."],
 "Вошли в аккаунт: напоминание приходит другу от вас, а не от бота": ["Logged in: your friend gets the reminder from you, not from the bot","Eingeloggt: Die Erinnerung kommt von dir, nicht vom Bot","Connecté : le rappel vient de toi, pas du bot"],
-"Друг получит сообщение на языке, который стоит у него в приложении": ["Your friend gets the message in the language set in their app","Dein Freund bekommt die Nachricht in der Sprache seiner App","Ton ami reçoit le message dans la langue de son appli"]
+"Друг получит сообщение на языке, который стоит у него в приложении": ["Your friend gets the message in the language set in their app","Dein Freund bekommt die Nachricht in der Sprache seiner App","Ton ami reçoit le message dans la langue de son appli"],
+"Поверните телефон вертикально": ["Turn your phone upright","Dreh dein Handy hochkant","Tourne ton téléphone à la verticale"],
+"Покупка в игре вертикально": ["Upright checkout in the game","Kaufen im Spiel hochkant","Achat en jeu à la verticale"],
+"Во время оплаты экран игры встаёт так же, как окно Telegram.": ["During payment the game screen matches the Telegram window.","Beim Bezahlen steht das Spiel genauso wie das Telegram-Fenster.","Pendant le paiement, l'écran du jeu suit la fenêtre Telegram."],
+"Игра больше не лежит боком под окном оплаты": ["The game no longer lies sideways under the payment window","Das Spiel liegt nicht mehr quer unter dem Bezahlfenster","Le jeu n'est plus couché sous la fenêtre de paiement"]
 }

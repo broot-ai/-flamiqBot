@@ -22,7 +22,7 @@ import { Trains, STOPS } from './rail.js'; import { METRO, MX, MY, Boards, stati
 import { Sound } from './sound.js';
 import { UI } from './ui.js';
 import { Town, INIT, WA, api } from './town.js'; import { Phone } from './phone.js';
-import { TOY } from '../../toylist.js';
+import { TOY } from '../../toylist.js'; import { pay } from './pay.js';
 import { CLASSIC, PLATES, HOODS, ICONS, EYES, SIZES, cleanStyle } from './play.js';
 
 const $ = s => document.querySelector(s), box = $('#g'), cv = $('#c'), touch = matchMedia('(pointer:coarse)').matches, clamp = (x, a, b) => Math.max(a, Math.min(b, x)), lerp = (a, b, t) => a + (b - a) * t, wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
@@ -173,10 +173,10 @@ function mark(dt) { const m = S.mark; if (!m) return; const a = bentAt(me.x, me.
 /* Игрушки. Купленные помнит сервер; T.on — та, что сейчас в руках */
 const T3 = { own: [], on: null, list: [] }, holdToy = k => hero.setToy(market?.hand || k, touch && !market?.hand ? 5 : market?.hand ? 0 : 9); let market = null;
 const buyToy = async k => {
-  const it = T3.list.find(x => x.k === k); if (!it) throw new Error($t('Эту игрушку сейчас нельзя купить.')); const inside = WA?.isVersionAtLeast?.('6.1') && WA.openInvoice, o = await api('toybuy', { k, stars: it.stars, ...(!inside && { chat: true }) });
-  if (!inside) { UI.toast($t('Счёт отправлен в чат с ботом')); return false; }
+  const it = T3.list.find(x => x.k === k); if (!it) throw new Error($t('Эту игрушку сейчас нельзя купить.')); const inside = WA?.isVersionAtLeast?.('6.1') && WA.openInvoice;
+  if (!inside) { await api('toybuy', { k, stars: it.stars, chat: true }); UI.toast($t('Счёт отправлен в чат с ботом')); return false; }
   /* Окно оплаты открывается поверх, игра под ним продолжается */
-  const how = await new Promise(r => WA.openInvoice(o.link, r)); if (how === 'cancelled') return false; if (how === 'failed') throw new Error($t('Оплата не прошла. Звёзды не списаны.'));
+  const [o, how] = await pay(WA, () => api('toybuy', { k, stars: it.stars }), { img: `/toy/${k}.webp`, n: TOY[k].n, price: it.stars }); if (how === 'cancelled') return false; if (how === 'failed') throw new Error($t('Оплата не прошла. Звёзды не списаны.'));
   for (let i = 0, s = ''; i < 14; i++) { await new Promise(r => setTimeout(r, 800)); s = (await api('toystatus?o=' + o.id).catch(() => ({}))).status; if (s === 'refunded') throw new Error($t('Звёзды вернулись: такая игрушка уже есть')); if (s === 'sent') { Object.assign(T3, await api('toyshop')); holdToy(T3.on); show(); hero.play('joy', 1.8); Sound.item(); bits.burst(me.x, me.y + 1.1, me.z, 46, ['#ffd84a', '#ff9e1c', '#fff2c0', '#ff6a2a'], 5, { g: 7, s: .16, l: 1.2, a: 1.4 }); try { WA.HapticFeedback.notificationOccurred('success'); } catch { } UI.toast(TOY[k].n + $t(' теперь с вами')); return true; } }
   UI.toast($t('Оплата прошла. Игрушка появится через минуту')); return false;
 };

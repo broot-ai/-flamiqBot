@@ -2,7 +2,7 @@ import { L as $t } from '../../lang.js';
 /* Кофейня, ресторан, цветы, попкорн: меню, оплата звёздами, то, что в руках, подарок другому игроку и кинозал */
 import * as THREE from './three.js';
 import { GOODS, GOOD, isGood, isFlower, BOOST } from '../../goods.js';
-import { Toy } from './toys.js';
+import { Toy } from './toys.js'; import { pay } from './pay.js';
 const STAR = '<svg class="st" viewBox="0 0 24 24"><path fill="#ffc62e" d="M12 2.300l2.900 6.200 6.800.8-5 4.700 1.300 6.700L12 17.400l-6 3.300 1.300-6.700-5-4.700 6.800-.8z"/></svg>', TITLE = { cafe: $t('Кафе «Уголёк»'), food: $t('Ресторан'), flower: $t('Цветы'), film: $t('Попкорн') }, FILM = 53.7;
 export class Market {
   /* c: UI, WA, api, W, scene, town, me, hero, bits, Sound, pause(v), hold(), show(), boost(сек), salute(), clock(), inside */
@@ -45,7 +45,7 @@ export class Market {
   }
   async buy(k) {
     const { api, WA } = this.c; if (!(WA?.isVersionAtLeast?.('6.1') && WA.openInvoice)) throw new Error($t('Обновите Telegram: в этой версии нельзя платить внутри игры.'));
-    const o = await api('goodbuy', { k, stars: this.price(k) }), how = await new Promise(r => WA.openInvoice(o.link, r)); if (how === 'cancelled') return false; if (how === 'failed') throw new Error($t('Оплата не прошла. Звёзды не списаны.'));
+    const [o, how] = await pay(WA, () => api('goodbuy', { k, stars: this.price(k) }), { img: `/good/${k}.webp`, n: GOOD[k].n, price: this.price(k) }); if (how === 'cancelled') return false; if (how === 'failed') throw new Error($t('Оплата не прошла. Звёзды не списаны.'));
     for (let i = 0; i < 14; i++) { await new Promise(r => setTimeout(r, 800)); const s = (await api('goodstatus?o=' + o.id).catch(() => ({}))).status; if (s === 'sent') { this.set(await api('goods')); return true; } } throw new Error($t('Оплата прошла. Покупка появится здесь через минуту.'));
   }
   give(p, k) { const { c } = this; if (!c.town.on || !c.town.P.has(p.id)) { c.UI.toast($t('Этот игрок уже ушёл')); return; } if (Math.hypot(p.x - c.me.x, p.z - c.me.z) > 7) { this.take(k); c.UI.toast($t`Букет в руках. Подойдите к ${p.n} и нажмите «Подарить»`); return; } c.town.say(['f', p.id, k]); }
