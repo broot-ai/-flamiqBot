@@ -98,6 +98,12 @@ async function forms(env, m, rows) {
     plain: [...(Object.keys(map).length ? [map] : []), null].map(x => ({ text: paint(text, x || {}), parse_mode: 'HTML', link_preview_options: { is_disabled: true }, ...kb(x) })) };
 }
 /* Живая карточка (bubble.js) → Rich Message → обычный текст */
+/* Служебные уведомления: владелец и администраторы получают одно и то же. skip — кому не пишем (про него самого).
+   Один не получил — остальным всё равно уходит */
+export const crew = env => [...new Set([env.ADMIN_ID, ...String(env.ADMINS || '').split(',')].map(Number).filter(Boolean))];
+export async function tell(env, m, rows, skip) {
+  for (const id of crew(env)) if (id !== skip) try { const u = await env.DB.prepare('SELECT blocked FROM users WHERE id=?').bind(id).first(); if (u && !u.blocked) await say(env, id, m, rows); } catch (e) { console.warn('tell', e.message); }
+}
 export async function say(env, uid, m, rows) {
   if (typeof m === 'function') return speakTo(env, uid, async () => { [m, rows] = await m(); return say(env, uid, m, rows); });
   const f = await forms(env, m, rows), tries = [];

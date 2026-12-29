@@ -1,5 +1,5 @@
 import { L as $t } from './lang.js';
-import { tg, say, rid, esc, app } from './tg.js';
+import { tg, say, rid, esc, app, tell } from './tg.js';
 import * as E from './engine.js';
 import * as M from './msgs.js';
 import { give } from './points.js';
@@ -85,12 +85,14 @@ export async function deliver(env, id) {
   }
   if (r.error_code === 429) return set(env, id, 'sending', 'paid');
   if (!r.error_code || r.error_code >= 500) return doubt(env, id);
-  await set(env, id, 'sending', 'refund'); if (/BALANCE_TOO_LOW|not enough/i.test(r.description || '')) await say(env, Number(env.ADMIN_ID), () => [$t('<b>Подарок не ушёл: на балансе бота мало звёзд</b>\n\nПокупателю звёзды возвращаются.')]);
+  await set(env, id, 'sending', 'refund'); if (/BALANCE_TOO_LOW|not enough/i.test(r.description || '')) await tell(env, () => [$t('<b>Подарок не ушёл: на балансе бота мало звёзд</b>\n\nПокупателю звёзды возвращаются.')]);
   return refund(env, id);
 }
 async function doubt(env, id) {
   if (!await set(env, id, 'sending', 'check')) return; const o = await getGift(env, id);
-  await say(env, Number(env.ADMIN_ID), async () => [M.giftDoubt(o, (await E.getUser(env, o.uid))?.first_name, (await E.getUser(env, o.peer))?.first_name)]);
+  const card = async () => M.giftDoubt(o, (await E.getUser(env, o.uid))?.first_name, (await E.getUser(env, o.peer))?.first_name), own = Number(env.ADMIN_ID);
+  await say(env, own, async () => [await card()]);
+  await tell(env, async () => { const m = await card(); return [{ c: m.c.filter(x => !Array.isArray(x)) }]; }, undefined, own); /* администраторы видят, но деньгами распоряжается владелец: у них без кнопок */
 }
 /* Решение владельца по спорному заказу */
 export async function settleGift(env, id, ok) {

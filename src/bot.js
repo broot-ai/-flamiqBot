@@ -4,7 +4,7 @@ import { refused, banned } from './ban.js';
 import { answerBio } from './live.js';
 import { quit } from './mail.js';
 import { isNew, openedOne } from './grow.js';
-import { tg, say, edit as editMsg, once, esc, days, app, sha, hookSecret, emojis, paint, SLOTS } from './tg.js';
+import { tg, say, edit as editMsg, once, esc, days, app, sha, hookSecret, emojis, paint, SLOTS, tell } from './tg.js';
 import * as E from './engine.js';
 import * as AI from './ai.js';
 import * as M from './msgs.js';
@@ -68,7 +68,7 @@ export async function onUpdate(env, up, later = p => p) {
     else if (up.pre_checkout_query) await (Goods.isBill(up.pre_checkout_query.invoice_payload) ? Goods : Toys.isBill(up.pre_checkout_query.invoice_payload) ? Toys : G).preCheckout(env, up.pre_checkout_query);
     else if (up.inline_query) await onInline(env, up.inline_query);
     else if (up.business_connection) await onBizConn(env, up.business_connection);
-    else if (up.my_chat_member?.chat.type === 'channel') { if (await onChannel(env, up.my_chat_member)) await say(env, Number(env.ADMIN_ID), () => [okMsg(up.my_chat_member.chat.title), [[app(env, $t('Открыть админку'), '?admin=1')]]]); }
+    else if (up.my_chat_member?.chat.type === 'channel') { if (await onChannel(env, up.my_chat_member)) await tell(env, () => [okMsg(up.my_chat_member.chat.title), [[app(env, $t('Открыть админку'), '?admin=1')]]]); }
     else if (up.my_chat_member?.chat.type === 'private') await env.DB.prepare('UPDATE users SET blocked=? WHERE id=? AND id NOT IN (SELECT uid FROM bans)').bind(up.my_chat_member.new_chat_member.status === 'kicked' ? 1 : 0, up.my_chat_member.chat.id).run();
   } catch (e) {
     /* Telegram пришлёт событие ещё раз */

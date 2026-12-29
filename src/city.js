@@ -1,6 +1,6 @@
 /* Город Серийчика: общие комнаты игры. Один Durable Object — одна комната до 20 человек.
    В базе лежат только находки, искры, победы и наряд. Тексты чата живут в памяти комнаты и пропадают вместе с ней */
-import { hmac, hex, same, say, esc, rid } from './tg.js';
+import { hmac, hex, same, say, esc, rid, tell } from './tg.js';
 import * as E from './engine.js';
 import { isAdmin, isOwner } from './userbot.js';
 import * as Toys from './toys.js';
@@ -239,7 +239,7 @@ export class City {
     this.note(p, 'Жалоба ушла администраторам. Сообщения этого игрока вы больше не увидите.'); const n = (await this.env.DB.prepare('SELECT COUNT(*) n FROM sent WHERE k=? AND ts>?').bind(k, now - 36e5).first()).n;
     if (n >= 3 && !o.adm && !(o.mute > now)) { await this.hush(o, 30); this.note(o, 'На вас пожаловались несколько игроков. Чат закрыт на 30 минут.'); }
     const t = `<b>Жалоба в городе</b> 🚨\n\nНа игрока: ${esc(o.n)}, id <code>${o.uid}</code>\nПожаловался: ${esc(p.n)}\nПоследние сообщения:\n${(o.said || []).map(s => '• ' + esc(s)).join('\n') || 'в чате не писал'}\nМикрофон: ${this.voice.L[o.id]?.pub ? 'включён' : 'выключен'}\n\nЧат ему ${n >= 3 ? 'закрыт на 30 минут' : 'открыт'}.`;
-    await say(this.env, Number(this.env.ADMIN_ID), t).catch(() => {});
+    await tell(this.env, t).catch(() => {});
   }
   async hush(o, min) { o.mute = min ? this.now() + min * 6e4 : 0; if (o.r) o.r.mute = o.mute; this.keep(o); await this.env.DB.prepare('UPDATE city SET mute=? WHERE uid=?').bind(o.mute, o.uid).run(); this.send(o, { t: 'mute', till: o.mute }); /* вместе с чатом закрывается и микрофон */ if (min) { this.phones.end(o, 'end'); await this.voice.close(o); } }
   async mod(p, [, op, id]) { if (!isAdmin(this.env, p.uid)) return; const o = this.P.get(id); if (!o || isOwner(this.env, o.uid) || o === p) return; if (op === 'mute') { await this.hush(o, o.mute > this.now() ? 0 : 60); this.note(p, o.mute ? `${o.n}: чат закрыт на час.` : `${o.n}: чат снова открыт.`); } if (op === 'kick') { this.send(o, { t: 'bye', s: 'Администратор вывел вас из города.' }); await this.hush(o, 60); await this.flush(o); this.drop(o, 4005); this.note(p, 'Игрок выведен из города, чат ему закрыт на час.'); } }

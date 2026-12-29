@@ -3872,5 +3872,7 @@
 "🔥 Зажечь вместе": ["🔥 Light it together","🔥 Zusammen entzünden","🔥 Allumer ensemble"],
 "Приглашение в стиле 2027": ["A 2027-style invitation","Einladung im Stil 2027","Une invitation style 2027"],
 "Кнопка «Позвать друга» в окне знака 2027 отправляет свою картинку с двумя Серийчиками": ["“Invite a friend” in the 2027 badge window sends its own picture with two Seriychiks","„Freund einladen“ im Fenster des Abzeichens 2027 sendet ein eigenes Bild mit zwei Seriychiks","« Inviter un ami » dans la fenêtre du badge 2027 envoie sa propre image avec deux Seriychik"],
-"Знак 2027 рисуется чётче": ["The 2027 badge is drawn sharper","Das Abzeichen 2027 wird schärfer dargestellt","Le badge 2027 est plus net"]
+"Знак 2027 рисуется чётче": ["The 2027 badge is drawn sharper","Das Abzeichen 2027 wird schärfer dargestellt","Le badge 2027 est plus net"],
+"Уведомления для команды": ["Notifications for the team","Benachrichtigungen für das Team","Notifications pour l’équipe"],
+"Служебные уведомления бота приходят владельцу и администраторам": ["The bot’s service notifications go to the owner and the admins","Service-Benachrichtigungen des Bots gehen an Inhaber und Admins","Les notifications de service du bot arrivent au propriétaire et aux administrateurs"]
 }

@@ -191,6 +191,15 @@ test('приглашение из окна знака 2027: своя карти�
   await t.api(1, 'invitecard', {}); assert.match(got[1].photo_url, /half\.jpg/); at('2027-01-02T10:00:00Z'); await t.api(1, 'invitecard', { k: 'y27' }); assert.match(got[2].photo_url, /half\.jpg/);
   for (const l of ['', 'l/en/', 'l/de/', 'l/fr/']) assert.ok(readFileSync(new URL(`../public/${l}msg/inv27.jpg`, import.meta.url)).length > 1e4);
 });
+test('служебные уведомления: владелец и администраторы получают одно и то же, кнопки про деньги только у владельца', async () => {
+  const { tell, crew } = await import('../src/tg.js'), M = await import('../src/msgs.js'); at('2026-12-29T10:00:00Z'); const t = mk(); for (const i of [1, 2, 7]) await t.api(i, 'me'); t.env.ADMIN_ID = '1'; t.env.ADMINS = '2, 2,1';
+  assert.deepEqual(crew(t.env), [1, 2]); const to = () => t.calls.filter(([m, b]) => /^send/.test(m) && [1, 2, 7].includes(b.chat_id)).map(x => x[1].chat_id), clean = () => { t.calls.length = 0; };
+  clean(); await tell(t.env, '<b>x</b>'); assert.deepEqual([...new Set(to())], [1, 2]);
+  clean(); await tell(t.env, '<b>x</b>', undefined, 1); assert.deepEqual([...new Set(to())], [2]);
+  await t.env.DB.prepare('UPDATE users SET blocked=1 WHERE id=1').run(); clean(); await tell(t.env, '<b>x</b>'); assert.deepEqual([...new Set(to())], [2]); await t.env.DB.prepare('UPDATE users SET blocked=0 WHERE id=1').run();
+  clean(); await t.api(7, 'storied', { k: 'fire' }); await new Promise(r => setTimeout(r, 20)); assert.deepEqual([...new Set(to())].sort(), [1, 2]);
+  const m = M.giftDoubt({ id: 'q', uid: 1, peer: 2, stars: 5 }, 'А', 'Б'); assert.match(JSON.stringify(m), /go:y:q/); assert.doesNotMatch(JSON.stringify(m.c.filter(x => !Array.isArray(x))), /go:/);
+});
 test('рассылка по категориям: только нужным, имена у каждого свои, без двух подряд, отказ работает; шаблоны проходят проверку', async () => {
   const { ZOV, SEGS } = await import('../public/zov.js'), { step } = await import('../src/mail.js'); at('2026-12-25T10:00:00Z'); const t = mk(), got = () => t.calls.filter(c => c[0] === 'sendMessage' && /Эй/.test(c[1].text)).map(c => [c[1].chat_id, c[1].text]);
   await t.pair(); await t.api(5, 'me', null, 'Лена <i>'); await t.api(6, 'me'); at('2026-12-29T10:00:00Z'); await t.api(1, 'me'); await t.api(6, 'me'); for (let i = 0; i < 3; i++) await E.cron(t.env); let g = (await t.api(1, 'admin/mail')).segs; assert.deepEqual([g.all, g.never, g.lost, g.lit, g['away:3'], g['away:7']], [4, 2, 2, 0, 2, 0]);
@@ -653,7 +662,7 @@ test('розыгрыш: только с подпиской, голоса даю�
   bo[5] = 1; assert.equal((await t.api(5, 'raffle')).chances, 3); assert.equal((await t.api(5, 'raffle', { op: 'now' })).s, 403); assert.equal((await t.api(2, 'raffle', { op: 'end', end: clock + 9e6 })).s, 403); assert.equal((await t.api(1, 'raffle', { op: 'end', end: 5 })).s, 400);
   await R.draw(t.env); assert.equal((await t.api(1, 'raffle')).done, false); assert.equal((await t.api(1, 'raffle', { op: 'end', end: clock + 36e5 })).end, clock + 36e5); clock += 36e5 + 1; assert.match((await t.api(8, 'raffle', { op: 'join' })).error, /закончился/);
   subs.delete(6); subs.delete(7); down = true; await R.draw(t.env); assert.equal((await t.api(1, 'raffle')).done, false); down = false; t.calls.length = 0; await R.draw(t.env); await Promise.all([R.draw(t.env), R.draw(t.env)]); await R.draw(t.env);
-  const w = (await t.api(3, 'raffle')).winners; assert.equal(w.length, 3); assert.deepEqual(raw.prepare('SELECT uid FROM raffle WHERE place IS NOT NULL ORDER BY uid').all().map(x => Number(x.uid)), [3, 4, 5]); const to = t.calls.filter(([m]) => m === 'sendMessage').map(([, b]) => b.chat_id).sort(); assert.deepEqual(to, [1, 3, 4, 5]);
+  const w = (await t.api(3, 'raffle')).winners; assert.equal(w.length, 3); assert.deepEqual(raw.prepare('SELECT uid FROM raffle WHERE place IS NOT NULL ORDER BY uid').all().map(x => Number(x.uid)), [3, 4, 5]); const to = t.calls.filter(([m]) => m === 'sendMessage').map(([, b]) => b.chat_id).sort(); assert.deepEqual(to, [1, 2, 3, 4, 5]);
   /* Вес: у кого пять шансов из шести, тот выигрывает примерно в пять раз чаще */
   let n = 0; for (let i = 0; i < 6000; i++) if (R.pick([{ uid: 1, boosts: 0 }, { uid: 2, boosts: 2 }], 1)[0].uid === 2) n++; assert.ok(n > 4850 && n < 5150, String(n)); assert.deepEqual(R.pick([{ uid: 1, boosts: 0 }], 3).map(x => x.uid), [1]); assert.deepEqual(R.pick([], 3), []);
 });

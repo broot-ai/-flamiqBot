@@ -1,6 +1,6 @@
 import { L as $t, T as $T, dates } from './lang.js';
 import { art } from './art.js';
-import { tg, say, esc, app } from './tg.js';
+import { tg, say, esc, app, tell } from './tg.js';
 import { meta, botInfo, appUrl } from './bot.js';
 import { channel } from './channel.js';
 import { isAdmin, isOwner } from './userbot.js';
@@ -98,5 +98,5 @@ export async function draw(env) {
     const u = await env.DB.prepare('SELECT * FROM users WHERE id=?').bind(w.uid).first(), r = await say(env, w.uid, () => [$t`<b>Вы выиграли Telegram Premium на ${MONTHS} месяца!</b> 🎉\n\nОрганизатор подарит его вам в Telegram. Ничего платить и никуда вводить данные не нужно.`, [[A]]]);
     rows.push($t`${i + 1}. <a href="tg://user?id=${w.uid}">${esc(u?.first_name || $t('Участник'))}</a>${u?.username ? ` @${esc(u.username)}` : ''}, шансов: ${w.w}${r.ok ? '' : $t(' (сообщение не дошло)')}`);
   }
-  await say(env, Number(env.ADMIN_ID), () => [win.length ? $t`<b>Розыгрыш закончился, победители выбраны</b> 🎁\n\n${rows.join('\n')}\n\nОткройте профиль каждого и подарите Telegram Premium на ${MONTHS} месяца.` : $t('<b>Розыгрыш закончился</b>\n\nНи одного участника с подпиской на канал и горящим огоньком.'), [[A]]]);
+  await tell(env, () => [win.length ? $t`<b>Розыгрыш закончился, победители выбраны</b> 🎁\n\n${rows.join('\n')}\n\nОткройте профиль каждого и подарите Telegram Premium на ${MONTHS} месяца.` : $t('<b>Розыгрыш закончился</b>\n\nНи одного участника с подпиской на канал и горящим огоньком.'), [[A]]]);
 }
