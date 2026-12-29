@@ -185,6 +185,12 @@ test('знак «Первый огонёк 2027»: только 1 января �
   at('2027-01-01T20:55:00Z'); const c = await join(1, 5); assert.equal(await has(5, c), true); at('2027-01-01T21:05:00Z'); const d = await join(2, 5); assert.equal(await has(5, d), false); assert.equal(await has(5, c), true);
   const r = await t.api(1, 'admin/grow'); assert.equal(r.y27, 3); assert.equal(r.y27new, 2);
 });
+test('приглашение из окна знака 2027: своя картинка до конца 1 января, потом обычная', async () => {
+  const got = [], t = mk({ tg: { savePreparedInlineMessage: b => { got.push(b.result); return { ok: true, result: { id: 'p' } }; } } }); at('2026-12-29T10:00:00Z'); await t.api(1, 'me');
+  await t.api(1, 'invitecard', { k: 'y27' }); assert.match(got[0].photo_url, /msg\/inv27\.jpg/); assert.match(got[0].caption, /1 января/); assert.match(got[0].reply_markup.inline_keyboard[0][0].url, /i_/);
+  await t.api(1, 'invitecard', {}); assert.match(got[1].photo_url, /half\.jpg/); at('2027-01-02T10:00:00Z'); await t.api(1, 'invitecard', { k: 'y27' }); assert.match(got[2].photo_url, /half\.jpg/);
+  for (const l of ['', 'l/en/', 'l/de/', 'l/fr/']) assert.ok(readFileSync(new URL(`../public/${l}msg/inv27.jpg`, import.meta.url)).length > 1e4);
+});
 test('рассылка по категориям: только нужным, имена у каждого свои, без двух подряд, отказ работает; шаблоны проходят проверку', async () => {
   const { ZOV, SEGS } = await import('../public/zov.js'), { step } = await import('../src/mail.js'); at('2026-12-25T10:00:00Z'); const t = mk(), got = () => t.calls.filter(c => c[0] === 'sendMessage' && /Эй/.test(c[1].text)).map(c => [c[1].chat_id, c[1].text]);
   await t.pair(); await t.api(5, 'me', null, 'Лена <i>'); await t.api(6, 'me'); at('2026-12-29T10:00:00Z'); await t.api(1, 'me'); await t.api(6, 'me'); for (let i = 0; i < 3; i++) await E.cron(t.env); let g = (await t.api(1, 'admin/mail')).segs; assert.deepEqual([g.all, g.never, g.lost, g.lit, g['away:3'], g['away:7']], [4, 2, 2, 0, 2, 0]);

@@ -54,7 +54,7 @@ const copy = async (t, ok) => { try { await navigator.clipboard.writeText(t); to
 /* Приглашение: готовая карточка, друга выбирают в списке чатов. Старый Telegram получит обычную ссылку */
 async function invite(b) {
   if (!can('8.0') || !tg.shareMessage) return share();
-  await run(b, async () => { let r; try { r = await call('invitecard', {}); } catch { return share(); } tg.shareMessage(r.id, ok => { if (ok) { call('invsent', {}).catch(() => {}); hap('ok'); toast($t('Отправлено. Когда друг согласится, огонёк загорится')); } }); });
+  await run(b, async () => { let r; try { r = await call('invitecard', { k: b?.dataset?.k }); } catch { return share(); } tg.shareMessage(r.id, ok => { if (ok) { call('invsent', {}).catch(() => {}); hap('ok'); toast($t('Отправлено. Когда друг согласится, огонёк загорится')); } }); });
 }
 /* С кем зажечь огонёк: те, с кем вы и так пишете каждый день. Считает userbot, раз в полдня */
 let CL = null; const asked = new Set();

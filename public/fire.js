@@ -26,7 +26,7 @@ function make(sc) {
   let val = sc.start, want = sc.start, src = null;
   if (!gl) { fallback(); return { el: stage, mat: null, onTick() {}, face() {}, down() {}, drag() {}, drop() {}, ready: () => false, rest: () => true, dye() {}, tone() {}, set() {}, kick() {}, mood() {}, picture() {}, async snap() { return null; } }; }
   const full = Math.min(devicePixelRatio || 1, 2);
-  let prog, uRes, uRot, uT, uV, uC, uB, uTone, tint = [0, 0, 0, 0], hue = sc.hue ? 3 : 0, tn = 'fire', low = full * (sc.low || 1), scale = sc.still ? full : low, dirty = true, slow = 0, ready = false;
+  let prog, uRes, uRot, uT, uV, uC, uB, uTone, tint = [0, 0, 0, 0], hue = sc.hue ? 3 : 0, tn = 'fire', low = full * (sc.low || 1), scale = sc.still ? full : low, dirty = true, slow = 0, lag = 0, ready = false;
   const spots = sc.spots, proj = v => { const k = 1 / ((CAM - v[2]) * sc.F); return [.5 + v[0] * k * .5, .5 - (v[1] * k - (sc.dy || 0)) * .5]; };
   function star(x,y,r,a){const c=sc.star;
     const gr=g2.createRadialGradient(x,y,0,x,y,r*1.7);
@@ -86,6 +86,8 @@ void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.-
     if (Math.abs(want - val) > .002) { val = calm ? want : val + (want - val) * (1 - Math.exp(-dt * 2.2)); dirty = true; }
     const move = yaw !== py || pit !== pp; odd = !odd;
     if (sc.still) { const w = move || held ? low : full; if (w !== scale) { scale = w; size(); } }
+    /* crisp: в покое рисуем в полном разрешении. Телефон не успевает — остаёмся на обычном */
+    if (sc.crisp) { if (scale === full && full > low && raw > .045 && raw < .3 && ++lag > 12) sc.crisp = false; const w = move || held || !sc.crisp ? low : full; if (w !== scale) { scale = w; size(); } }
     if (move || dirty || (odd && !calm && !sc.still)) {
       gl.viewport(0, 0, cv.width, cv.height); gl.uniform2f(uRes, cv.width, cv.height); gl.uniformMatrix3fv(uRot, true, mat()); if (uT) gl.uniform1f(uT, calm ? 0 : now / 1000 % 6283); gl.uniform1f(uV, val); dye(calm ? 0 : sc.wink?.(now / 1000)); gl.drawArrays(gl.TRIANGLES, 0, 3);
       /* если телефон не успевает, немного снижаем разрешение */
@@ -283,7 +285,7 @@ const hoodKit = () => ({ label: $t('Серийчик в худи. Вращает
 async function hoodScene() { const { HOOD } = await import('./hood-shader.js'); return HD ||= make({ ...hoodKit(), fs: HOOD }); }
 let N27; const CONF = ['#ffd95c', '#ff5d7a', '#4fb4ff', '#6fe08a', '#c58bff', '#ffffff'];
 function first27() {
-  const h = hoodKit(); return N27 ||= make({ ...h, back: null, mood: null, label: $t('Значок «Первый огонёк 2027». Вращается пальцем'), fallback: '<img class="still" src="/map/g-y27.webp" alt="">', F: .234, HOME: .05, TURN: -.12, wrap: true,
+  const h = hoodKit(); return N27 ||= make({ ...h, back: null, mood: null, label: $t('Значок «Первый огонёк 2027». Вращается пальцем'), fallback: '<img class="still" src="/map/g-y27.webp" alt="">', F: .234, HOME: .05, TURN: -.12, wrap: true, crisp: true,
     async load() { const [s, b] = await Promise.all([import('./ny27-shader.js'), fetch('/dig-2027.bin').then(r => { if (!r.ok) throw new Error(r.status); return r.arrayBuffer(); }), h.load.call(this)]); this.fs = s.NY27; const d = new DataView(b); this.dig = new Float32Array(320 * 112); for (let i = 0; i < this.dig.length; i++) this.dig[i] = d.getInt16(i * 2, true) / 60000; },
     textures(gl, tex, src, prog) { h.textures.call(this, gl, tex, src, prog); tex(3, 'dig'); gl.texImage2D(gl.TEXTURE_2D, 0, gl.R16F, 320, 112, 0, gl.RED, gl.FLOAT, this.dig); },
     /* Конфетти: сыплется по бокам, лицо и цифры не закрывает */
