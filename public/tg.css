@@ -168,3 +168,18 @@ flex:1 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain;-webkit-ove
 /* Выбор языка: синяя шапка и список, как в настройках Telegram */
 .tg .lp{--c1:#2f74f6;--c2:#66adfa;--on:var(--sky)}.tg .lph{background:linear-gradient(var(--c1),var(--c2))}.tg .lpg{background:radial-gradient(closest-side,rgba(255,255,255,.5),rgba(255,255,255,.16) 55%,transparent)}.tg .lpb{color:#0b2a66}.lite .lpd{color:var(--sec)}
 .tg .lpl b{font-weight:400;font-size:17px}.tg .lpl [aria-checked=true]{background:none}.tg .lpl [aria-checked=true] b{font-weight:600}
+
+/* Главная ниже шапки: друзья и награды двумя блоками */
+.pals{padding:0;overflow:hidden}.pal{position:relative;display:flex;align-items:center;padding-right:14px}.pmain{flex:1;min-width:0;display:flex;align-items:center;gap:12px;min-height:66px;padding:0 0 0 14px;text-align:left}.pmain .av{width:46px;height:46px;flex:none}.pmain .t{flex:1;min-width:0}.pal b{display:flex;align-items:center;gap:7px;font-size:17px;font-weight:600;line-height:22px}.pn{display:inline-flex;align-items:center;gap:1px}.pal .small{display:block;color:var(--sec,var(--smoke));font-size:14px;line-height:19px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.pal .small.due{color:#ff9f0a}.lite .pal .small.due{color:#b85000}.pal::after{content:"";position:absolute;left:72px;right:0;bottom:0;height:.5px;background:var(--line)}
+.pgo{flex:none;min-height:34px;padding:0 15px;border-radius:17px;background:var(--blue);color:#fff;font-size:15px;font-weight:600}.pok{flex:none;width:24px;color:#30b455}
+.padd{display:flex;align-items:center;gap:12px;width:100%;min-height:56px;padding:0 14px;color:var(--sky);font-size:17px;text-align:left}.padd i{width:46px;display:grid;place-items:center;flex:none}.padd svg{width:28px}
+.goals{border-radius:26px;overflow:hidden;background:var(--ash)}.goals .lvb{position:relative;margin:0;border-radius:0;background:none;box-shadow:none;min-height:72px}.goals .lvb+.lvb::before{content:"";position:absolute;left:78px;right:0;top:0;height:.5px;background:var(--line)}
+
+.cap2{margin:8px 16px 0;font-size:13.5px;line-height:18px;color:var(--sec,var(--smoke))}.cap2 button{color:var(--sky);font-size:inherit}
+.tk .row{min-height:60px;padding:8px 0}.tk .t .small{display:block}.tkon .pgo{margin-left:8px}.tkall{color:var(--sky);font-size:17px;min-height:52px!important;padding-left:43px!important}
+main .two.sp3{grid-template-columns:repeat(3,1fr);gap:8px}.two.spc.sp3>:last-child:nth-child(odd){grid-column:auto}.sp3>*{border-radius:22px;padding:12px 4px 12px}.sp3 img[src*="/g-"],.sp3 img[src*="g-y27"]{width:88px;height:88px;margin:-4px auto 4px}.sp3 b{font-size:14px}.sp3 .small{font-size:12.5px}
+.aw.aw4{grid-template-columns:repeat(4,1fr);gap:6px 0;background:var(--ash);border-radius:26px;padding:12px 6px 14px}.aw4 img{width:112%;margin:-8px -6% -12px;max-width:none}.aw4 .small{display:block;color:var(--sec,var(--smoke));font-size:12.5px}.aw4 .own{color:#30b455;font-weight:600}
+.ghead.gs{padding-bottom:14px}.gs h1{margin:0 0 4px}.gs .sky{opacity:.55}main[data-v=gifts] .lvb{margin:0 0 12px}
+main[data-v=me] .q{display:none}main[data-v=me] .box+.box{margin-top:22px}main[data-v=me] .li>button:first-child{padding-right:0}
+main[data-v=me] .fir1{position:relative;z-index:2}
+.cap2+.box{margin-top:22px}

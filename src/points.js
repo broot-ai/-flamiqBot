@@ -9,7 +9,7 @@ export const DAY = 5;
 /* kind — что считаем, need — сколько за день, p — очки, both — нужны оба в одном чате */
 export const TASKS = {
   circle: { t: $t('5 кружочков'), d: $t('Отправьте друзьям с огоньком'), kind: 'circle', need: 5, p: 3 },
-  duet: { t: $t('Кружок на кружок'), d: $t('Отправьте друг другу хотя бы по одному'), kind: 'circle', need: 2, p: 3, both: true },
+  duet: { t: $t('Кружок на кружок'), d: $t('По одному друг другу'), kind: 'circle', need: 2, p: 3, both: true },
   voice: { t: $t('3 голосовых'), d: $t('Расскажите, как прошёл день'), kind: 'voice', need: 3, p: 2 },
   photo: { t: $t('3 фото'), d: $t('Покажите, что вокруг'), kind: 'photo', need: 3, p: 2 },
   song: { t: $t('Песня для друга'), d: $t('Отправьте трек'), kind: 'song', need: 1, p: 1 },

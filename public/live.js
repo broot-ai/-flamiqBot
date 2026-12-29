@@ -17,7 +17,7 @@ export function live(c) {
 
   const section = () => {
     const m = S().me, x = S().x; if (!x) return '';
-    return $t`<h2>Больше огонька</h2><div class="box">
+    return $t`<div class="box">
     ${item('live', $t('Живой эмодзи-статус'), 'live', '<span class="sw"></span>', { tile: eimg('kid', 'e36'), attr: ` role="switch" aria-checked="${x.live}"` })}
     ${tog('folder', $t('Папка «Огоньки»'), 'folder', x.folder, 'people')}
     ${item('bio', $t('Огонёк в описании'), 'bio', val(x.asks.some(a => !a.ok) ? $t('<b class="acc">Запрос</b>') : x.bio ? (x.bio.ok ? $t('Включён') : $t('Ждём друга')) : ''), { ic: 'me' })}

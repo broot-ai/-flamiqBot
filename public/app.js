@@ -102,9 +102,9 @@ const go = to => { $('#sheet').hidden = true; trail.push(open); open = to; scrol
 const goBack = () => { if (!$('#sheet').hidden) return closeSheet(); if (Y?.back()) return; open = trail.pop() || null; scrollTo(0, 0); render(); };
 
 /* Тепло огонька: 1 — горит, 0 — почти погас. Первые 12 часов дня горит ровно, потом сереет к полуночи */
-const ACT = { story: '<circle cx="12" cy="12" r="8.500" stroke-dasharray="10.500 2.850"/><path d="M12 8.500v7M8.500 12h7"/>', cal: '<rect x="4" y="5.500" width="16" height="14.500" rx="3.500"/><path d="M4 10h16M8.500 3v4M15.500 3v4"/>', add: '<circle cx="10" cy="8" r="3.800"/><path d="M3 19.500c0-3.600 3-6 7-6 1.500 0 2.900.3 4 .9M18 14.500v6M15 17.500h6"/>', look: '<path d="M14.500 4.200 19.800 9.500 11 18.300 5.700 13ZM5 14.500l4.500 4.500c-1.200 1.500-3.500 2-6 1.500-.5-2.500 0-4.800 1.500-6Z"/>' };
+const ACT = { chat: '<path d="M12 4.200c4.700 0 8.500 3.100 8.500 7s-3.800 7-8.500 7c-.9 0-1.700-.1-2.500-.3L5.200 19.800l.9-3.400C4.500 15.100 3.500 13.300 3.500 11.200c0-3.900 3.800-7 8.500-7Z"/>', story: '<circle cx="12" cy="12" r="8.500" stroke-dasharray="10.500 2.850"/><path d="M12 8.500v7M8.500 12h7"/>', cal: '<rect x="4" y="5.500" width="16" height="14.500" rx="3.500"/><path d="M4 10h16M8.500 3v4M15.500 3v4"/>', add: '<circle cx="10" cy="8" r="3.800"/><path d="M3 19.500c0-3.600 3-6 7-6 1.500 0 2.900.3 4 .9M18 14.500v6M15 17.500h6"/>', look: '<path d="M14.500 4.200 19.800 9.500 11 18.300 5.700 13ZM5 14.500l4.500 4.500c-1.200 1.500-3.500 2-6 1.500-.5-2.500 0-4.800 1.500-6Z"/>' };
 const act4 = (a, k, t, x = '') => `<button data-a="${a}"${x}><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.900" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ACT[k]}</svg>${t}</button>`;
-const pairRow = f => LOOK.get() === 'tg' ? `<div class="acts">${act4('story', 'story', $t('Сторис'), ` data-id="${f.id}"`)}${act4('open', 'cal', $t('Календарь'), ` data-id="${f.id}"`)}${act4('look', 'look', $t('Вид'), ` data-id="${f.id}"`)}${act4('invite', 'add', $t('Позвать'))}</div>` : $t`<div class="two"><button class="btn alt" data-a="story" data-id="${f.id}">Создать сторис</button><button class="btn alt" data-a="open" data-id="${f.id}">Календарь</button></div>`;
+const pairRow = f => LOOK.get() === 'tg' ? `<div class="acts">${act4('story', 'story', $t('Сторис'), ` data-id="${f.id}"`)}${act4('open', 'cal', $t('Календарь'), ` data-id="${f.id}"`)}${act4('look', 'look', $t('Вид'), ` data-id="${f.id}"`)}${act4('write', 'chat', $t('Написать'), ` data-id="${f.id}"`)}</div>` : $t`<div class="two"><button class="btn alt" data-a="story" data-id="${f.id}">Создать сторис</button><button class="btn alt" data-a="open" data-id="${f.id}">Календарь</button></div>`;
 const GIFT = '<path d="M4 11.500h7.200V21H5.500A1.500 1.500 0 0 1 4 19.500zM12.800 11.500H20v8a1.500 1.500 0 0 1-1.500 1.500h-5.700zM3 7h18v3.200H3z"/><path d="M12 7C9 7 7 5.900 7 4.400 7 2 11 2.200 12 7c1-4.800 5-5 5-2.600C17 5.900 15 7 12 7Z" fill="none" stroke="currentColor" stroke-width="1.800"/>';
 const heat = f => f.lost ? 0 : f.me && f.peer ? 1 : Math.max(.04, Math.min(1, f.left / 720));
 const isKid = f => face3(f?.skin);
@@ -167,10 +167,10 @@ document.addEventListener('pointerup', e => { if (!tap || Math.hypot(e.clientX -
 const hero = f => $t`${f.bg && !f.lost ? `<div class="hbg" style="background-image:url(/bg/${f.bg}.webp)" aria-hidden="true"></div>` : ''}<button class="fname" data-a="look" data-id="${f.id}" aria-label="${esc(f.title || $t('Огонёк'))}. Изменить имя, персонажа и цвет"><b>${esc(f.title || $t('Огонёк'))}</b>${PEN}</button>${f.lost ? '<div class="stage"></div>' : `<div class="lit${isKid(f) ? ' kd' : ''}"><div class="stage"></div><b style="--n:${String(f.streak).length}">${f.streak}</b></div>`}
   <div class="count${f.lost ? ' ice' : ''}">${f.lost ? $t`<b class="w">Огонёк погас ${ago(f.lost.days)}</b>Серия была ${days(f.lost.n)}. ${esc(blame(f))}` : $t`${days(f.streak, 1)} подряд`}<div class="dim small">${esc(status(f))}</div>${GR.chip(f)}</div>
   <div class="duo">${['me', 'peer'].map(w => `<div>${ava(f, w, 'big')}<b>${w === 'me' ? $t('Вы') : esc(f.name)}</b><span class="small${f[w] ? ' hot' : cold(f, w) > .05 ? ' cool' : ' dim'}">${mood(f, w)}</span></div>`).join('')}</div>
-${mainBtn(f)}${lvBar(f)}`;
+${mainBtn(f)}`;
 const tshop = () => toyShop({ root, call, esc, STAR, isOpen: () => open === 'tshop', state: t => { S.toys = t; }, hood: S.flames.length ? S.flames[0].skin === 'hood' : null, game: !!S.city, invoice, run, toast, hap, sheetLook: () => lookSheet(S.flames[0]) });
 /* Витрина игрушек: строка на главной и в подарках */
-const toyCard = () => `<button class="lvb tyc" data-a="toyshop"><img src="/toy/${S.toys?.on || 'bear'}.webp" alt=""><span class="t"><b>${S.toys?.own.length ? $t('Игрушки') : $t('Игрушка для Серийчика')}</b><span class="small">${S.toys?.own.length ? $t('Поменять или выбрать ещё одну') : $t('Сядет или встанет рядом с ним')}</span></span>${ARR}</button>`;
+const toyCard = () => `<button class="lvb tyc" data-a="toyshop"><img src="/toy/${S.toys?.on || 'bear'}.webp" alt=""><span class="t"><b>${S.toys?.own.length ? $t('Игрушки') : $t('Игрушка для Серийчика')}</b><span class="small">${S.toys?.own.length ? $t('Поменять или выбрать ещё одну') : $t('Сядет рядом с ним')}</span></span>${ARR}</button>`;
 function light(f) { const p = $('.stage'); fillPhotos(); if (p) burn(p, f); }
 /* Ставит на место огонёк нужного вида. Пока грузился один, могли открыть другой: тогда первый не показываем */
 let burnN = 0;
@@ -197,15 +197,19 @@ function drawLook() {
   burn($('#sheet .lkst'), { ...f, skin, hue, me: true, peer: true, lost: out ? { days: 2 } : null });
 }
 
+/* Остальные огоньки: как список чатов, у каждого коротко, что делать сейчас. Ждут вас — кнопка сразу в строке */
+const brief = f => f.lost ? $t('Погас, можно вернуть') : f.me && f.peer ? $t('Сегодня отметились оба') : f.me ? $t`Ждём ответа, ещё ${left(f.left)}` : $t`Осталось ${left(f.left)}`;
+const pal = f => { const due = !f.me; return `<div class="pal"><button class="pmain" data-a="open" data-id="${f.id}">${ava(f, 'peer')}<span class="t"><b>${esc(f.name)}${f.lost ? '' : `<span class="pn">${lookIcon(f, 'mini', heat(f))}${f.streak}</span>`}</b><span class="small${due && !f.lost && f.left < 360 ? ' due' : ''}">${esc(brief(f))}</span></span></button>${due ? `<button class="pgo" data-a="write" data-id="${f.id}">${$t('Написать')}</button>` : f.peer ? '<svg class="pok" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.500l4.500 4.500L19.500 7"/></svg>' : ''}</div>`; };
+const pals = l => `<h2>${$t('Друзья')}</h2><div class="box pals">${l.map(pal).join('')}<button class="padd" data-a="invite"><i><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ACT.add}</svg></i>${$t('Зажечь огонёк с другом')}</button></div>`;
+/* Всё, что можно получить, одним блоком: уровень, знаки, игрушка */
+const goals = f => `<h2>${$t('Награды')}</h2><div class="goals">${lvBar(f)}${GR.card()}${f.skin === 'hood' ? toyCard() : ''}</div>`;
 function home() {
   if (!S.flames.length) {
     root.innerHTML = $t`<div class="empty"><img class="gpic hf" src="/map/g-half.webp" alt=""><h1>Ваша половина уже горит</h1><p class="dim">Вторую зажжёт друг. Отправьте ему приглашение, и когда он согласится, огонёк загорится целиком.</p><button class="btn" data-a="invite">Выбрать друга</button><button class="btn alt" data-a="copylink">Скопировать ссылку</button></div>${S.city?.open ? townCard(S.city) : ''}${GR.card()}${closeBox()}${S.me.ub_on || !S.me.ub_ready ? '' : $t('<button class="lvb" data-a="ub"><img src="/year/half.webp" alt=""><span class="t"><b>Не знаете, кого позвать?</b><span class="small">Войдите, и покажем, с кем вы пишете каждый день</span></span>') + ARR + '</button>'}<button class="link wide" data-a="how">Как это работает</button>`;
     drawClose(); return light(null);
   }
   const [f, ...rest] = S.flames;
-  root.innerHTML = hero(f) + pairRow(f) + (f.skin === 'hood' ? toyCard() : '') + (S.city?.open ? townCard(S.city) : '') +
-    (rest.length ? $t('<h2>Остальные огоньки</h2><div class="box fl2">') + rest.map(x => `<button class="row" data-a="open" data-id="${x.id}">${ava(x, 'peer')}<span class="t"><b>${esc(x.name)}</b><span class="dim small">${esc(status(x))}</span></span><span class="n">${x.lost ? (isKid(x) ? lookIcon(x, 'mini', 0, true) : '🧊') : lookIcon(x, 'mini', heat(x)) + x.streak}</span></button>`).join('') + '</div>' : '') +
-    $t`${closeBox()}<h2>Ещё один огонёк</h2>${GR.card()}<button class="btn alt" style="margin-top:10px" data-a="invite">Позвать друга</button><button class="link wide" data-a="how">Как это работает</button>`;
+  root.innerHTML = hero(f) + pairRow(f) + pals(rest) + closeBox() + goals(f) + (S.city?.open ? townCard(S.city) : '') + $t`<button class="link wide" data-a="how">Как это работает</button>`;
   drawClose(); light(f);
 }
 function calendar(f) {
@@ -232,16 +236,15 @@ const TI = { circle: ['#ff7a2f', '<circle cx="12" cy="12" r="8.500"/><path d="M1
   photo: ['#34c759', '<path d="M8.500 5h7l1.500 2.500h3.500v11.500h-17V7.500H7z"/><circle cx="12" cy="13" r="3.400" fill="#34c759"/>'], song: ['#ff375f', '<path d="M9 5.500 19 3.500v11.500a3 3 0 1 1-2-2.800V7.600l-6 1.200v8.700a3 3 0 1 1-2-2.800z"/>'], early: ['#ff9f0a', '<path d="M6 16a6 6 0 0 1 12 0z"/><path d="M12 4v3M4.500 8.500l2 2M19.500 8.500l-2 2M3 19.500h18" stroke="#fff" stroke-width="2" stroke-linecap="round"/>'], talk: ['#5e5ce6', IC0()] };
 function IC0() { return '<path d="M12 4c5 0 8.500 3.100 8.500 7s-3.500 7-8.500 7c-.9 0-1.800-.1-2.600-.3L5 20l1-3.500C4.400 15.200 3.500 13.300 3.500 11 3.500 7.100 7 4 12 4Z"/>'; }
 const AW = [3, 7, 14, 30, 50, 100, 200, 365];
+let TALL = false;
 function awards() {
   const P = S.points, have = new Map(S.awards.map(a => [a.n, a.ts])), next = AW.find(n => !have.has(n)), was = AW.filter(n => P.cost[n] <= P.total).pop(), from = was ? P.cost[was] : 0, auto = S.biz.on || S.me.ub_on || S.flames.some(f => f.auto);
   root.innerHTML = $t`<div class="score"><b>${P.total.toLocaleString(locale())}</b><span>${pts(P.total).replace(/^\S+\s/, '')}</span>${next ? $t`<div class="bar"><i style="width:${Math.max(3, Math.min(100, 100 * (P.total - from) / (P.cost[next] - from)))}%"></i></div><span class="dim small">Ещё ${pts(Math.max(0, P.cost[next] - P.total))}, и ${lang() === 'de' ? NAMES[next] : NAMES[next].toLowerCase()} выйдет изо льда</span>` : $t('<span class="dim small">Все огоньки на свободе</span>')}</div>
-  <h2 class="hq">Задания на сегодня<button class="q" data-a="help" data-k="points" aria-label="Как получить очки"></button></h2>
-  <div class="box">${P.tasks.map(t => `<div class="row task${t.done ? ' ok' : ''}"><span class="tile" style="background:${TI[t.id][0]}"><svg viewBox="0 0 24 24" fill="#fff" aria-hidden="true">${TI[t.id][1]}</svg></span><span class="t"><b>${t.t}</b><span class="dim small wrap">${t.d}</span>${t.need > 1 && t.have && !t.done ? `<span class="bar thin"><i style="width:${100 * t.have / t.need}%"></i></span>` : ''}</span><span class="gain">${t.done ? '✓' : t.need > 1 && t.have ? $t`${t.have} из ${t.need}` : '+' + t.p}</span></div>`).join('')}</div>
-  ${auto ? '' : $t('<p class="note">Чтобы задания засчитывались, Seriychik должен видеть, что вы отправляете кружочки и голосовые. Включите «Серия растёт сама».</p><button class="btn alt" data-a="biz">Включить</button>')}
-  <button class="row giftrow" data-a="tab" data-k="gifts"><span class="tile" style="background:#ff375f"><svg viewBox="0 0 24 24" fill="#fff" aria-hidden="true">${GIFT}</svg></span><span class="t"><b>Подарок другу</b><span class="dim small">Очков столько же, сколько звёзд он стоит</span></span>${ARR}</button>
+  <h2>${$t('Задания на сегодня')}</h2>
+  <div class="box tk">${auto ? '' : `<div class="row tkon"><span class="t"><b>${$t('Автозачёт')}</b><span class="dim small">${$t('По вашим сообщениям')}</span></span><button class="pgo" data-a="biz">${$t('Включить')}</button></div>`}${[...P.tasks].sort((a, b) => a.done - b.done).slice(0, TALL ? 99 : 3).map(t => `<div class="row task${t.done ? ' ok' : ''}"><span class="tile" style="background:${TI[t.id][0]}"><svg viewBox="0 0 24 24" fill="#fff" aria-hidden="true">${TI[t.id][1]}</svg></span><span class="t"><b>${t.t}</b><span class="dim small">${t.d}</span></span><span class="gain">${t.done ? '✓' : t.need > 1 && t.have ? $t`${t.have} из ${t.need}` : '+' + t.p}</span></div>`).join('')}${TALL ? '' : `<button class="row tkall" data-a="tall">${$t`Все задания: ${P.tasks.length}`}</button>`}</div>
   ${GR.special()}
-  <h2>Огоньки во льду</h2><p class="dim small">Возьмите любой пальцем и покрутите.</p>
-  <div class="aw">${AW.map(n => `<div class="cell" role="button" tabindex="0" data-n="${n}" data-free="${have.has(n) ? 1 : 0}">${award(n, have.has(n))}<b>${NAMES[n]}</b><span class="dim small">${have.has(n) ? $t('Ваш') : pts(P.cost[n])}</span></div>`).join('')}</div>`;
+  <h2>${$t('Огоньки во льду')}</h2>
+  <div class="aw aw4">${AW.map(n => `<div class="cell" role="button" tabindex="0" data-n="${n}" data-free="${have.has(n) ? 1 : 0}" aria-label="${NAMES[n]}">${award(n, have.has(n))}<span class="small${have.has(n) ? ' own' : ''}">${have.has(n) ? $t('Ваш') : pts(P.cost[n])}</span></div>`).join('')}</div><p class="cap2">${$t('Лёд тает за очки. Нажмите на огонёк, чтобы покрутить его.')}</p>`;
   root.querySelectorAll('.aw .cell').forEach(c => grabbable(c, hap, awardSheet)); GR.wire(root); setTimeout(() => { if (tab === 'awards' && !open) warmUp(have.size); }, 500);
 }
 function awardSheet(c) {
@@ -258,11 +261,11 @@ const sky = () => `<div class="sky" aria-hidden="true">${Array.from({ length: 54
 const giftFace = () => { const f = S.flames.find(x => x.id === GF), e = $('#gface'); if (e) e.innerHTML = f ? ava({ ...f, peer: true }, 'peer') : `<div style="height:112px">${eimg('orange', 'gf0')}</div>`; fillPhotos(); };
 async function gifts() {
   if (!S.flames.some(f => f.id === GF)) GF = S.flames[0]?.id || null;
-  root.innerHTML = $t`<div class="ghead">${sky()}<div id="gface"></div><h1>Подарить другу</h1><p>Друг получит настоящий подарок Telegram, а вы — очки к наградам.</p></div>${S.flames.length > 1 ? friends() : ''}${toyCard()}<div id="gl"><div class="sk"></div></div>`; giftFace();
+  root.innerHTML = $t`<div class="ghead gs">${sky()}<h1>Подарить другу</h1><p>Настоящий подарок Telegram</p></div>${friends()}${toyCard()}<div id="gl"><div class="sk"></div></div>`; giftFace();
   if (!GL) try { GL = (await call('gifts')).list; } catch (e) { if (tab !== 'gifts' || open) return; $('#gl').innerHTML = $t`<p class="dim mid">${esc(e.message)}</p><button class="btn alt" data-a="tab" data-k="gifts">Попробовать ещё раз</button>`; return; }
   const box = $('#gl'); if (!box) return;
   if (!GL.length) { GL = null; box.innerHTML = $t('<p class="dim mid">Telegram сейчас не отдаёт список подарков. Загляните через несколько минут.</p>'); return; }
-  box.innerHTML = $t`<div class="ggrid">${GL.map(g => $t`<button data-a="gift" data-k="${g.id}" aria-label="Подарок ${esc(g.e)}, ${g.stars} звёзд, плюс ${pts(g.stars)}">${gan(g)}<span class="price">${STAR}${g.stars}</span><span class="plus2">+${pts(g.stars)}</span>${g.left ? $t`<i class="lim">ещё ${g.left}</i>` : ''}</button>`).join('')}</div><p class="dim small mid">Цена такая же, как в Telegram. Если подарок не дойдёт, звёзды вернутся.</p>`;
+  box.innerHTML = $t`<div class="ggrid">${GL.map(g => $t`<button data-a="gift" data-k="${g.id}" aria-label="Подарок ${esc(g.e)}, ${g.stars} звёзд, плюс ${pts(g.stars)}">${gan(g)}<span class="price">${STAR}${g.stars}</span>${g.left ? $t`<i class="lim">ещё ${g.left}</i>` : ''}</button>`).join('')}</div><p class="cap2">Цена как в Telegram. За каждую звезду вы получаете одно очко к наградам. Если подарок не дойдёт, звёзды вернутся.</p>`;
   showGifts(box);
 }
 function giftSheet(g) {
@@ -415,14 +418,14 @@ const plural = n => { const a = n % 10, b = n % 100; return form(n, $t('огон
 /* Куда ведут кнопки из писем (?go=…) и прямые ссылки (startapp=go_…). Названия — в places.js */
 const toTab = k => { tab = k; open = null; trail = []; render(); };
 const GOTO = {
-  ai: () => go('ai'), ...Object.fromEntries(Object.entries({ auto: '[data-a=biz]', me: '[data-a=set][data-k=show_name]', remind: '[data-a=set][data-k=remind]', lang: '[data-a=lang]', delete: '[data-a=del]' }).map(([k, s]) => ['show_' + k, () => { toTab('me'); spot(s, $t('Вот здесь')); }])),
+  ai: () => go('ai'), ...Object.fromEntries(Object.entries({ auto: '[data-a=biz]', me: '[data-a=set][data-k=show_name]', remind: '[data-a=set][data-k=remind]', lang: '[data-a=lang]', delete: '[data-a=del]' }).map(([k, s]) => ['show_' + k, () => { toTab('me'); if (k === 'remind') go('pbell'); spot(s, $t('Вот здесь')); }])),
   city: () => S.city ? go('town') : toast($t('Город открыт только по ссылке. Эта ссылка не подходит или уже выключена')),
   invite: () => sheet($t('<img class="gpic" src="/map/g-half.webp" alt=""><h2 class="mid big">Кого позовёте?</h2><p class="mid">Выберите друга в списке чатов. Когда он согласится, огонёк загорится.</p><button class="btn" data-a="invite">Выбрать друга</button><button class="btn alt" data-a="copylink">Скопировать ссылку</button><button class="link wide" data-a="close">Не сейчас</button>')),
   toys: () => go('tshop'), app: () => {}, premium: () => location.replace('/premium' + location.hash), awards: () => toTab('awards'), tree: () => { toTab('me'); go('tree'); }, game: () => toTab('game'), gifts: () => toTab('gifts'), me: () => toTab('me'), trees: () => { tab = 'me'; open = 'tree'; trail = [null]; go('trees'); },
   look: () => S.flames.length ? lookSheet(S.flames[0]) : GOTO.invite(), horns: () => GR.hornsSheet(q.get('f')), trust: () => helpSheet('trust'), shield: () => go('shield'),
   ub: async () => { if (S.me.ub_on) ubSheet(await call('ub', { op: 'status' })); else await offer(true); }, biz: () => acts.biz(), style: () => styleSheet(false), emoji: () => S.pack ? go('glass') : helpSheet('live'),
-  live: () => { toTab('me'); helpSheet('live'); }, sticks: () => { toTab('me'); helpSheet('sticks'); }, folder: () => { toTab('me'); helpSheet('folder'); }, remind: () => { toTab('me'); helpSheet('remind'); }, bio: () => { toTab('me'); LV.acts.bio(); },
-  tz: () => { toTab('me'); acts.tz(); }, links: () => go('links'), cmds: () => go('cmds'), looks: () => { toTab('me'); looksSheet(); }, how: () => go('how'), channel: () => helpSheet('channel'),
+  live: () => { toTab('me'); go('pmore'); helpSheet('live'); }, sticks: () => { toTab('me'); go('pmore'); helpSheet('sticks'); }, folder: () => { toTab('me'); go('pmore'); helpSheet('folder'); }, remind: () => { toTab('me'); go('pbell'); helpSheet('remind'); }, bio: () => { toTab('me'); go('pmore'); LV.acts.bio(); },
+  tz: () => { toTab('me'); go('pbell'); acts.tz(); }, links: () => go('links'), cmds: () => go('cmds'), looks: () => { toTab('me'); looksSheet(); }, how: () => go('how'), channel: () => helpSheet('channel'),
   mark: () => GR.acts.mark(), y27: () => GR.acts.y27(), greet: () => LV.acts.greet(), year: () => S.year ? go('year') : toast($t('Итоги года откроются в декабре')),
   map: () => S.flames.length ? go('m:' + S.flames[0].id) : GOTO.invite(), story: () => { const f = S.flames.find(x => x.streak > 0); f ? go('s:' + f.id) : GOTO.invite(); }
 };
@@ -440,25 +443,24 @@ function profile() {
     ${tog('ub', $t('У имён друзей'), 'ub', m.ub_on, 'people')}
     ${tog('me', $t('У моего имени'), 'set', m.show_name, 'me', 'show_name')}
     ${item('style', $t('Вид огонька'), 'style', val(mark(12)), { ic: 'brush' })}
-    ${S.pack ? item('glass', $t('Эмодзи-статус'), 'emoji', ARR, { tile: eimg('kid', 'e36') }) : ''}
-    ${S.stickers ? item('sticks', $t('Анимированные стикеры'), 'sticks', ARR, { tile: award(100, false, 'e36 stk') }) : ''}</div>
-  ${LV.section()}
-  <h2>Безопасность</h2><div class="box">${item('shield', $t('Защита аккаунта'), 'shield', ARR, { ic: 'shield' })}${item('trust', $t('Это безопасно?'), 'help" data-k="trust', ARR, { ic: 'info' })}</div>
-  <h2>Напоминания</h2><div class="box">
+</div>
+  <p class="cap2">${$t('Включите, и серия будет расти от обычных сообщений.')} <button data-a="help" data-k="auto">${$t('Как это работает')}</button></p>
+  <div class="box">${item('grp', $t('Больше огонька'), 'pmore', ARR, { ic: 'gift' })}${item('grp', $t('Напоминания'), 'pbell', val(m.remind ? String(m.remind_hour).padStart(2, '0') + ':00' : $t('Выкл')), { ic: 'bell' })}${item('shield', $t('Защита аккаунта'), 'shield', ARR, { ic: 'shield' })}</div>
+  <div class="box">${item('lang', $t('Язык'), 'lang', val(LANGS[lang()]), { ic: 'lang' })}${item('looks', $t('Оформление'), 'looks', val(LOOK.get() === 'tg' ? 'Telegram' : $t('Серийчик')), { ic: 'brush' })}${item('links', $t('Мои ссылки'), 'links', ARR, { ic: 'link' })}${item('cmds', $t('Команды в чатах'), 'cmds', ARR, { ic: 'dot' })}</div>
+  <div class="box">${item('rules', $t('Как это работает'), 'how', ARR, { ic: 'info' })}${item('trust', $t('Это безопасно?'), 'help" data-k="trust', ARR, { ic: 'shield' })}${item('channel', $t('Канал Seriychik'), 'channel', ARR, { ic: 'mega' })}</div>
+  ${m.admin ? `<h2>${m.owner ? $t('Для владельца') : $t('Для администратора')}</h2><div class="box">${item('admin', $t('Админка'), 'admin', ARR, { ic: 'shield' })}${item('aemoji', $t('Эмодзи в сообщениях'), 'aemoji', ARR, { ic: 'brush' })}</div>` : ''}
+  <button class="link red" data-a="del">Удалить аккаунт</button>`; 
+  fillPhotos();
+}
+/* Внутренние страницы профиля. Переключатели перерисовывают ту же страницу */
+function setPage(k) {
+  const m = S.me;
+  root.innerHTML = k === 'pbell' ? $t`<h1 class="mid">Напоминания</h1><div class="box">
     ${tog('remind', $t('Огонёк тускнеет'), 'set', m.remind, 'bell', 'remind')}
     ${m.remind ? $t`<label class="row sub"><span class="t">Во сколько</span><select data-s="remind_hour">${Array.from({ length: 24 }, (_, i) => `<option value="${i}"${i === m.remind_hour ? ' selected' : ''}>${String(i).padStart(2, '0')}:00</option>`).join('')}</select></label>` : ''}
     ${tog('notify', $t('Друг отметился'), 'set', m.notify, 'chat', 'notify')}
-    ${item('tz', $t('Часовой пояс'), 'tz', val(esc(zone(m.tz).split(',')[0])), { ic: 'globe' })}</div>
-  <h2>Ещё</h2><div class="box">
-    ${item('links', $t('Мои ссылки'), 'links', ARR, { ic: 'link' })}
-    ${item('cmds', $t('Команды в чатах'), 'cmds', ARR, { ic: 'dot' })}
-    ${item('lang', $t('Язык'), 'lang', val(LANGS[lang()]), { ic: 'lang' })}
-    ${item('looks', $t('Оформление'), 'looks', val(LOOK.get() === 'tg' ? 'Telegram' : $t('Серийчик')), { ic: 'brush' })}
-    ${item('rules', $t('Как это работает'), 'how', ARR, { ic: 'info' })}
-    ${item('channel', $t('Канал Seriychik'), 'channel', ARR, { ic: 'mega' })}</div>
-  ${m.admin ? `<h2>${m.owner ? $t('Для владельца') : $t('Для администратора')}</h2><div class="box">${item('admin', $t('Админка'), 'admin', ARR, { ic: 'shield' })}${item('aemoji', $t('Эмодзи в сообщениях'), 'aemoji', ARR, { ic: 'brush' })}</div>` : ''}
-  <button class="link red" data-a="del">Удалить аккаунт</button>`;
-  fillPhotos();
+    ${item('tz', $t('Часовой пояс'), 'tz', val(esc(zone(m.tz).split(',')[0])), { ic: 'globe' })}</div><p class="cap2">${$t('Напишем в этот час и за 2 часа до полуночи, если вы ещё не писали другу.')}</p>`
+    : `<h1 class="mid">${$t('Больше огонька')}</h1>${LV.section()}${S.pack || S.stickers ? `<div class="box" style="margin-top:22px">${S.pack ? item('glass', $t('Эмодзи-статус'), 'emoji', ARR, { tile: eimg('kid', 'e36') }) : ''}${S.stickers ? item('sticks', $t('Анимированные стикеры'), 'sticks', ARR, { tile: award(100, false, 'e36 stk') }) : ''}</div>` : ''}`;
 }
 /* Настоящая запись о чате человека: всё, что лежит в базе за последний день */
 async function proof() {
@@ -640,6 +642,7 @@ function render() {
   letGo(); stopGifts(); Y?.end(); Y = null; root.dataset.v = open || tab; topBar();
   nav.innerHTML = [['home', $t('Огоньки'), IC.me[1]], ['awards', $t('Награды'), '<path d="M7 3h10v2h3.500v2.500A4.500 4.500 0 0 1 16.500 12 5 5 0 0 1 13.200 14v3H16v3H8v-3h2.800v-3a5 5 0 0 1-3.300-2A4.500 4.500 0 0 1 3.500 7.500V5H7Zm0 4H5.500c0 1.300.6 2.200 1.600 2.600ZM17 7v2.600c1-.4 1.500-1.300 1.500-2.600Z"/>'], ['game', $t('Игра'), '<path fill-rule="evenodd" d="M7.500 6h9c3.300 0 5.500 3.600 5.900 8.300.2 2.400-.9 4.200-2.700 4.200-1.500 0-2.500-1-3.500-2.500H7.800c-1 1.500-2 2.500-3.500 2.500-1.800 0-2.900-1.800-2.700-4.200C2 9.600 4.200 6 7.500 6Zm-.4 3v1.600H5.500v1.800h1.600V14h1.800v-1.600h1.600v-1.800H8.900V9Zm8.400 3.500a1.200 1.200 0 1 0 0 2.400 1.200 1.200 0 0 0 0-2.400Zm2-3.300a1.200 1.200 0 1 0 0 2.400 1.200 1.200 0 0 0 0-2.400Z"/>'], ['gifts', $t('Подарки'), GIFT], ['me', $t('Профиль'), '<circle cx="12" cy="7.500" r="4.200"/><path d="M3.800 20.500c0-4.200 3.500-7 8.200-7s8.200 2.800 8.200 7z"/>']].map(([k, t, p]) => `<button data-a="tab" data-k="${k}"${k === tab ? ' aria-current="page"' : ''}><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">${p}</svg>${t}</button>`).join('');
   if (open === 'lang') return langPage(root, { now: lang(), hap, save: async l => { if (l === lang()) return goBack(); await setTongue(l); } });
+  if (open === 'pmore' || open === 'pbell') return setPage(open);
   if (open === 'tshop') return tshop(); if (open?.startsWith('gf:')) { const at = open; return import('./present.js').then(m => open === at && m.presentPage({ root, code: at.slice(3), call, esc, isOpen: () => open === at, hap, run, toast, state: t => { S.toys = t; S.gift = null; }, go: (x, same) => same ? render() : go(x), home: () => toTab('home'), share: c => tgLink('https://t.me/share/url?url=' + encodeURIComponent(`https://t.me/${S.bot}?startapp=gift_${c}`) + '&text=' + encodeURIComponent($t('Вам подарок от Серийчика 🎁 Откройте коробку'))) })).catch(e => { toast($t('Нет связи. Проверьте интернет и попробуйте ещё раз.')); goBack(); }); }
   if (open === 'ai') return chatPage({ root, S: () => S, call, esc, isOpen: () => open === 'ai', hap, toast, copy, days, ava, fillPhotos, sheet, closeSheet, setS: x => { S = x; }, look: v => LOOK.set(v), flame: id => go(id === S.flames[0]?.id ? null : id), sendTo: (u, t) => tgLink('https://t.me/share/url?url=' + encodeURIComponent(u) + '&text=' + encodeURIComponent(t)), goto: k => { if (k === 'home') return toTab('home'); GOTO[k]?.(); } });
   if (open === 'stats' || open?.startsWith('st:')) { const at = open; return statsPage({ root, call, esc, key: at.slice(3).length === 20 && at[2] === ':' ? at.slice(3) : null, isOpen: () => open === at, face, who, watch, hap, owner: S.me.owner, run, copy, ask, toast, days, send: { sheet, closeSheet, link: u => tgLink('https://t.me/share/url?url=' + encodeURIComponent(u) + '&text=' + encodeURIComponent($t('Статистика Seriychik'))) } }); }
@@ -758,6 +761,7 @@ function slotSheet(k) {
 }
 
 const acts = {
+  pmore: () => { hap(); go('pmore'); }, pbell: () => { hap(); go('pbell'); }, tall: () => { hap(); TALL = true; render(); },
   channel: b => { hap(); const u = b.dataset.k || S.channel; tg?.openTelegramLink ? tg.openTelegramLink(u) : window.open(u); },
   gatecheck: b => run(b, async () => { try { await call('me?fresh=1'); } catch (e) { throw e.gate ? new Error($t('Подписки пока не видно. Откройте канал и нажмите «Подписаться».')) : e; } hap('ok'); boot(); }),
   must: b => run(b, async () => { const on = b.getAttribute('aria-checked') !== 'true'; if (on && !A.ch?.ready) return channelSheet(); A.ch = await call('admin/channel', { must: on }); hap('ok'); drawMust(); toast(on ? $t('Включено. Без подписки бот не откроется') : $t('Выключено')); }),
