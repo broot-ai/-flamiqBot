@@ -3,7 +3,8 @@ import { alive as voiceAlive, lane as voiceLane } from './voice.js';
 import { L as $t, lang, guess, speak } from './lang.js';
 import { hookSecret, same, esc } from './tg.js';
 import { cron, bySlug } from './engine.js';
-import { forget } from './soul.js';
+import { forget, soul, begin } from './soul.js'; import * as Plan from './soulplan.js'; import { probe as soulProbe } from './soulprobe.js';
+export { Talk } from './soultalk.js'; export { Studio } from './soulstudio.js';
 import { ensureSetup, onUpdate, botInfo, meta, profileUrl } from './bot.js';
 import { api } from './api.js';
 import { ensurePack } from './emoji.js';
@@ -98,5 +99,9 @@ export default {
     if (min % 10 === 0) await forget(env).catch(e => console.warn('soul', e.message));
     await probe(env).catch(e => console.warn('ai', e.message));
     if (min % 5 === 0) await cron(env);
+    await env.DB.prepare("INSERT INTO meta(k,v) VALUES('cronbeat',?1) ON CONFLICT(k) DO UPDATE SET v=?1").bind(String(Date.now())).run();
+    /* Дела Серийчика идут последними: если ИИ задумается, огоньки людей не ждут */
+    const s = await soul(env).catch(() => ({})); if (s.uid && s.on) { await Plan.due(env, (...a) => begin(env, ...a)).catch(e => console.warn('plan', e.message)); if (min % 10 === 5) { await Plan.round(env, s).catch(e => console.warn('round', e.message)); await Plan.bio(env, s).catch(e => console.warn('bio', e.message)); } }
+    await soulProbe(env).catch(e => console.warn('probe', e.message));
   }
 };

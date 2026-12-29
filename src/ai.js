@@ -15,7 +15,8 @@ let IDX = null, VEC = null;
 const index = () => IDX ||= IDS.map(id => { const x = KB[id]; return { id, k: new Set(words(x.k)), t: new Set(words([x.t, en[x.t], de[x.t], fr[x.t]].join(' '))), a: new Set(words(x.a)) }; });
 export function lexical(q) { const w = [...new Set(words(q))], I = index(), df = new Map(); for (const x of w) df.set(x, I.filter(i => i.k.has(x) || i.t.has(x)).length); return I.map(i => [i.id, w.reduce((s, x) => s + (i.k.has(x) || i.t.has(x) ? 3 / Math.sqrt(Math.max(1, df.get(x))) : i.a.has(x) ? .35 : 0), 0) / Math.sqrt(Math.max(1, w.length))]).sort((a, b) => b[1] - a[1]); }
 const hash = s => { let h = 7; for (let i = 0; i < s.length; i++) h = h * 31 + s.charCodeAt(i) | 0; return (h >>> 0).toString(36); };
-const unit = v => { const n = Math.hypot(...v) || 1; return v.map(x => x / n); }, embed = async (env, text) => (await env.AI.run(EMB, { text })).data.map(unit);
+export const unit = v => { const n = Math.hypot(...v) || 1; return v.map(x => x / n); };
+export const embed = async (env, text) => (await env.AI.run(EMB, { text })).data.map(unit);
 /* Векторы тем считаются один раз на версию знаний и лежат в базе */
 async function vectors(env) {
   if (VEC) return VEC; const T = IDS.map(id => `${KB[id].t} ${KB[id].k} ${KB[id].a}`.slice(0, 700)), h = hash(EMB + T.join('|')), old = await env.DB.prepare("SELECT v FROM meta WHERE k='ai:vec'").first(); try { const j = JSON.parse(old?.v || '{}'); if (j.h === h) return VEC = j.v.map(s => unit([...Buffer.from(s, 'base64')].map(x => x > 127 ? x - 256 : x))); } catch {}

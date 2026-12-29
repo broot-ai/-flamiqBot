@@ -93,7 +93,7 @@ export class Userbot {
       const L = this.lib ||= await this.load();
       try { this.c?.destroy?.().catch(() => {}); } catch {}
       const c = new L.TelegramClient(new L.StringSession(this.d.session || ''), this.d.apiId, this.d.apiHash, { networkSocket: L.Socket, useWSS: false, connectionRetries: 3, requestRetries: 3, timeout: 15, autoReconnect: true, floodSleepThreshold: 20, deviceModel: 'Seriychik', systemVersion: 'Cloudflare', appVersion: '1.0', langCode: 'ru', systemLangCode: 'ru', baseLogger: L.logger });
-      guard(c, n => { console.warn('userbot guard', n); this.tick('guard:' + n); }, id => this.peers.has(id) || !!this.yearIds?.has(id) || !!this.closeIds?.has(id), h => h !== '0' && h === this.kicking, (id, text) => !!this.poking && this.poking.peer === id && this.poking.text === text && this.peers.has(id), id => !!this.souling && (!id || this.souling === id));
+      guard(c, n => { console.warn('userbot guard', n); this.tick('guard:' + n); }, id => this.peers.has(id) || !!this.yearIds?.has(id) || !!this.closeIds?.has(id), h => h !== '0' && h === this.kicking, (id, text) => !!this.poking && this.poking.peer === id && this.poking.text === text && (this.peers.has(id) || !!this.souling && this.souling === id), id => !!this.souling && (!id || this.souling === id));
       if (!await c.connect()) throw new Error($t('Нет соединения с Telegram'));
       this.c = c;
       if (this.d.stage === 'on' && this.live()) { c.addEventHandler(e => { if (e?.className === 'UpdateNewAuthorization') this.own(() => Shield.check(this, c, true)).catch(x => console.warn('shield', x?.message)); }); c.addEventHandler(e => this.own(() => this.onMessage(e.message)).catch(x => console.warn('userbot msg', x?.message)), new L.NewMessage({})); await c.getMe(); }
@@ -356,11 +356,13 @@ export class Userbot {
     if (this.d.stage !== 'on') return { fail: 'off' }; const s = JSON.parse((await this.env.DB.prepare("SELECT v FROM meta WHERE k='soul'").first())?.v || '{}'); if (!s.uid || s.uid !== this.d.uid || !(b.peer > 0)) return { fail: 'not soul' };
     const c = await this.client(), { Api } = this.lib; this.souling = b.peer;
     try {
-      await c.invoke(new Api.account.UpdateStatus({ offline: false })); if (!b.react && !b.pick) return { did: true };
+      await c.invoke(new Api.account.UpdateStatus({ offline: false })); if (!b.react && !b.pick && !b.say) return { did: true };
       let to; try { to = await c.getInputEntity(b.peer); } catch { await c.getDialogs({ limit: 40 }); to = await c.getInputEntity(b.peer); }
       if (b.react) await c.invoke(new Api.messages.SendReaction({ peer: to, msgId: b.mid, reaction: [new Api.ReactionEmoji({ emoticon: b.react })] })).catch(e => { if (DEAD.test(String(e?.errorMessage))) throw e; console.warn('soul react', e?.errorMessage || e?.message); });
-      if (b.pick) await c.invoke(new Api.messages.SetTyping({ peer: to, action: new Api.SendMessageChooseStickerAction() })); return { did: true };
-    } finally { this.souling = null; }
+      if (b.pick) await c.invoke(new Api.messages.SetTyping({ peer: to, action: new Api.SendMessageChooseStickerAction() })); 
+      /* Обещанное напоминание человеку, который сам писал Серийчику больше суток назад: одно сообщение, текст пришёл из soul.js */
+      if (b.say) { this.poking = { peer: b.peer, text: b.say }; const m = await c.sendMessage(to, { message: b.say, parseMode: false, linkPreview: false }); return { did: true, mid: m?.id || 0 }; } return { did: true };
+    } finally { this.souling = this.poking = null; }
   }
   async opUngreet() {
     if (this.d.stage !== 'on') return { fail: $t('Сначала войдите.') }; const g = this.d.greet; if (!g) return {}; const c = await this.client(), { Api } = this.lib, left = []; await this.warm(c);
