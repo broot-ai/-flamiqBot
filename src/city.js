@@ -57,15 +57,16 @@ export const allowed = async (env, uid) => isOpen(env) || isAdmin(env, uid) || a
 export async function welcome(env, uid, start) { const k = String(start || '').match(/^play_(\w{12})$/)?.[1]; if (k && k === await cityKey(env)) await env.DB.prepare('INSERT OR IGNORE INTO city_pass(uid,ts) VALUES(?,?)').bind(uid, Date.now()).run(); }
 export async function cityLink(env, op) {
   if (op === 'off') await env.DB.prepare("DELETE FROM meta WHERE k='city_key'").run();
-  if (op === 'new') await env.DB.prepare("INSERT INTO meta(k,v) VALUES('city_key',?1) ON CONFLICT(k) DO UPDATE SET v=?1").bind(rid(12)).run();
+  /* Новая ссылка отзывает и прежние пропуска: все, кто вошёл по старой, заходят заново. Прогресс в таблице city остаётся */
+  if (op === 'new') await env.DB.batch([env.DB.prepare("INSERT INTO meta(k,v) VALUES('city_key',?1) ON CONFLICT(k) DO UPDATE SET v=?1").bind(rid(12)), env.DB.prepare('DELETE FROM city_pass')]);
   return { key: await cityKey(env), n: (await env.DB.prepare('SELECT COUNT(*) n FROM city_pass').first()).n };
 }
-export const cityMini = async (env, uid, now = Date.now()) => { if (!await allowed(env, uid)) return null; const all = isOpen(env); return { open: all || await guest(env, uid), key: all ? null : await cityKey(env), found: J((await env.DB.prepare('SELECT items FROM city WHERE uid=?').bind(uid).first())?.items, []).length, online: Object.values(await rooms(env, now)).reduce((a, n) => a + n, 0) }; };
+export const cityMini = async (env, uid, now = Date.now()) => { if (!await allowed(env, uid)) return null; const all = isOpen(env); return { open: all || await guest(env, uid), key: all || !isAdmin(env, uid) ? null : await cityKey(env), found: J((await env.DB.prepare('SELECT items FROM city WHERE uid=?').bind(uid).first())?.items, []).length, online: Object.values(await rooms(env, now)).reduce((a, n) => a + n, 0) }; };
 export async function cityState(env, me, now = Date.now()) {
   const r = await row(env, me.id), rs = await rooms(env, now), q = r ? await questState(r, now) : { d: cityDay(now), n: {}, paid: [] };
   /* Кто из ваших друзей по огоньку сейчас в городе */
   const pals = (await env.DB.prepare("SELECT u.first_name n FROM flames f JOIN city c ON c.uid=CASE WHEN f.a=?1 THEN f.b ELSE f.a END JOIN users u ON u.id=c.uid WHERE (f.a=?1 OR f.b=?1) AND f.status='active' AND c.room IS NOT NULL AND c.seen>?2").bind(me.id, now - 12e4).all()).results.map(x => x.n);
-  return { open: isOpen(env) || !!await cityKey(env), items: r?.items || [], money: r?.money || 0, wins: r?.wins || 0, games: r?.games || 0, fives: r?.fives || 0, anon: !!r?.anon, been: !!r, all: ITEMS.length, classic: CLASSIC.length, quests: questView(q), online: Object.values(rs).reduce((a, n) => a + n, 0), pals, top: await top(env, me.id) };
+  return { open: isOpen(env) || !!await cityKey(env), call: isOpen(env) || isAdmin(env, me.id), items: r?.items || [], money: r?.money || 0, wins: r?.wins || 0, games: r?.games || 0, fives: r?.fives || 0, anon: !!r?.anon, been: !!r, all: ITEMS.length, classic: CLASSIC.length, quests: questView(q), online: Object.values(rs).reduce((a, n) => a + n, 0), pals, top: await top(env, me.id) };
 }
 export async function enter(env, me, b, now = Date.now()) {
   const r = await row(env, me.id, true), anon = b.anon === undefined ? r.anon : b.anon === true ? 1 : 0; if (anon !== r.anon) await env.DB.prepare('UPDATE city SET anon=? WHERE uid=?').bind(anon, me.id).run();
