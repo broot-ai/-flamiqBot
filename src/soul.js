@@ -11,7 +11,7 @@ import { MOODS } from './kids.js';
 import * as Mem from './soulmem.js'; import * as Mind from './soulmind.js'; import * as Mood from './soulmood.js'; import * as Studio from './soulstudio.js';
 import { perceive } from './souleyes.js';
 import { later as plan } from './soulplan.js';
-import { callBack, welcome } from './line.js';
+import { callBack, welcome } from './line.js'; import * as Pass from './soulpass.js';
 export const { shape, dress, AIS } = Mind;
 const LAST = 24, ONE_DAY = 150, ALL_DAY = 4000, PAUSE = 2 * 6e4;
 const get = async (env, k) => (await env.DB.prepare('SELECT v FROM meta WHERE k=?').bind(k).first())?.v, put = (env, k, v) => env.DB.prepare('INSERT INTO meta(k,v) VALUES(?1,?2) ON CONFLICT(k) DO UPDATE SET v=?2').bind(k, v).run();
@@ -94,6 +94,11 @@ export async function handle(env, uid, cid, ms, commit = null) {
       await commit?.(); await S0.text($t('Сейчас наберу, бери трубку!')); const r = await callBack(env, uid, s.uid); await log(env, 'ring', { ok: r.ok ? 1 : 0, info: r.error || '' }); if (r.ok) return;
       return S0.text(/PRIVACY|PARTICIPANT_VERSION/.test(r.error) ? $t('Telegram не дал мне дозвониться: у тебя закрыты звонки. Открой Настройки, «Конфиденциальность», «Звонки» и добавь меня в исключения. Или позвони мне сам, я отвечу.') : /BUSY/.test(r.error) ? $t('Я сейчас говорю по другому звонку. Напиши «позвони мне» через пару минут.') : $t('Не получилось дозвониться. Позвони мне сам, я сниму трубку.'));
     }
+    /* «Напиши @другу …»: другу с огоньком передаём, для остальных готовим ссылку */
+    const er = Pass.errand(q); if (er) {
+      await S0.typing(); await commit?.(); const r = await Pass.pass(env, s, uid, er); await log(env, 'pass', { info: r.sent ? 'передал' : r.link ? 'дал ссылку' : 'не стал' }); if (!r.link) return S0.text(r.text);
+      const o = await tg(env, 'sendMessage', { ...S0.B, text: `${esc(r.text)}\n\n<a href="${esc(r.link)}">${$t`Открыть чат с @${esc(r.to)}`}</a>`, parse_mode: 'HTML', link_preview_options: { is_disabled: true } }); if (o.ok) await keep(env, uid, o.result?.message_id || -Date.now(), 1, r.text); return o;
+    }
     const C = await context(env, s, uid, q, code, one), { x, F, acts, want } = C, S = sender(env, c, uid, F.names), { h, own } = await history(env, uid); if (/\?|^\[голос/.test(q) || q.length > 25) await S.typing();
     /* Прямую просьбу о кружочке или голосовом выполняем, а не обсуждаем */
     const please = want.note ? x.can.talk ? '(Он просит кружочек. Запиши: note "talk", в text — живые слова в камеру, 1–3 предложения.)' : '(Он просит кружочек. Говорящий сейчас не получится, пришли без слов: note из списка.)' : want.voice && x.can.voice ? '(Он просит голосовое. Поставь voice true, в text — что скажешь вслух.)' : ''; if (please && h.length) h.at(-1).content += '\n' + please;
@@ -167,7 +172,7 @@ export async function bind(env, me, code, bot) {
   await say(env, me.id, $t`<b>Аккаунт Серийчика привязан</b> 🔥\n\nОстался один шаг, здесь, в этом аккаунте:\n1. Telegram → «Настройки» → «Автоматизация чатов»\n2. Вставьте <code>@${esc(bot)}</code>\n3. Доступ: все личные чаты\n4. Разрешите отвечать на сообщения и отмечать их прочитанными\n\nПосле этого Серийчик начнёт отвечать сам.`);
   return say(env, Number(env.ADMIN_ID), $t`Аккаунт Серийчика привязан: <b>${esc(me.first_name)}</b>${me.username ? ' @' + esc(me.username) : ''}`);
 }
-export const forget = env => env.DB.batch([['DELETE FROM soulmsg WHERE ts<?', Mem.KEEP], ['DELETE FROM soullog WHERE ts<?', 14 * 864e5], ['DELETE FROM soultask WHERE done=1 AND at<?', 14 * 864e5]].map(([q, t]) => env.DB.prepare(q).bind(Date.now() - t)));
+export const forget = env => env.DB.batch([['DELETE FROM soulmsg WHERE ts<?', Mem.KEEP], ['DELETE FROM soullog WHERE ts<?', 14 * 864e5], ['DELETE FROM soultask WHERE done=1 AND at<?', 14 * 864e5], ['DELETE FROM passes WHERE uid>0 AND ts<?', 2 * 864e5]].map(([q, t]) => env.DB.prepare(q).bind(Date.now() - t)));
 /* Человек удаляет аккаунт в приложении: память Серийчика о нём уходит тоже */
 export const TABLES = ['soulmsg', 'soulone', 'soulmem', 'soultask'];
 /* Админка, только владелец. Ключ обратно не показываем, переписку и память людей тоже */

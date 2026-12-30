@@ -166,6 +166,7 @@ async function onCallback(env, q, later) {
     await setEmoji(env, k, id); await edit($t`${SLOTS[k][0]} <b>Эмодзи заменён</b>\n\nТеперь он стоит на месте «${SLOTS[k][1]}» во всех сообщениях бота.`, [[app(env, $t('Все эмодзи'), '?admin=emoji')]]); return answer();
   }
   if (d.startsWith('go:') && String(me.id) === env.ADMIN_ID) { const [, k, id] = d.split(':'), ok = await G.settleGift(env, id, k === 'y'); if (ok) await edit(k === 'y' ? $t('Отмечено: подарок дошёл.') : $t('Звёзды возвращаются покупателю.')); return answer(ok ? '' : $t('Уже решено')); }
+  if (d === 'ps:off') { await (await import('./soulpass.js')).stop(env, me.id); if (msg) await tg(env, 'editMessageReplyMarkup', { chat_id: msg.chat.id, message_id: msg.message_id, reply_markup: { inline_keyboard: (msg.reply_markup?.inline_keyboard || []).filter(r => !r.some(b => b.callback_data === d)) } }); return answer($t('Больше ничего не передам.'), true); }
   if (d === 'nm:1' || d === 'nm:0') {
     const off = d === 'nm:1'; await quit(env, me.id, off); const kb = msg?.reply_markup?.inline_keyboard?.map(r => r.map(b => b.callback_data === d ? { text: off ? $t('Присылать снова') : $t('Не присылать такое'), callback_data: off ? 'nm:0' : 'nm:1' } : b));
     if (kb) await tg(env, 'editMessageReplyMarkup', { chat_id: msg.chat.id, message_id: msg.message_id, reply_markup: { inline_keyboard: kb } }); return answer(off ? $t('Больше не пришлём. Напоминания о ваших огоньках останутся.') : $t('Хорошо, будем присылать новости.'), true);
