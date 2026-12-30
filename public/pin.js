@@ -1,4 +1,4 @@
-/* Премиальные значки: металл с эмалью, крутятся пальцем. Сам значок строит build из pin-geo.js или pin-misa.js */
+/* Премиальные значки: металл с эмалью, крутятся пальцем. Сам значок строит build из pin-geo.js, pin-misa.js или pin-cat.js */
 import * as T from './city/js/three.js';
 const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
 /* box — место на странице. free — тянуть можно и вверх-вниз (в окне), иначе вверх-вниз листается страница */
