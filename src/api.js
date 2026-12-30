@@ -19,7 +19,7 @@ import * as Ban from './ban.js';
 import { emojiAdmin, setEmoji } from './emoji.js';
 import { board } from './points.js';
 import * as G from './gifts.js';
-import * as Toys from './toys.js'; import * as Contact from './contact.js'; import * as Give from './give.js'; import * as Stats from './stats.js'; import * as AI from './ai.js';
+import * as Toys from './toys.js'; import * as Contact from './contact.js'; import * as Poll from './poll.js'; import * as Give from './give.js'; import * as Stats from './stats.js'; import * as AI from './ai.js';
 import * as Goods from './goods.js';
 import { stickers } from './stickers.js';
 import * as Year from './year.js';
@@ -141,6 +141,10 @@ export async function api(env, req, url, later = p => p) {
     return json({ list: await Shop.shop(env, true), kids: await Toys.list(env, true), goods: await Goods.list(env, true) });
   }
   /* Рассылка уходит всем от имени бота, поэтому она только у владельца */
+  if (path === 'admin/poll' && isAdmin(env, me.id)) {
+    if (post) { if (!isOwner(env, me.id)) return bad($t('Отправить опрос может только владелец.'), 403); const b = await read(256), r = b.op === 'test' ? await Poll.draft(env, me.id, b.other === true) : b.op === 'send' ? await Poll.send(env, me.id) : b.op === 'stop' ? await Poll.stop(env) : { error: $t('Нет такого адреса.') }; if (r.error) return bad(r.error); if (b.op === 'send') later(Mail.step(env).catch(e => console.warn('mail', e.message))); }
+    return json(await Poll.state(env));
+  }
   if (path.startsWith('admin/mail')) {
     if (!isOwner(env, me.id)) return bad($t('Нет такого адреса.'), 404); const state = async () => json({ ...await Mail.mailState(env), raffle: await Raffle.endsAt(env) }); if (!post) return state();
     const x = await read(8e6), op = path.slice(11); let r = {};
@@ -363,7 +367,7 @@ export async function api(env, req, url, later = p => p) {
         if (f.status === 'active') await E.endFlame(env, f, me.id);
         await env.DB.batch(['DELETE FROM activity WHERE flame=?', 'DELETE FROM counts WHERE flame=?', 'DELETE FROM events WHERE flame=?', 'DELETE FROM flametoys WHERE flame=?', 'DELETE FROM flames WHERE id=?'].map(s => env.DB.prepare(s).bind(f.id)));
       }
-      await env.DB.batch(['DELETE FROM soulmsg WHERE uid=?', 'DELETE FROM soulone WHERE uid=?', 'DELETE FROM soulmem WHERE uid=?', 'DELETE FROM soultask WHERE uid=?', 'DELETE FROM awards WHERE uid=?', 'DELETE FROM yearuse WHERE uid=?', 'DELETE FROM city_pass WHERE uid=?', 'DELETE FROM village WHERE uid=?', 'DELETE FROM srcs WHERE uid=?', 'DELETE FROM passes WHERE uid=?1 OR peer=?1', 'DELETE FROM passask WHERE uid=?', "UPDATE clips SET uid=0, url='', why='' WHERE uid=?", 'DELETE FROM village_pass WHERE uid=?', 'DELETE FROM city_goods WHERE uid=?', 'DELETE FROM city_gifts WHERE uid=?', 'DELETE FROM unlocks WHERE uid=?', 'DELETE FROM invsent WHERE uid=?', 'DELETE FROM invopen WHERE uid=?1 OR peer=?1', 'DELETE FROM bios WHERE uid=?1 OR peer=?1', 'DELETE FROM refs WHERE uid=?1 OR by=?1', 'DELETE FROM points WHERE uid=?', 'DELETE FROM acts WHERE uid=?', "UPDATE gifts SET text='' WHERE uid=?", 'DELETE FROM cards WHERE uid=?', 'DELETE FROM city WHERE uid=?', 'DELETE FROM toys WHERE uid=?', 'DELETE FROM flametoys WHERE uid=?', 'DELETE FROM aiday WHERE uid=?', 'DELETE FROM asks WHERE uid=?', 'DELETE FROM toygifts WHERE uid=?1 OR fo=?1', 'DELETE FROM biz WHERE uid=?', "DELETE FROM sent WHERE uid=? AND k NOT LIKE 'login:%' AND k NOT LIKE 'resend:%' AND k NOT LIKE 'qr:%' AND k NOT LIKE 'pair:%'", 'DELETE FROM users WHERE id=?'].map(s => env.DB.prepare(s).bind(me.id)));
+      await env.DB.batch(['DELETE FROM soulmsg WHERE uid=?', 'DELETE FROM soulone WHERE uid=?', 'DELETE FROM soulmem WHERE uid=?', 'DELETE FROM soultask WHERE uid=?', 'DELETE FROM awards WHERE uid=?', 'DELETE FROM yearuse WHERE uid=?', 'DELETE FROM city_pass WHERE uid=?', 'DELETE FROM village WHERE uid=?', 'DELETE FROM srcs WHERE uid=?', 'DELETE FROM passes WHERE uid=?1 OR peer=?1', 'DELETE FROM passask WHERE uid=?', 'DELETE FROM pollv WHERE uid=?', "UPDATE clips SET uid=0, url='', why='' WHERE uid=?", 'DELETE FROM village_pass WHERE uid=?', 'DELETE FROM city_goods WHERE uid=?', 'DELETE FROM city_gifts WHERE uid=?', 'DELETE FROM unlocks WHERE uid=?', 'DELETE FROM invsent WHERE uid=?', 'DELETE FROM invopen WHERE uid=?1 OR peer=?1', 'DELETE FROM bios WHERE uid=?1 OR peer=?1', 'DELETE FROM refs WHERE uid=?1 OR by=?1', 'DELETE FROM points WHERE uid=?', 'DELETE FROM acts WHERE uid=?', "UPDATE gifts SET text='' WHERE uid=?", 'DELETE FROM cards WHERE uid=?', 'DELETE FROM city WHERE uid=?', 'DELETE FROM toys WHERE uid=?', 'DELETE FROM flametoys WHERE uid=?', 'DELETE FROM aiday WHERE uid=?', 'DELETE FROM asks WHERE uid=?', 'DELETE FROM toygifts WHERE uid=?1 OR fo=?1', 'DELETE FROM biz WHERE uid=?', "DELETE FROM sent WHERE uid=? AND k NOT LIKE 'login:%' AND k NOT LIKE 'resend:%' AND k NOT LIKE 'qr:%' AND k NOT LIKE 'pair:%'", 'DELETE FROM users WHERE id=?'].map(s => env.DB.prepare(s).bind(me.id)));
       return json({ ok: true });
     }
   }

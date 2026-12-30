@@ -151,6 +151,7 @@ async function onCallback(env, q, later) {
     await answer($t('Спасибо!')); if (msg) await tg(env, 'deleteMessage', { chat_id: msg.chat.id, message_id: msg.message_id });
     return onMessage(env, { chat: { id: me.id, type: 'private' }, from: q.from, text: '/start ' + d.slice(4) });
   }
+  if (d.startsWith('pl:')) { const t = await (await import('./poll.js')).vote(env, me.id, d, msg); return answer(t || $t('Эта кнопка больше не работает.'), !t); }
   /* Защита аккаунта работает и без подписки */
   if (d.startsWith('sf:')) {
     const [, uid, id] = d.split(':'), own = /^\d{1,15}$/.test(uid) && await E.pairFlame(env, me.id, Number(uid)); if (!own) return answer($t('Эта кнопка больше не работает.'), true);
