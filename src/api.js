@@ -19,7 +19,7 @@ import * as Ban from './ban.js';
 import { emojiAdmin, setEmoji } from './emoji.js';
 import { board } from './points.js';
 import * as G from './gifts.js';
-import * as Toys from './toys.js'; import * as Give from './give.js'; import * as Stats from './stats.js'; import * as AI from './ai.js';
+import * as Toys from './toys.js'; import * as Contact from './contact.js'; import * as Give from './give.js'; import * as Stats from './stats.js'; import * as AI from './ai.js';
 import * as Goods from './goods.js';
 import { stickers } from './stickers.js';
 import * as Year from './year.js';
@@ -153,6 +153,7 @@ export async function api(env, req, url, later = p => p) {
     if (!isAdmin(env, me.id)) return bad($t('Нет такого адреса.'), 404); if (post) { if (!isOwner(env, me.id)) return bad($t('Нет такого адреса.'), 404); await YearUse.setNote(env, (await read()).on === true); }
     const y = Year.season() || 2026; if (!post) later(YearUse.back(env, y, id => ubCall(env, id, 'year'))); return json({ ...await YearUse.board(env, y, url.searchParams), owner: isOwner(env, me.id) });
   }
+  if (path === 'admin/reach' && post && isAdmin(env, me.id)) { const b = await read(256), r = await (b.op === 'ask' ? Contact.ask : Contact.send)(env, me, Number(b.id) || 0); return r.error ? bad(r.error) : json(r); }
   if (path === 'admin/ban' && post) { if (!isOwner(env, me.id)) return bad($t('Закрыть доступ может только владелец.'), 403); const b = await read(), e = await (b.on === true ? Ban.ban : Ban.unban)(env, Number(b.id) || 0); return e ? bad(e) : json({ ok: true }); }
   if (path.startsWith('admin/')) return isAdmin(env, me.id) && !post ? admin(env, path.slice(6), url.searchParams, json, bad) : bad($t('Нет такого адреса.'), 404);
   if (!post) {

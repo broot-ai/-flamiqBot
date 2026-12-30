@@ -1,5 +1,5 @@
 /* «Итоги года» для админки: кто открыл, посчитал и поделился. Сами итоги (с кем и сколько человек писал) сюда не попадают */
-import { tell, app, esc } from './tg.js'; import { getUser } from './engine.js';
+import { tell, app, esc } from './tg.js'; import { getUser } from './engine.js'; import { button } from './contact.js';
 const COL = ['opened', 'done', 'story', 'sent', 'saved'], PER = 30;
 const get = async (env, k) => (await env.DB.prepare('SELECT v FROM meta WHERE k=?').bind(k).first())?.v;
 export const noteOn = async env => await get(env, 'ynote') !== '0';
@@ -16,7 +16,7 @@ export async function done(env, uid, y) {
   if (!await hit(env, uid, y, 'done')) return; if (!await noteOn(env)) return; const me = await getUser(env, uid); if (!me) return;
   const n = (await env.DB.prepare('SELECT COUNT(done) n FROM yearuse WHERE y=?').bind(y).first()).n;
   await tell(env, `<b>Новые итоги года</b> ✨\n\n<a href="tg://user?id=${uid}">${esc(me.first_name || 'Без имени')}</a>${me.username ? ` (@${esc(me.username)})` : ''} посчитал(а) свои итоги ${y}.\n\nВсего людей: ${n}`,
-    [[...(me.username ? [{ text: 'Профиль в Telegram', url: `https://t.me/${me.username}` }] : []), app(env, 'Все итоги', '?admin=year')]], uid);
+    [[...await button(env, me), app(env, 'Все итоги', '?admin=year')]], uid);
 }
 /* Кто посчитал итоги до появления раздела: один раз спрашиваем у подключённых аккаунтов, есть ли готовые. Содержимое не берём */
 export async function back(env, y, ask) {

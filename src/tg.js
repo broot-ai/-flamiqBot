@@ -110,6 +110,8 @@ export async function say(env, uid, m, rows) {
   if (m.card) { const { bubble } = await import('./bubble.js'); tries.push(['sendWidget', { html: bubble(m.card), caption: paint(f.text, f.map), parse_mode: 'HTML', ...f.kb(f.map) }]); }
   tries.push(...f.rich.map(x => ['sendRichMessage', x]), ...f.plain.map(x => ['sendMessage', x]));
   const j = await chain(env, tries.map(([k, x]) => [k, { chat_id: uid, ...x }]));
+  /* Человек закрыл ссылку на профиль: Telegram не берёт всё сообщение, шлём без этой кнопки */
+  if (!j?.ok && rows?.flat().some(b => b.url?.startsWith('tg://user')) && /PRIVACY|BUTTON_USER/i.test(j?.description || '')) return say(env, uid, m, rows.map(r => r.filter(b => !b.url?.startsWith('tg://user'))).filter(r => r.length));
   if (j.error_code === 403) await env.DB.prepare('UPDATE users SET blocked=1 WHERE id=?').bind(uid).run();
   return j;
 }
