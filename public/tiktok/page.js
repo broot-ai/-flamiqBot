@@ -18,7 +18,9 @@ const CLIPS = [
 const HEART = '<svg viewBox="0 0 24 24"><path d="M12 21S2.500 15.400 2.500 8.900A5.200 5.200 0 0 1 7.700 3.600c1.800 0 3.300.900 4.300 2.300 1-1.400 2.500-2.300 4.300-2.300a5.200 5.200 0 0 1 5.200 5.300C21.500 15.400 12 21 12 21z"/></svg>', SHARE = '<svg viewBox="0 0 24 24"><path d="M13.500 4.200v4.300C6.500 9.300 3.300 13.700 2.300 19.500c2.700-3.700 6.200-5.300 11.200-5.300v4.500L22 11.400 13.500 4.200z"/></svg>';
 const feed = $('#feed'), V = i => feed.children[i].querySelector('video'); let cur = -1, loud = false, seen = true, touch = 0;
 feed.innerHTML = CLIPS.map(([k, t, d], i) => `<div class="clip" style="background-image:url(/tiktok/v/${k}.webp)"><video muted playsinline preload="none" poster="/tiktok/v/${k}.webp" data-src="/tiktok/v/${k}.mp4" aria-label="${t}"></video><div class="cap"><b>${t}</b>${d}</div><div class="act"><button class="like" aria-pressed="false" aria-label="Нравится">${HEART}</button><button class="share" aria-label="Поделиться страницей">${SHARE}</button></div><i class="run"></i></div>`).join('');
-const load = i => { const v = V(i); if (!v.src) { v.src = v.dataset.src; v.preload = 'auto'; } return v; };
+/* Safari иногда не берёт видео по частям: тогда скачиваем ролик целиком и включаем из памяти */
+const whole = async (v, i) => { if (v.dataset.w) return; v.dataset.w = 1; try { const r = await fetch(v.dataset.src); if (!r.ok) return; v.src = URL.createObjectURL(await r.blob()); if (i === cur) play(); } catch {} };
+const load = i => { const v = V(i); if (!v.src) { v.onerror = () => whole(v, i); v.src = v.dataset.src; v.preload = 'auto'; } return v; };
 const play = () => { const v = load(cur); v.muted = !loud; if (seen && !document.hidden) v.play().catch(() => { v.muted = true; v.play().catch(() => {}); }); };
 function show(i) { if (i === cur) return; if (cur >= 0) V(cur).pause(); cur = i; V(i).currentTime = 0; play(); setTimeout(() => { if (cur === i) load((i + 1) % CLIPS.length); }, 1200); }
 const slide = (i, soft = !calm) => feed.scrollTo({ top: i * feed.clientHeight, behavior: soft ? 'smooth' : 'instant' });
