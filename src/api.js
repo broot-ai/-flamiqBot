@@ -2,7 +2,7 @@ import * as Photos from './photos.js';
 import { L as $t, T as $T, guess, turn, isLang, langOf, speak, pickOf } from './lang.js';
 import { art } from './art.js';
 import { setLook } from './look.js';
-import * as City from './city.js'; import { voice } from './voice.js';
+import * as City from './city.js'; import * as Vil from './village.js'; import { voice } from './voice.js';
 import * as Raffle from './raffle.js';
 import { checkInit, tooMany, take, rid, once, say, esc, days, tg, emojis, SLOTS, COLORS, KIDS } from './tg.js';
 import * as E from './engine.js';
@@ -60,7 +60,7 @@ async function state(env, me) {
   return {
     pack: pack.ids ? { name: pack.name, kids: pack.kids || null, list: Object.entries({ ...COLORS, ...KIDS }).filter(([k]) => pack.ids[k]).map(([k, [t]]) => ({ k, t: $T(t), id: pack.ids[k] })) } : null,
     year: Year.season(), stickers: await stickers(env), points: await board(env, me), channel: (await channel(env)).link, bot: b.username, app: appUrl(b), profile: await profileUrl(env, me), web: `${env.PUBLIC_URL}/u/${await E.slugOf(env, me)}`, flames, awards, link: inviteUrl(b.username, me), share: shareUrl(b.username, me),
-    city: await City.cityMini(env, me.id), toys: await Toys.mine(env, me.id), gift: await Give.waiting(env, me.id), x: await L.extras(env, me), gifts: await Grow.unlocks(env, me.id), y27: Grow.Y27 * 864e5,
+    city: await City.cityMini(env, me.id), village: await Vil.mini(env, me.id), toys: await Toys.mine(env, me.id), gift: await Give.waiting(env, me.id), x: await L.extras(env, me), gifts: await Grow.unlocks(env, me.id), y27: Grow.Y27 * 864e5,
     me: { lang: isLang(me.lang) ? me.lang : null, name: me.first_name, tz: me.tz, tz_set: !!me.tz_set, remind: !!me.remind, remind_hour: me.remind_hour, notify: !!me.notify, show_name: !!me.show_name, name_tag: me.name_tag, tag_pos: me.tag_pos, tag_num: me.tag_num, ui: me.ui_set && me.ui === 'own' ? 'own' : 'tg', /* тема Telegram у всех, прежнюю человек включает сам в профиле */ ub_on: !!me.ub_on, ub_skip: !!me.ub_skip, ub_ready: !!await getApi(env), owner: isOwner(env, me.id), admin: isAdmin(env, me.id) },
     biz: { available: !!b.biz, on: !!c, can_name: !!rights.can_edit_name, can_reply: !!rights.can_reply, seen: c?.seen || null }
   };
@@ -77,7 +77,7 @@ export async function api(env, req, url, later = p => p) {
   if (await Ban.banned(env, u.id) && !(url.pathname === '/api/delete' && req.method === 'POST')) return json({ error: $T(Ban.CLOSED), ban: true }, 403);
   let me = await E.touchUser(env, u, u.allows_write_to_pm);
   const read = async (max = 65536) => { const d = await take(req, max); try { const x = JSON.parse(new TextDecoder().decode(d)); return x && typeof x === 'object' && !Array.isArray(x) ? x : {}; } catch { return {}; } };
-  const path = url.pathname.slice(5), post = req.method === 'POST'; if (u.start) { await Ads.came(env, me, u.start); if (path === 'me' || path.startsWith('city')) await City.welcome(env, me.id, u.start); }
+  const path = url.pathname.slice(5), post = req.method === 'POST'; if (u.start) { await Ads.came(env, me, u.start); if (path === 'me' || path.startsWith('city')) await City.welcome(env, me.id, u.start); if (path === 'me' || path.startsWith('village')) await Vil.welcome(env, me.id, u.start); }
   if (path === 'admin/stories' && isOwner(env, me.id)) { if (post) await setNote(env, (await read()).on === true); return json({ on: await noteOn(env) }); }
   if (path === 'admin/channel' && isAdmin(env, me.id)) { const r = await channelAdmin(env, post ? (await read()).must : undefined); return r.error ? bad(r.error) : json(r); }
   /* Язык выбирают до всего остального, даже до подписки на канал */
@@ -97,6 +97,11 @@ export async function api(env, req, url, later = p => p) {
   if (path === 'photo' && post) { if (!await City.allowed(env, me.id)) return json({ error: $T(City.SHUT), shut: true }, 403); const r = await Photos.add(env, me.id, await take(req, Photos.SIZE)); return r.error ? bad(r.error) : json(r); }
   /* Город Серийчика */
   if ((path === 'city' || path.startsWith('city/')) && !await City.allowed(env, me.id)) return json({ error: $T(City.SHUT), shut: true }, 403);
+  if (path === 'village' || path.startsWith('village/')) {
+    if (!await Vil.allowed(env, me.id)) return json({ error: $T(Vil.SHUT), shut: true }, 403); const op = path.slice(8), b = post ? await read(2048) : {}, out = r => r.error ? json({ ...r, error: $T(r.error) }, 400) : json(r);
+    if (!post) return path === 'village' ? json({ list: await Vil.list(env, Number(url.searchParams.get('v')) || 1, me.id) }) : bad('no', 404);
+    if (op === 'enter') return json(await Vil.enter(env, me, b)); if (op === 'coin') return out(await Vil.coin(env, me.id, b.i)); if (op === 'job') return out(await Vil.job(env, me.id, b.op)); if (op === 'buy') return out(await Vil.buy(env, me, b.v, b.h)); if (op === 'sell') return out(await Vil.sell(env, me)); if (op === 'home') return out(await Vil.home(env, me, b)); return bad('no', 404);
+  }
   if (path === 'city') return json(await City.cityState(env, me));
   if (path === 'city/enter' && post) return json(await City.enter(env, me, await read(4096)));
   if (path === 'city/voice' && post) { const r = await voice(env, me.id, await read(16384)); const j = await r.json(); return json(j.error ? { error: $T(j.error), ...(j.again && { again: 1 }) } : j, r.status); }
@@ -114,6 +119,7 @@ export async function api(env, req, url, later = p => p) {
     return r.ok ? json({ ok: true }) : bad($t('Не отправилось: ') + r.description);
   }
   if (path === 'admin/city' && isAdmin(env, me.id)) { if (post && !isOwner(env, me.id)) return bad($t('Сменить или закрыть ссылку может только владелец.'), 403); return json(await City.cityLink(env, post ? (await read()).op : undefined)); }
+  if (path === 'admin/village' && isAdmin(env, me.id)) { if (post && !isOwner(env, me.id)) return bad($t('Сменить или закрыть ссылку может только владелец.'), 403); return json(await Vil.link(env, post ? (await read()).op : undefined)); }
   if (path === 'admin/ads' && isAdmin(env, me.id)) { if (post && !isOwner(env, me.id)) return bad($t('Сменить ссылку может только владелец.'), 403); return json(await Ads.adsAdmin(env, post)); }
   /* Цены и витрина ёлки: деньги, поэтому тоже только владелец */
   if (path === 'admin/stat' && isAdmin(env, me.id)) return json(url.searchParams.has('brief') ? await Stats.brief(env) : await Stats.view(env, true, url.searchParams.get('o')));
@@ -349,7 +355,7 @@ export async function api(env, req, url, later = p => p) {
         if (f.status === 'active') await E.endFlame(env, f, me.id);
         await env.DB.batch(['DELETE FROM activity WHERE flame=?', 'DELETE FROM counts WHERE flame=?', 'DELETE FROM events WHERE flame=?', 'DELETE FROM flames WHERE id=?'].map(s => env.DB.prepare(s).bind(f.id)));
       }
-      await env.DB.batch(['DELETE FROM soulmsg WHERE uid=?', 'DELETE FROM soulone WHERE uid=?', 'DELETE FROM soulmem WHERE uid=?', 'DELETE FROM soultask WHERE uid=?', 'DELETE FROM awards WHERE uid=?', 'DELETE FROM yearuse WHERE uid=?', 'DELETE FROM city_pass WHERE uid=?', 'DELETE FROM city_goods WHERE uid=?', 'DELETE FROM city_gifts WHERE uid=?', 'DELETE FROM unlocks WHERE uid=?', 'DELETE FROM invsent WHERE uid=?', 'DELETE FROM invopen WHERE uid=?1 OR peer=?1', 'DELETE FROM bios WHERE uid=?1 OR peer=?1', 'DELETE FROM refs WHERE uid=?1 OR by=?1', 'DELETE FROM points WHERE uid=?', 'DELETE FROM acts WHERE uid=?', "UPDATE gifts SET text='' WHERE uid=?", 'DELETE FROM cards WHERE uid=?', 'DELETE FROM city WHERE uid=?', 'DELETE FROM toys WHERE uid=?', 'DELETE FROM aiday WHERE uid=?', 'DELETE FROM asks WHERE uid=?', 'DELETE FROM toygifts WHERE uid=?1 OR fo=?1', 'DELETE FROM biz WHERE uid=?', "DELETE FROM sent WHERE uid=? AND k NOT LIKE 'login:%' AND k NOT LIKE 'resend:%' AND k NOT LIKE 'qr:%' AND k NOT LIKE 'pair:%'", 'DELETE FROM users WHERE id=?'].map(s => env.DB.prepare(s).bind(me.id)));
+      await env.DB.batch(['DELETE FROM soulmsg WHERE uid=?', 'DELETE FROM soulone WHERE uid=?', 'DELETE FROM soulmem WHERE uid=?', 'DELETE FROM soultask WHERE uid=?', 'DELETE FROM awards WHERE uid=?', 'DELETE FROM yearuse WHERE uid=?', 'DELETE FROM city_pass WHERE uid=?', 'DELETE FROM village WHERE uid=?', 'DELETE FROM village_pass WHERE uid=?', 'DELETE FROM city_goods WHERE uid=?', 'DELETE FROM city_gifts WHERE uid=?', 'DELETE FROM unlocks WHERE uid=?', 'DELETE FROM invsent WHERE uid=?', 'DELETE FROM invopen WHERE uid=?1 OR peer=?1', 'DELETE FROM bios WHERE uid=?1 OR peer=?1', 'DELETE FROM refs WHERE uid=?1 OR by=?1', 'DELETE FROM points WHERE uid=?', 'DELETE FROM acts WHERE uid=?', "UPDATE gifts SET text='' WHERE uid=?", 'DELETE FROM cards WHERE uid=?', 'DELETE FROM city WHERE uid=?', 'DELETE FROM toys WHERE uid=?', 'DELETE FROM aiday WHERE uid=?', 'DELETE FROM asks WHERE uid=?', 'DELETE FROM toygifts WHERE uid=?1 OR fo=?1', 'DELETE FROM biz WHERE uid=?', "DELETE FROM sent WHERE uid=? AND k NOT LIKE 'login:%' AND k NOT LIKE 'resend:%' AND k NOT LIKE 'qr:%' AND k NOT LIKE 'pair:%'", 'DELETE FROM users WHERE id=?'].map(s => env.DB.prepare(s).bind(me.id)));
       return json({ ok: true });
     }
   }

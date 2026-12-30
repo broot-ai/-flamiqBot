@@ -8,6 +8,9 @@ const men = n => n === 1 ? $t('1 человек') : n + ' ' + form(n, $t('чел
 export const online = n => n ? $t`Сейчас там ${men(n)}` : $t('Сейчас там тихо, зайдите первым');
 /* Карточка на главной */
 export const townCard = c => $t`<button class="tcard" data-a="town"><img src="/city/pic.webp" alt=""><span class="t"><b>Город Серийчика</b><span>${c.found ? $t`Найдено ${c.found} из ${ITEMS.length}. ` : ''}${online(c.online)}</span></span></button>`;
+/* Деревня: отдельная карта, где можно купить дом */
+export const villageCard = v => $t`<button class="tcard" data-a="tovil"><img src="/village/pic.webp" alt=""><span class="t"><b>Деревня Серийчика</b><span>${v.house ? $t`Ваш дом №${v.house}. Монет: ${v.money}` : $t('Горы, река и дома, которые можно купить')}</span></span></button>`;
+export const villageSheet = v => $t`<div class="tcard big"><img src="/village/pic.webp" alt="Деревня среди гор"></div><h2 class="mid big">Деревня Серийчика</h2><p class="mid">${v.house ? $t`Ваш дом №${v.house} ждёт вас.` : $t('Выберите дом, обставьте его и зовите друзей в гости. Монеты на первый дом уже есть.')}</p><button class="btn" data-a="tovil">Войти в деревню</button>`;
 export async function townPage(o) {
   const { root, call, esc, isOpen } = o; root.innerHTML = '<div class="sk"></div>'; let c; try { c = await call('city'); } catch (e) { if (isOpen()) root.innerHTML = $t`<div class="empty"><h1>Город не открылся</h1><p class="dim">${esc(e.message)}</p><button class="btn" data-a="town">Попробовать ещё раз</button></div>`; return; } if (!isOpen()) return;
   const has = k => c.items.includes(k), grid = l => `<div class="things">${l.map(k => `<button data-a="thing" data-k="${k}" class="${has(k) ? '' : 'no'}" aria-label="${has(k) ? esc(NAMES[k][0]) : $t('Ещё не найдено')}">${thing(k)}<span>${has(k) ? esc(NAMES[k][0]) : $t('Не найдено')}</span></button>`).join('')}</div>`;
