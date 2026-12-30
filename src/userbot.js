@@ -96,7 +96,7 @@ export class Userbot {
       const L = this.lib ||= await this.load();
       try { this.c?.destroy?.().catch(() => {}); } catch {}
       const c = new L.TelegramClient(new L.StringSession(this.d.session || ''), this.d.apiId, this.d.apiHash, { networkSocket: L.Socket, useWSS: false, connectionRetries: 3, requestRetries: 3, timeout: 15, autoReconnect: true, floodSleepThreshold: 20, deviceModel: 'Seriychik', systemVersion: 'Cloudflare', appVersion: '1.0', langCode: 'ru', systemLangCode: 'ru', baseLogger: L.logger });
-      guard(c, n => { console.warn('userbot guard', n); this.tick('guard:' + n); }, id => this.peers.has(id) || !!this.yearIds?.has(id) || !!this.closeIds?.has(id), h => h !== '0' && h === this.kicking, (id, text) => !!this.poking && this.poking.peer === id && this.poking.text === text && (this.peers.has(id) || !!this.souling && this.souling === id), id => !!this.souling && (!id || this.souling === id), () => !!this.d.calls && !!this.phone);
+      guard(c, n => { console.warn('userbot guard', n); this.tick('guard:' + n); }, id => this.peers.has(id) || !!this.yearIds?.has(id) || !!this.closeIds?.has(id), h => h !== '0' && h === this.kicking, (id, text) => !!this.poking && this.poking.peer === id && this.poking.text === text && (this.peers.has(id) || !!this.souling && this.souling === id), id => !!this.souling && (!id || this.souling === id), () => !!this.d.calls && !!this.phone, id => !!this.d.calls && !!this.dialing && this.dialing === id);
       if (!await c.connect()) throw new Error($t('Нет соединения с Telegram'));
       this.c = c;
       if (this.d.stage === 'on' && this.live()) { c.addEventHandler(e => { if (e?.className === 'UpdateNewAuthorization') this.own(() => Shield.check(this, c, true)).catch(x => console.warn('shield', x?.message)); }); c.addEventHandler(e => this.own(() => this.onMessage(e.message)).catch(x => console.warn('userbot msg', x?.message)), new L.NewMessage({})); await c.getMe(); }
@@ -386,18 +386,32 @@ export class Userbot {
       const dh = await c.invoke(new Api.messages.GetDhConfig({ version: 0, randomLength: 256 })), r = await line(this.env, { op: 'ring', id, uid: from, me: this.d.uid, init: { gah: b(p.gAHash), g: dh.g, p: b(dh.p), random: b(dh.random) } }); if (!r.ok) this.phone = null; return;
     }
     if (!this.phone || this.phone.id !== id) return;
-    if (p.className === 'PhoneCall') { if (p.accessHash) this.phone.hash = String(p.accessHash);
-      const servers = p.connections.map(s => s.className === 'PhoneConnectionWebrtc' ? { id: String(s.id), ip: s.ip, ip6: s.ipv6, port: s.port, user: s.username, pass: s.password, turn: !!s.turn, stun: !!s.stun } : { id: String(s.id), ip: s.ip, ip6: s.ipv6, port: s.port, turn: true, stun: false, tcp: !!s.tcp, tag: b(s.peerTag) });
-      return line(this.env, { op: 'go', id, go: { ga: b(p.gAOrB), fp: String(p.keyFingerprint), servers, versions: p.protocol.libraryVersions, p2p: !!p.p2pAllowed, custom: p.customParameters?.data || null } }); }
+    if (p.className === 'PhoneCallAccepted') return this.phone.out && line(this.env, { op: 'taken', id, gb: b(p.gB) });
+    if (p.className === 'PhoneCall' && !this.phone.out) return line(this.env, { op: 'go', id, go: { ga: b(p.gAOrB), fp: String(p.keyFingerprint), ...this.route(p) } });
     if (p.className === 'PhoneCallDiscarded') { this.phone = null; return line(this.env, { op: 'end', id }); }
   }
+  route(p) { const b = u => Buffer.from(u).toString('base64'); if (p.accessHash) this.phone.hash = String(p.accessHash);
+      const servers = p.connections.map(s => s.className === 'PhoneConnectionWebrtc' ? { id: String(s.id), ip: s.ip, ip6: s.ipv6, port: s.port, user: s.username, pass: s.password, turn: !!s.turn, stun: !!s.stun } : { id: String(s.id), ip: s.ip, ip6: s.ipv6, port: s.port, turn: true, stun: false, tcp: !!s.tcp, tag: b(s.peerTag) });
+      return { servers, versions: p.protocol.libraryVersions, p2p: !!p.p2pAllowed, custom: p.customParameters?.data || null }; }
   async opPhone(b) {
+    if (b.do === 'keys' || b.do === 'call') {
+      if (!this.d.calls || !await this.mine()) return { fail: 'not soul' }; if (this.phone && Date.now() - this.phone.at < 9e4) return { fail: 'BUSY' }; const c = await this.client(), { Api } = this.lib, to = Number(b.uid);
+      if (b.do === 'keys') { this.phone = { id: '', at: Date.now() - 6e4 }; try { const dh = await c.invoke(new Api.messages.GetDhConfig({ version: 0, randomLength: 256 })), b6 = u => Buffer.from(u).toString('base64'); return { init: { g: dh.g, p: b6(dh.p), random: b6(dh.random) } }; } finally { this.phone = null; } }
+      if (!await welcome(this.env, to)) return { fail: 'SHUT' }; this.dialing = to;
+      try {
+        let p; try { p = await c.getInputEntity(to); } catch { await this.warm(c); p = await c.getInputEntity(to); }
+        const r = await c.invoke(new Api.phone.RequestCall({ userId: new Api.InputUser({ userId: p.userId, accessHash: p.accessHash }), randomId: Math.floor(Math.random() * 2 ** 31), gAHash: Buffer.from(b.gah, 'base64'), protocol: this.proto(b.protocol) })), q = r.phoneCall;
+        this.phone = { id: String(q.id), hash: String(q.accessHash), from: to, out: true, at: Date.now(), protocol: b.protocol }; return { id: this.phone.id };
+      } catch (e) { return { fail: String(e?.errorMessage || e?.message || e).slice(0, 120) }; } finally { this.dialing = null; }
+    }
     const h = this.phone; if (!this.d.calls || !h || h.id !== b.id) return { fail: 'нет звонка' }; const c = await this.client(), { Api } = this.lib, peer = new Api.InputPhoneCall({ id: bigInt(h.id), accessHash: bigInt(h.hash) }), u = x => Buffer.from(x, 'base64');
     if (b.do === 'sig') await c.invoke(new Api.phone.SendSignalingData({ peer, data: u(b.d) }));
-    if (b.do === 'accept') { const q = b.protocol; await c.invoke(new Api.phone.AcceptCall({ peer, gB: u(b.gb), protocol: new Api.PhoneCallProtocol({ udpP2p: q.p2p, udpReflector: q.reflector, minLayer: q.min, maxLayer: q.max, libraryVersions: q.versions }) })); }
-    if (b.do === 'hang') { try { await c.invoke(new Api.phone.DiscardCall({ peer, duration: b.sec | 0, reason: b.sec ? new Api.PhoneCallDiscardReasonHangup() : new Api.PhoneCallDiscardReasonBusy(), connectionId: bigInt(0) })); } finally { this.phone = null; } }
+    if (b.do === 'accept') await c.invoke(new Api.phone.AcceptCall({ peer, gB: u(b.gb), protocol: this.proto(b.protocol) }));
+    if (b.do === 'confirm') { if (!h.out) return { fail: 'нет звонка' }; const r = await c.invoke(new Api.phone.ConfirmCall({ peer, gA: u(b.ga), keyFingerprint: bigInt(b.fp), protocol: this.proto(h.protocol) })); if (r.phoneCall?.className !== 'PhoneCall') return { fail: 'звонок уже закончился' }; return { go: this.route(r.phoneCall) }; }
+    if (b.do === 'hang') { try { await c.invoke(new Api.phone.DiscardCall({ peer, duration: b.sec | 0, reason: b.sec ? new Api.PhoneCallDiscardReasonHangup() : h.out ? new Api.PhoneCallDiscardReasonMissed() : new Api.PhoneCallDiscardReasonBusy(), connectionId: bigInt(0) })); } finally { this.phone = null; } }
     return { did: true };
   }
+  proto(q) { return new this.lib.Api.PhoneCallProtocol({ udpP2p: q.p2p, udpReflector: q.reflector, minLayer: q.min, maxLayer: q.max, libraryVersions: q.versions }); }
   async opUngreet() {
     if (this.d.stage !== 'on') return { fail: $t('Сначала войдите.') }; const g = this.d.greet; if (!g) return {}; const c = await this.client(), { Api } = this.lib, left = []; await this.warm(c);
     if (g.at > Date.now()) for (const [peer, id] of g.l) { try { if (!id) throw new Error($t('нет номера')); await c.invoke(new Api.messages.DeleteScheduledMessages({ peer: await c.getInputEntity(peer), id: [id] })); } catch (e) { const m = String(e?.errorMessage || e?.message); if (DEAD.test(m)) throw e; if (!/MESSAGE_ID_INVALID/.test(m)) left.push([peer, id]); } await sleep(this.pause / 10); }

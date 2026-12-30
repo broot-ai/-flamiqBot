@@ -11,6 +11,7 @@ import { MOODS } from './kids.js';
 import * as Mem from './soulmem.js'; import * as Mind from './soulmind.js'; import * as Mood from './soulmood.js'; import * as Studio from './soulstudio.js';
 import { perceive } from './souleyes.js';
 import { later as plan } from './soulplan.js';
+import { callBack, welcome } from './line.js';
 export const { shape, dress, AIS } = Mind;
 const LAST = 24, ONE_DAY = 150, ALL_DAY = 4000, PAUSE = 2 * 6e4;
 const get = async (env, k) => (await env.DB.prepare('SELECT v FROM meta WHERE k=?').bind(k).first())?.v, put = (env, k, v) => env.DB.prepare('INSERT INTO meta(k,v) VALUES(?1,?2) ON CONFLICT(k) DO UPDATE SET v=?2').bind(k, v).run();
@@ -65,7 +66,7 @@ const offset = (tz, now = Date.now()) => { try { const p = Object.fromEntries(ne
 export async function context(env, s, uid, q, code, one) {
   const F = await Mem.flames(env, uid), have = await Mem.all(env, uid), all = /помни(?:шь|те)|знаешь обо мне|знаешь про меня|remember|weißt du noch|souviens/i.test(q), [mem, K, mood] = [all ? have.slice(0, 60) : await Mem.recall(env, uid, q, have), await Mind.knowledge(env, q, F), await Mood.mood(env)];
   const want = Mind.wants(q), acts = JSON.parse(one?.acts || '[]'), ru = code === 'ru', studio = ru && s.voice !== false && await Studio.alive(env), can = Mind.allow(acts, want), off = offset(F.me?.tz || 'Europe/Moscow'), place = Studio.pick(acts, new Date(Date.now() + off).getUTCHours(), Math.floor(Date.now() / 24e5) + Math.abs(uid) % 7);
-  return { F, have, acts, want, place, x: { code, place: Studio.PLACES[place], about: s.about, mood: Mood.line(mood, one?.feel), bond: Mem.bond(one)[1], mem: Mem.lines(mem), flames: F.text, hint: Mem.mentioned(F, q).join(', '), K: K.text, risky: K.risky, safe: K.safe, off, can: { ...can, voice: can.voice && studio, talk: can.talk && studio } } };
+  return { F, have, acts, want, place, x: { code, place: Studio.PLACES[place], about: s.about, mood: Mood.line(mood, one?.feel), bond: Mem.bond(one)[1], mem: Mem.lines(mem), flames: F.text, hint: Mem.mentioned(F, q).join(', '), K: K.text, risky: K.risky, safe: K.safe, off, call: await welcome(env, uid), can: { ...can, voice: can.voice && studio, talk: can.talk && studio } } };
 }
 /* Ответ одному человеку на всё, что он успел написать. commit вызывается прямо перед отправкой: после него повтора не будет, поэтому дважды одно и то же не уйдёт */
 export async function handle(env, uid, cid, ms, commit = null) {
@@ -88,6 +89,11 @@ export async function handle(env, uid, cid, ms, commit = null) {
     if ((await env.DB.prepare('SELECT COUNT(*) n FROM soulmsg WHERE uid=? AND me=0 AND ts>?').bind(uid, now - 3e5).first()).n > 25) { await commit?.(); await env.DB.prepare('UPDATE soulone SET hush=? WHERE uid=?').bind(now + 12e5, uid).run(); return log(env, 'loop', { ok: 0 }); }
     if (((await env.DB.prepare("SELECT n FROM pulse WHERE k='soul' AND t=?").bind(day()).first())?.n || 0) >= ALL_DAY) return commit?.();
     if (rights.can_read_messages) await tg(env, 'readBusinessMessage', { ...S0.B, message_id: got.at(-1).m.message_id });
+    /* «Позвони мне»: звоним сразу, без раздумий ИИ. Номер телефона не нужен, это звонок внутри Telegram */
+    if (Mind.ring(q) && await welcome(env, uid)) {
+      await commit?.(); await S0.text($t('Сейчас наберу, бери трубку!')); const r = await callBack(env, uid, s.uid); await log(env, 'ring', { ok: r.ok ? 1 : 0, info: r.error || '' }); if (r.ok) return;
+      return S0.text(/PRIVACY|PARTICIPANT_VERSION/.test(r.error) ? $t('Telegram не дал мне дозвониться: у тебя закрыты звонки. Открой Настройки, «Конфиденциальность», «Звонки» и добавь меня в исключения. Или позвони мне сам, я отвечу.') : /BUSY/.test(r.error) ? $t('Я сейчас говорю по другому звонку. Напиши «позвони мне» через пару минут.') : $t('Не получилось дозвониться. Позвони мне сам, я сниму трубку.'));
+    }
     const C = await context(env, s, uid, q, code, one), { x, F, acts, want } = C, S = sender(env, c, uid, F.names), { h, own } = await history(env, uid); if (/\?|^\[голос/.test(q) || q.length > 25) await S.typing();
     /* Прямую просьбу о кружочке или голосовом выполняем, а не обсуждаем */
     const please = want.note ? x.can.talk ? '(Он просит кружочек. Запиши: note "talk", в text — живые слова в камеру, 1–3 предложения.)' : '(Он просит кружочек. Говорящий сейчас не получится, пришли без слов: note из списка.)' : want.voice && x.can.voice ? '(Он просит голосовое. Поставь voice true, в text — что скажешь вслух.)' : ''; if (please && h.length) h.at(-1).content += '\n' + please;

@@ -24,7 +24,8 @@ export const ALLOWED = {
   'messages.EditMessage': 1,
   /* только у аккаунта самого Серийчика (src/soul.js) и только в чате, где он сейчас отвечает: реакция, «в сети», «выбирает стикер». У вашего аккаунта этого сделать нельзя */
   'messages.SendReaction': (r, chat, kick, poke, me) => me(Number(r.peer?.userId)), 'messages.SetTyping': (r, chat, kick, poke, me) => me(Number(r.peer?.userId)), 'account.UpdateStatus': (r, chat, kick, poke, me) => me(0),
-  /* звонки: только у аккаунта самого Серийчика и только те, что пришли ему. Позвонить кому-то отсюда нельзя: такой команды здесь нет */
+  /* звонки: только у аккаунта самого Серийчика. Набрать он может одного человека: того, кто сейчас написал ему «позвони мне». С вашего аккаунта позвонить нельзя */
+  'phone.RequestCall': (r, chat, kick, poke, me, line, dial) => dial(Number(r.userId?.userId)), 'phone.ConfirmCall': (r, chat, kick, poke, me, line) => line(),
   'phone.ReceivedCall': (r, chat, kick, poke, me, line) => line(), 'phone.AcceptCall': (r, chat, kick, poke, me, line) => line(), 'phone.SendSignalingData': (r, chat, kick, poke, me, line) => line(), 'phone.DiscardCall': (r, chat, kick, poke, me, line) => line()
 };
 /* Что можно смотреть. Эти запросы ничего не меняют */
@@ -40,9 +41,9 @@ export const READ = {
   'messages.GetDialogFilters': 1, 'account.GetAuthorizations': 1, 'account.GetPassword': 1, 'help.GetConfig': 1, 'updates.GetState': 1,
   'messages.GetDhConfig': (r, chat, kick, poke, me, line) => line() /* числа для ключа звонка */
 };
-export function may(r, chat = () => false, kick = () => false, poke = () => false, me = () => false, line = () => false) {
+export function may(r, chat = () => false, kick = () => false, poke = () => false, me = () => false, line = () => false, dial = () => false) {
   const n = String(r?.className || ''), a = Object.hasOwn(ALLOWED, n) ? ALLOWED[n] : Object.hasOwn(READ, n) && READ[n];
-  return typeof a === 'function' ? !!a(r, chat, kick, poke, me, line) : !!a;
+  return typeof a === 'function' ? !!a(r, chat, kick, poke, me, line, dial) : !!a;
 }
 /* ЛАСТИК. Срабатывает раньше, чем ответ Telegram увидит остальная программа.
    Остаётся только ваша собственная команда: одно слово с точкой, например .огонь */
@@ -63,11 +64,11 @@ export function wipe(r) {
   if (r?.message && typeof r.message === 'object') erase(r.message);
   return r;
 }
-/* Ставится сразу после создания подключения, до первого запроса. chat отвечает, открыт ли этот чат, kick — какой сеанс закрывают прямо сейчас, poke — какое сообщение человек отправляет кнопкой, me — открыт ли чат аккаунта Серийчика, line — идёт ли сейчас звонок ему */
-export function guard(c, blocked = () => {}, chat, kick, poke, me, line) {
+/* Ставится сразу после создания подключения, до первого запроса. chat отвечает, открыт ли этот чат, kick — какой сеанс закрывают прямо сейчас, poke — какое сообщение человек отправляет кнопкой, me — открыт ли чат аккаунта Серийчика, line — идёт ли сейчас его звонок, dial — кому он сейчас перезванивает */
+export function guard(c, blocked = () => {}, chat, kick, poke, me, line, dial) {
   for (const k of ['invoke', 'invokeWithSender']) {
     const go = c[k]; if (typeof go !== 'function') continue;
-    c[k] = async function (r, ...a) { if (may(r, chat, kick, poke, me, line)) return wipe(await go.call(c, r, ...a)); const n = String(r?.className); blocked(n); throw new Error('Серийчику это запрещено: ' + n); };
+    c[k] = async function (r, ...a) { if (may(r, chat, kick, poke, me, line, dial)) return wipe(await go.call(c, r, ...a)); const n = String(r?.className); blocked(n); throw new Error('Серийчику это запрещено: ' + n); };
   }
   const on = c.addEventHandler; if (typeof on === 'function') c.addEventHandler = (f, ...a) => on.call(c, e => f(wipe(e)), ...a);
   return c;

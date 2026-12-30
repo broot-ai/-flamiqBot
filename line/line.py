@@ -56,10 +56,14 @@ class Call:
         d = lambda r: MediaDescription(microphone=AudioDescription(MediaSource.EXTERNAL, r, 1, '', True), speaker=None, camera=None, screen=None)
         await self.rt.create_p2p_call(self.id)
         await self.rt.set_stream_sources(self.id, StreamMode.CAPTURE, d(OUT)); await self.rt.set_stream_sources(self.id, StreamMode.PLAYBACK, d(IN))
-        gb = await self.rt.init_exchange(self.id, DhConfig(m['g'], un(m['p']), un(m['random'])), un(m['gah'])); p = NTgCalls.get_protocol()
-        self.out({'t': 'gb', 'gb': b64(gb), 'protocol': {'min': p.min_layer, 'max': p.max_layer, 'p2p': p.udp_p2p, 'reflector': p.udp_reflector, 'versions': p.library_versions}})
+        # gah пришёл — звонят нам, отвечаем своим gb. Его нет — звоним мы: отдаём отпечаток своего ключа
+        own = not m.get('gah'); key = await self.rt.init_exchange(self.id, DhConfig(m['g'], un(m['p']), un(m['random'])), None if own else un(m['gah'])); p = NTgCalls.get_protocol()
+        self.out({'t': 'gah' if own else 'gb', 'gah' if own else 'gb': b64(key), 'protocol': {'min': p.min_layer, 'max': p.max_layer, 'p2p': p.udp_p2p, 'reflector': p.udp_reflector, 'versions': p.library_versions}})
+    async def taken(self, m):
+        """Собеседник снял трубку: считаем общий ключ и отдаём свою половину"""
+        a = await self.rt.exchange_keys(self.id, un(m['gb']), 0); self.out({'t': 'ga', 'ga': b64(a.g_a_or_b), 'fp': str(a.key_fingerprint)})
     async def go(self, m):
-        await self.rt.exchange_keys(self.id, un(m['ga']), int(m['fp']))
+        if m.get('ga'): await self.rt.exchange_keys(self.id, un(m['ga']), int(m['fp']))
         l = [RTCServer(int(s['id']), s['ip'], s.get('ip6') or '', s['port'], s.get('user'), s.get('pass'), bool(s.get('turn')), bool(s.get('stun')), bool(s.get('tcp')), un(s['tag']) if s.get('tag') else None) for s in m['servers']]
         await self.rt.connect_p2p(self.id, l, m['versions'], bool(m.get('p2p')), m.get('custom')); self.linked = True
         for d in self.sig: await self.signal(d)
@@ -99,6 +103,7 @@ async def ws(req):
             x = json.loads(m.data); k = x['t']
             try:
                 if k == 'init': await c.init(x)
+                elif k == 'taken': await c.taken(x)
                 elif k == 'go': await c.go(x)
                 elif k == 'sig': await c.signal(x['d'])
                 elif k == 'cut': c.play.clear()
