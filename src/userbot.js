@@ -358,15 +358,17 @@ export class Userbot {
   }
   /* Аккаунт Серийчика: «в сети», реакция на сообщение и «выбирает стикер». Зовёт только soul.js, замок открыт на один чат и на время этой команды */
   async opSoul(b) {
-    if (this.d.stage !== 'on') return { fail: 'off' }; const s = JSON.parse((await this.env.DB.prepare("SELECT v FROM meta WHERE k='soul'").first())?.v || '{}'); if (!s.uid || s.uid !== this.d.uid || !(b.peer > 0)) return { fail: 'not soul' };
+    if (this.d.stage !== 'on') return { fail: 'off' }; const s = JSON.parse((await this.env.DB.prepare("SELECT v FROM meta WHERE k='soul'").first())?.v || '{}'); if (!s.uid || s.uid !== this.d.uid || !(b.peer > 0 || b.find)) return { fail: 'not soul' };
+    /* Найти человека по @имени: только люди, не боты и не каналы */
+    if (b.find) { const c = await this.client(); try { const r = await c.invoke(new this.lib.Api.contacts.ResolveUsername({ username: String(b.find) })), p = r.peer?.className === 'PeerUser' && r.users?.find(x => String(x.id) === String(r.peer.userId)); return p && !p.bot && !p.deleted ? { found: Number(p.id) } : { fail: 'NOBODY' }; } catch (e) { const m = String(e?.errorMessage || e?.message); return { fail: /USERNAME_(?:NOT_OCCUPIED|INVALID)/.test(m) ? 'NOBODY' : m.slice(0, 80) }; } }
     const c = await this.client(), { Api } = this.lib; this.souling = b.peer;
     try {
       await c.invoke(new Api.account.UpdateStatus({ offline: false })); if (!b.react && !b.pick && !b.say) return { did: true };
-      let to; try { to = await c.getInputEntity(b.peer); } catch { await c.getDialogs({ limit: 40 }); to = await c.getInputEntity(b.peer); }
+      let to; try { to = await c.getInputEntity(b.peer); } catch { if (b.name) await c.invoke(new Api.contacts.ResolveUsername({ username: b.name })); else await c.getDialogs({ limit: 40 }); to = await c.getInputEntity(b.peer); }
       if (b.react) await c.invoke(new Api.messages.SendReaction({ peer: to, msgId: b.mid, reaction: [new Api.ReactionEmoji({ emoticon: b.react })] })).catch(e => { if (DEAD.test(String(e?.errorMessage))) throw e; console.warn('soul react', e?.errorMessage || e?.message); });
       if (b.pick) await c.invoke(new Api.messages.SetTyping({ peer: to, action: new Api.SendMessageChooseStickerAction() })); 
       /* Обещанное напоминание человеку, который сам писал Серийчику больше суток назад: одно сообщение, текст пришёл из soul.js */
-      if (b.say) { this.poking = { peer: b.peer, text: b.say }; const m = await c.sendMessage(to, { message: b.say, parseMode: false, linkPreview: false }); return { did: true, mid: m?.id || 0 }; } return { did: true };
+      if (b.say) { this.poking = { peer: b.peer, text: b.say }; try { const m = await c.sendMessage(to, { message: b.say, parseMode: false, linkPreview: false }); return { did: true, mid: m?.id || 0 }; } catch (e) { const m = String(e?.errorMessage || e?.message); if (DEAD.test(m)) throw e; return { fail: m.slice(0, 80) }; } } return { did: true };
     } finally { this.souling = this.poking = null; }
   }
   /* ---- звонки: только аккаунт Серийчика ---- */
