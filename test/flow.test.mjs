@@ -5,7 +5,7 @@ import { DatabaseSync } from 'node:sqlite'; import { readFileSync } from 'node:f
 import worker from '../src/index.js'; import * as E from '../src/engine.js'; import { dropEmojis, hmac, hex, hookSecret, resetOff, rich, SLOTS } from '../src/tg.js'; import { NUMS } from '../public/nums.js'; import { ensureSetup } from '../src/bot.js'; import { nice, picture } from '../src/promo.js'; import { Userbot, saveApi } from '../src/userbot.js';
 
 function d1() {
-  const db = new DatabaseSync(':memory:'); for (const f of ['0001_init', '0002_userbot', '0003_stories', '0004_admin', '0005_promo', '0006_tag_style', '0007_points', '0008_tree', '0009_mail', '0010_shop', '0011_refs', '0012_look', '0013_trees', '0014_map', '0015_live', '0016_grow', '0017_zov', '0018_raffle', '0019_ban', '0020_ui', '0021_ui_set', '0022_city', '0023_toys', '0024_goods', '0025_city_pass', '0026_lang', '0027_give', '0028_pulse', '0029_ai', '0030_photos', '0031_yearuse', '0032_y27', '0033_soul', '0034_alive', '0035_help', '0036_village', '0037_srcs']) db.exec(readFileSync(new URL(`../migrations/${f}.sql`, import.meta.url), 'utf8'));
+  const db = new DatabaseSync(':memory:'); for (const f of ['0001_init', '0002_userbot', '0003_stories', '0004_admin', '0005_promo', '0006_tag_style', '0007_points', '0008_tree', '0009_mail', '0010_shop', '0011_refs', '0012_look', '0013_trees', '0014_map', '0015_live', '0016_grow', '0017_zov', '0018_raffle', '0019_ban', '0020_ui', '0021_ui_set', '0022_city', '0023_toys', '0024_goods', '0025_city_pass', '0026_lang', '0027_give', '0028_pulse', '0029_ai', '0030_photos', '0031_yearuse', '0032_y27', '0033_soul', '0034_alive', '0035_help', '0036_village', '0037_srcs', '0038_clips']) db.exec(readFileSync(new URL(`../migrations/${f}.sql`, import.meta.url), 'utf8'));
   const st = (sql, a = []) => ({ bind: (...x) => st(sql, x), first: async () => db.prepare(sql).get(...a) ?? null, all: async () => ({ results: db.prepare(sql).all(...a) }), run: async () => ({ meta: { changes: Number(db.prepare(sql).run(...a).changes) } }) });
   return { prepare: s => st(s), batch: async l => { const r = []; for (const x of l) r.push(await x.run()); return r; }, raw: db };
 }
@@ -1197,4 +1197,24 @@ test('ссылки соцсетей: каждый считается один р
   await came(t.env, await U(2), 'tiktok'); await came(t.env, await U(2), 'tiktok'); await came(t.env, await U(2), 'threads'); await came(t.env, await U(4), 'Instagram-tree'); at('2026-12-30T11:00:00Z'); await came(t.env, await U(1), 'tiktok'); await came(t.env, await U(1), 'facebook');
   const d = await t.api(1, 'admin/ads'); assert.deepEqual(d.nets.map(x => [x.k, x.n, x.f]), [['tiktok', 2, 1], ['threads', 1, 0], ['instagram', 1, 1], ['telegram', 0, 0]]); assert.match(d.nets[0].link, /\?start(app)?=tiktok$/); assert.equal(d.total, 0); assert.equal((await t.api(2, 'admin/ads')).s, 404);
   assert.equal((await t.api(5, 'me', undefined, 'Гость', 'telegram')).s, 200); assert.deepEqual((await t.api(1, 'admin/ads')).nets[3].f, 1);
+});
+
+test('ролики из TikTok: один ролик один раз, решает только владелец, чужие ссылки не проходят', async () => {
+  const { clipOf } = await import('../src/clips.js'); at('2026-12-30T10:00:00Z'); const t = mk(); t.env.ADMINS = '3'; for (const i of [1, 2, 3, 4]) await t.api(i, 'me');
+  for (const u of ['https://evil.com/@a/video/7300000000000000001', 'https://tiktok.com.evil.com/@a/video/7300000000000000001', 'https://www.tiktok.com/@a', 'https://www.tiktok.com:8443/@a/video/7300000000000000001', 'javascript:alert(1)//tiktok.com/x', '', null]) assert.equal(await clipOf(u), null, String(u));
+  const old = globalThis.fetch, asked = []; globalThis.fetch = async (u, o) => { u = String(u); if (/tiktok|localtest/.test(u)) { asked.push(u); return new Response(null, { status: 301, headers: { location: u.includes('ZMbad') ? 'https://127.0.0.1/localtest' : 'https://www.tiktok.com/@kot/video/7300000000000000009?_r=1' } }); } return old(u, o); };
+  try {
+    assert.deepEqual(await clipOf('Смотри https://vm.tiktok.com/ZMabcdef/ тут'), { id: '7300000000000000009', url: 'https://www.tiktok.com/@kot/video/7300000000000000009' });
+    assert.equal((await clipOf('https://vm.tiktok.com/ZMbadbad/')).id, 's:ZMbadbad'); assert.ok(asked.every(u => u.startsWith('https://vm.tiktok.com/')));
+    const url = 'https://www.tiktok.com/@kot/video/7300000000000000001?lang=ru', a = await t.api(2, 'clips', { url }); assert.equal(a.s, 200); assert.deepEqual([a.list[0].st, a.list[0].url], ['new', 'https://www.tiktok.com/@kot/video/7300000000000000001']);
+    assert.equal((await t.api(4, 'clips', { url })).s, 400); assert.equal((await t.api(4, 'clips')).list.length, 0); const id = '7300000000000000001';
+    assert.equal((await t.api(2, 'admin/clips')).s, 404); assert.equal((await t.api(3, 'admin/clips')).list.length, 1); assert.equal((await t.api(3, 'admin/clips', { op: 'ok', id, views: 20000, sum: 400 })).s, 403);
+    assert.equal((await t.api(1, 'admin/clips', { op: 'paid', id })).s, 400); assert.equal((await t.api(1, 'admin/clips', { op: 'ok', id, views: 9999, sum: 100 })).s, 400);
+    assert.equal((await t.api(1, 'admin/clips', { op: 'rules', on: true, lo: 400, hi: 100, cap: 0 })).s, 400); assert.equal((await t.api(1, 'admin/clips', { op: 'rules', on: true, lo: 100, hi: 400, cap: 5000 })).cap, 5000);
+    assert.equal((await t.api(1, 'admin/clips', { op: 'ok', id, views: 900000, sum: 9000 })).s, 400); assert.equal((await t.api(1, 'admin/clips', { op: 'ok', id, views: 25000, sum: 400 })).due, 400); assert.equal((await t.api(1, 'admin/clips', { op: 'ok', id, views: 25000, sum: 500 })).s, 400);
+    const p = await t.api(1, 'admin/clips', { op: 'paid', id }); assert.deepEqual([p.due, p.paid], [0, 400]); assert.equal((await t.api(1, 'admin/clips', { op: 'no', id })).s, 400); assert.equal((await t.api(2, 'clips')).list[0].st, 'paid');
+    for (let i = 10; i < 19; i++) assert.equal((await t.api(2, 'clips', { url: 'https://www.tiktok.com/@kot/video/73000000000000000' + i })).s, 200); assert.equal((await t.api(2, 'clips', { url: 'https://www.tiktok.com/@kot/video/7300000000000000030' })).s, 400);
+    await t.api(1, 'admin/clips', { op: 'rules', on: false, lo: 100, hi: 400, cap: 0 }); assert.equal((await t.api(4, 'clips', { url: 'https://www.tiktok.com/@kot/video/7300000000000000031' })).s, 400);
+    await t.api(2, 'delete', {}); assert.equal((await t.api(1, 'admin/clips')).list.length, 0); await t.api(1, 'admin/clips', { op: 'rules', on: true, lo: 100, hi: 400, cap: 0 }); assert.equal((await t.api(4, 'clips', { url })).s, 400);
+  } finally { globalThis.fetch = old; }
 });

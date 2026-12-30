@@ -9,7 +9,7 @@ export const PLACES = [
   [$t('Ещё'), [['ai', $t('Серийчик AI')], ['remind', $t('Напоминания')], ['tz', $t('Часовой пояс')], ['links', $t('Мои ссылки')], ['cmds', $t('Команды в чатах')], ['how', $t('Как это работает')], ['looks', $t('Оформление')], ['channel', $t('Канал')]]]
 ];
 /* Закрытые разделы: в списках их нет, но старые ссылки не ломаются */
-export const CLOSED = ['city', 'game', 'village'];
+export const CLOSED = ['city', 'game', 'village', 'tiktok', 'clips'];
 export const KEYS = PLACES.flatMap(([, l]) => l.map(x => x[0]));
 export const placeQuery = k => k === 'app' ? '' : '?go=' + k;
 export const placeStart = k => k === 'app' ? '' : k === 'trust' || k === 'premium' ? k : 'go_' + k;

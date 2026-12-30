@@ -11,6 +11,7 @@ import { getApi, isAdmin, isOwner, ubCall } from './userbot.js';
 import * as Mail from './mail.js';
 import * as Shop from './shop.js';
 import * as Ads from './ads.js';
+import * as Clips from './clips.js';
 import { sendPromo, userPhoto } from './promo.js';
 import { admin } from './admin.js';
 import * as Ban from './ban.js';
@@ -69,6 +70,8 @@ async function state(env, me) {
 /* Картинку рисуем после ответа, чтобы человек не ждал */
 export const both = async (env, f) => { for (const u of [f.a, f.b]) await sendPromo(env, u, f).catch(e => console.warn('promo', e.message)); };
 export async function api(env, req, url, later = p => p) {
+  /* Условия для авторов роликов видны и в обычном браузере */
+  if (url.pathname === '/api/clips/rules' && req.method === 'GET') return json(await Clips.rules(env));
   const u = await checkInit(env, req.headers.get('x-init-data'));
   if (u) turn(await langOf(env, u.id) || guess(u.language_code));
   if (!u) return bad($t('Откройте приложение заново из бота.'), 401);
@@ -120,6 +123,8 @@ export async function api(env, req, url, later = p => p) {
   }
   if (path === 'admin/city' && isAdmin(env, me.id)) { if (post && !isOwner(env, me.id)) return bad($t('Сменить или закрыть ссылку может только владелец.'), 403); return json(await City.cityLink(env, post ? (await read()).op : undefined)); }
   if (path === 'admin/village' && isAdmin(env, me.id)) { if (post && !isOwner(env, me.id)) return bad($t('Сменить или закрыть ссылку может только владелец.'), 403); return json(await Vil.link(env, post ? (await read()).op : undefined)); }
+  if (path === 'clips') { if (!post) return json(await Clips.mine(env, me.id)); const r = await Clips.add(env, me, (await read(2048)).url); return r.error ? bad(r.error) : json(r); }
+  if (path === 'admin/clips' && isAdmin(env, me.id)) { if (!post) return json(await Clips.admin(env)); if (!isOwner(env, me.id)) return bad($t('Решать по выплатам может только владелец.'), 403); const r = await Clips.decide(env, await read(4096)); return r.error ? bad(r.error) : json(r); }
   if (path === 'admin/ads' && isAdmin(env, me.id)) { if (post && !isOwner(env, me.id)) return bad($t('Сменить ссылку может только владелец.'), 403); return json(await Ads.adsAdmin(env, post)); }
   /* Цены и витрина ёлки: деньги, поэтому тоже только владелец */
   if (path === 'admin/stat' && isAdmin(env, me.id)) return json(url.searchParams.has('brief') ? await Stats.brief(env) : await Stats.view(env, true, url.searchParams.get('o')));
@@ -355,7 +360,7 @@ export async function api(env, req, url, later = p => p) {
         if (f.status === 'active') await E.endFlame(env, f, me.id);
         await env.DB.batch(['DELETE FROM activity WHERE flame=?', 'DELETE FROM counts WHERE flame=?', 'DELETE FROM events WHERE flame=?', 'DELETE FROM flames WHERE id=?'].map(s => env.DB.prepare(s).bind(f.id)));
       }
-      await env.DB.batch(['DELETE FROM soulmsg WHERE uid=?', 'DELETE FROM soulone WHERE uid=?', 'DELETE FROM soulmem WHERE uid=?', 'DELETE FROM soultask WHERE uid=?', 'DELETE FROM awards WHERE uid=?', 'DELETE FROM yearuse WHERE uid=?', 'DELETE FROM city_pass WHERE uid=?', 'DELETE FROM village WHERE uid=?', 'DELETE FROM srcs WHERE uid=?', 'DELETE FROM village_pass WHERE uid=?', 'DELETE FROM city_goods WHERE uid=?', 'DELETE FROM city_gifts WHERE uid=?', 'DELETE FROM unlocks WHERE uid=?', 'DELETE FROM invsent WHERE uid=?', 'DELETE FROM invopen WHERE uid=?1 OR peer=?1', 'DELETE FROM bios WHERE uid=?1 OR peer=?1', 'DELETE FROM refs WHERE uid=?1 OR by=?1', 'DELETE FROM points WHERE uid=?', 'DELETE FROM acts WHERE uid=?', "UPDATE gifts SET text='' WHERE uid=?", 'DELETE FROM cards WHERE uid=?', 'DELETE FROM city WHERE uid=?', 'DELETE FROM toys WHERE uid=?', 'DELETE FROM aiday WHERE uid=?', 'DELETE FROM asks WHERE uid=?', 'DELETE FROM toygifts WHERE uid=?1 OR fo=?1', 'DELETE FROM biz WHERE uid=?', "DELETE FROM sent WHERE uid=? AND k NOT LIKE 'login:%' AND k NOT LIKE 'resend:%' AND k NOT LIKE 'qr:%' AND k NOT LIKE 'pair:%'", 'DELETE FROM users WHERE id=?'].map(s => env.DB.prepare(s).bind(me.id)));
+      await env.DB.batch(['DELETE FROM soulmsg WHERE uid=?', 'DELETE FROM soulone WHERE uid=?', 'DELETE FROM soulmem WHERE uid=?', 'DELETE FROM soultask WHERE uid=?', 'DELETE FROM awards WHERE uid=?', 'DELETE FROM yearuse WHERE uid=?', 'DELETE FROM city_pass WHERE uid=?', 'DELETE FROM village WHERE uid=?', 'DELETE FROM srcs WHERE uid=?', "UPDATE clips SET uid=0, url='', why='' WHERE uid=?", 'DELETE FROM village_pass WHERE uid=?', 'DELETE FROM city_goods WHERE uid=?', 'DELETE FROM city_gifts WHERE uid=?', 'DELETE FROM unlocks WHERE uid=?', 'DELETE FROM invsent WHERE uid=?', 'DELETE FROM invopen WHERE uid=?1 OR peer=?1', 'DELETE FROM bios WHERE uid=?1 OR peer=?1', 'DELETE FROM refs WHERE uid=?1 OR by=?1', 'DELETE FROM points WHERE uid=?', 'DELETE FROM acts WHERE uid=?', "UPDATE gifts SET text='' WHERE uid=?", 'DELETE FROM cards WHERE uid=?', 'DELETE FROM city WHERE uid=?', 'DELETE FROM toys WHERE uid=?', 'DELETE FROM aiday WHERE uid=?', 'DELETE FROM asks WHERE uid=?', 'DELETE FROM toygifts WHERE uid=?1 OR fo=?1', 'DELETE FROM biz WHERE uid=?', "DELETE FROM sent WHERE uid=? AND k NOT LIKE 'login:%' AND k NOT LIKE 'resend:%' AND k NOT LIKE 'qr:%' AND k NOT LIKE 'pair:%'", 'DELETE FROM users WHERE id=?'].map(s => env.DB.prepare(s).bind(me.id)));
       return json({ ok: true });
     }
   }
