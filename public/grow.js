@@ -7,7 +7,7 @@ export const Y = 2026;
 const left = end => { const d = new Date(); return Math.round((end - Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())) / 864e5); };
 const cnt = (n, a, b, c) => `${n} ${form(n, a, b, c)}`;
 export function grow(c) {
-  const { S, call, run, sheet, esc, days, toast, hap, go, ARR, face, who, row } = c, has = () => S().gifts.includes('horns'), open = () => left(S().y27) > 0;
+  const { S, call, run, sheet, esc, days, toast, hap, go, ARR, face, who, row, isPrem } = c, has = () => S().gifts.includes('horns'), open = () => left(S().y27) > 0;
   /* «Первый огонёк 2027» дают один день, 1 января: >1 — ещё рано, 1 — сегодня, меньше — всё */
   const day1 = () => left(S().y27 + 864e5), soon = () => day1() > 0 && !(S().flames.length && S().flames.every(f => f.y27));
   /* Одна строка на главной: рожки, а до Нового года ещё и знак */
@@ -15,6 +15,10 @@ export function grow(c) {
   /* Оба знака встают рядом, тогда на них только год, чтобы главная не вытягивалась */
   const chip = f => { const two = f.y26 && f.y27, one = (k, a, t) => `<button class="y26${a === 'y27' ? ' y27' : ''}" data-a="${a}" aria-label="${t}"><img src="/map/g-${k}.webp" alt="">${two ? 20 + k.slice(1) : t}</button>`; return (f.y26 ? one('y26', 'mark', $t`Горит с ${Y}`) : '') + (f.y27 ? one('y27', 'y27', $t('Первый в 2027')) : ''); };
   const special = () => { const m = S().flames.some(f => f.y26); return $t`<h2>${$t('Знаки')}</h2><div class="two spc sp3">${[['horns', 'horns', $t('Рожки'), has(), $t('За нового друга')], ['mark', 'y26', $t`Горит с ${Y}`, m, open() ? $t`До 31 декабря` : $t('Больше не выдаётся')], ['y27', 'y27', $t('Первый 2027'), S().flames.some(f => f.y27), day1() > 0 ? $t('Только 1 января') : $t('Больше не выдаётся')]].map(([a, i, t, on, s]) => `<${on ? `div class="cell" role="button" tabindex="0" data-mark="${i}"` : `button data-a="${a}"`}><img src="/map/g-${i}.webp" alt="" class="${on ? '' : 'off'}"><b>${t}</b><span class="dim small">${on ? a !== 'horns' ? $t('Ваш') : $t('Ваши') : s}</span></${on ? 'div' : 'button'}>`).join('')}</div>`; };
+  /* Премиальные награды: видит каждый, получает тот, у кого сейчас есть Telegram Premium */
+  const premium = () => $t`<h2>Premium Награды</h2><button class="vpnc${isPrem() ? '' : ' off'}" data-a="pin"><span class="vpnb"><img src="/map/g-pin.webp" alt="Металлический значок VPN на цепочке"></span><b>Значок VPN</b><span class="small${isPrem() ? ' own' : ''}">${isPrem() ? $t('Ваш') : $t('Для Telegram Premium')}</span></button>`;
+  const pinLive = async (box, o) => { try { const m = await import('./pin.js'); if (box?.isConnected && !box.querySelector('canvas')) m.pin(box, { hap, ...o }); } catch { /* без 3D остаётся картинка */ } };
+  const pinSheet = () => { letGo(); sheet($t`<div class="vpnb big"><img src="/map/g-pin.webp" alt="Металлический значок VPN на цепочке"></div><h2 class="mid big">Значок VPN</h2><p class="mid">${isPrem() ? $t('Он ваш, пока у вас есть Telegram Premium.') : $t('Его получают все, у кого есть Telegram Premium. Подключите его, и значок станет вашим.')}</p><p class="mid dim small">Крутите пальцем, цепочка качается.</p><button class="btn alt" data-a="close">Понятно</button>`); pinLive(document.querySelector('#sheet .vpnb'), { free: true }); };
   const HP = $t('<div class="gbadge"><img src="/map/g-horns.webp" alt="Серийчик в рожках"></div>');
   const hornsSheet = id => {
     const show = h => { letGo(); sheet(h); live(document.querySelector('#sheet .gbadge'), hornScene(), id); };
@@ -32,8 +36,9 @@ export function grow(c) {
   /* Картинка стоит, пока живой значок загружается, потом уступает ему место */
   const live = (box, b, calm) => { const img = box.firstElementChild; b.dye(0); box.append(b.el); if (!calm) b.kick(); let k = 0; const t = () => { if (!b.el.isConnected || b.el.parentNode !== box) return; if (b.ready() && ++k > 3) return img.remove(); requestAnimationFrame(t); }; t(); };
   /* В наградах свой значок берут пальцем, как огоньки во льду */
-  const wire = root => { root.querySelectorAll('[data-mark]').forEach(e => grabbable(e, hap, () => { hap(); ({ horns: hornsSheet, y27: firstSheet }[e.dataset.mark] || markSheet)(); })); };
+  const wire = root => { const pb = root.querySelector('.vpnb'); if (pb) { const io = new IntersectionObserver(l => { if (l.some(x => x.isIntersecting)) { io.disconnect(); pinLive(pb); } }, { rootMargin: '250px' }); io.observe(pb); } root.querySelectorAll('[data-mark]').forEach(e => grabbable(e, hap, () => { hap(); ({ horns: hornsSheet, y27: firstSheet }[e.dataset.mark] || markSheet)(); })); };
   const acts = {
+    pin: () => { hap(); pinSheet(); },
     horns: () => { hap(); hornsSheet(); }, mark: () => { hap(); markSheet(); }, y27: () => { hap(); firstSheet(); }, hpick: b => { hap(); hornsSheet(b.dataset.k); },
     hput: b => run(b, async () => { const f = S().flames.find(x => x.id === b.dataset.k), on = f.wear === 'horns'; c.apply(await call('look', { id: f.id, wear: on ? '' : 'horns' })); hap('ok'); toast(on ? $t('Сняли') : $t('Готово, Серийчик в рожках')); }),
     growadm: () => { hap(); go('grow'); }
@@ -52,5 +57,5 @@ export function grow(c) {
     <h2>Знак «Первый огонёк 2027»</h2><div class="tiles gti"><div><b>${d.y27}</b><span class="dim small">огоньков со знаком</span></div><div><b>${d.y27new}</b><span class="dim small">зажгли в этот день</span></div></div><p class="dim small">Выдаётся сам, только 1 января.</p>
     <h2>Без огонька: ${d.alone}</h2><p class="dim small">Пришли в бот, но ни с кем не зажгли. Кто остановил бота, не считаются.</p>${S().me.owner ? $t('<button class="btn" style="margin-bottom:10px" data-a="zgo" data-k="never">Написать им</button>') : ''}${d.alones.length ? `<div class="box">${d.alones.map(x => person(x, `<span class="dim small">${date(x.created)}</span>`)).join('')}</div>` : ''}`; c.watch();
   }
-  return { card, chip, special, wire, acts, page, hornsSheet, shield: box => { letGo(); live(box, shieldScene()); }, ban: box => { letGo(); live(box, banScene()); } };
+  return { card, chip, special, premium, wire, acts, page, hornsSheet, shield: box => { letGo(); live(box, shieldScene()); }, ban: box => { letGo(); live(box, banScene()); } };
 }

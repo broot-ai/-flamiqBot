@@ -4441,5 +4441,13 @@
 "Уже {0} из {1}.": ["{0} of {1} so far.","Schon {0} von {1}.","Déjà {0} sur {1}."],
 "Новые «Награды»": ["New Rewards page","Neue Seite „Belohnungen“","Nouvelle page « Récompenses »"],
 "Страница «Награды» теперь как окно рейтинга в Telegram: очки над полосой и понятный список заданий": ["The Rewards page now looks like Telegram’s rating window: points above the bar and a clear list of tasks","Die Seite „Belohnungen“ sieht jetzt aus wie das Bewertungsfenster in Telegram: Punkte über dem Balken und eine klare Aufgabenliste","La page « Récompenses » ressemble à la fenêtre de note de Telegram : points au-dessus de la barre et liste de tâches claire"],
-"Начало": ["Start","Start","Début"]
+"Начало": ["Start","Start","Début"],
+"Premium Награды": ["Premium Rewards","Premium-Belohnungen","Récompenses Premium"],
+"Значок VPN": ["VPN badge","VPN-Abzeichen","Badge VPN"],
+"Металлический значок VPN на цепочке": ["Metal VPN badge on a chain","VPN-Abzeichen aus Metall mit Kette","Badge VPN en métal avec chaîne"],
+"Для Telegram Premium": ["For Telegram Premium","Für Telegram Premium","Pour Telegram Premium"],
+"Он ваш, пока у вас есть Telegram Premium.": ["It’s yours while you have Telegram Premium.","Es gehört Ihnen, solange Sie Telegram Premium haben.","Il est à vous tant que vous avez Telegram Premium."],
+"Его получают все, у кого есть Telegram Premium. Подключите его, и значок станет вашим.": ["Everyone with Telegram Premium gets it. Subscribe and the badge is yours.","Alle mit Telegram Premium bekommen es. Schließen Sie Premium ab, dann gehört es Ihnen.","Tous ceux qui ont Telegram Premium le reçoivent. Abonnez-vous et le badge sera à vous."],
+"Крутите пальцем, цепочка качается.": ["Spin it with your finger, the chain swings.","Drehen Sie es mit dem Finger, die Kette schwingt mit.","Faites-le tourner du doigt, la chaîne se balance."],
+"В «Наградах» появились «Premium Награды»: первый значок металлический, на цепочке. Крутите его пальцем": ["Rewards now has Premium Rewards: the first badge is metal, on a chain. Spin it with your finger","Unter „Belohnungen“ gibt es jetzt Premium-Belohnungen: Das erste Abzeichen ist aus Metall, mit Kette. Drehen Sie es mit dem Finger","Les récompenses Premium sont arrivées : le premier badge est en métal, avec une chaîne. Faites-le tourner du doigt"]
 }

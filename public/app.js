@@ -249,6 +249,7 @@ function awards() {
   <div class="rti">${auto ? '' : `<button data-a="biz">${lineIc('auto')}<span><b>${$t('Автозачёт')}</b><span><i>${$t('Включить')}</i>${$t('Очки засчитаются сами, по вашим сообщениям.')}</span></span></button>`}${[...P.tasks].sort((a, b) => a.done - b.done).slice(0, TALL ? 99 : 3).map(t => `<div>${lineIc(t.id)}<span><b>${t.t}</b><span><i${t.done ? ' class="off"' : ''}>${t.done ? $t('Готово') : '+' + pts(t.p)}</i>${t.d}.${!t.done && t.need > 1 && t.have ? ' ' + $t`Уже ${t.have} из ${t.need}.` : ''}</span></span></div>`).join('')}</div>
   ${TALL ? '' : `<button class="rtall" data-a="tall">${$t`Все задания: ${P.tasks.length}`}</button>`}
   <button class="btn rtg" ${one ? `data-a="write" data-id="${one.id}"` : S.flames.length ? 'data-a="tab" data-k="home"' : 'data-a="share"'}>${S.flames.length ? $t('Написать другу') : $t('Позвать друга')}</button>
+  ${GR.premium()}
   ${GR.special()}
   <h2>${$t('Огоньки во льду')}</h2>
   <div class="aw aw4">${AW.map(n => `<div class="cell" role="button" tabindex="0" data-n="${n}" data-free="${have.has(n) ? 1 : 0}" aria-label="${NAMES[n]}">${award(n, have.has(n))}<span class="small${have.has(n) ? ' own' : ''}">${have.has(n) ? $t('Ваш') : pts(P.cost[n])}</span></div>`).join('')}</div><p class="cap2">${$t('Лёд тает за очки. Нажмите на огонёк, чтобы покрутить его.')}</p></div>`;
@@ -440,7 +441,7 @@ const GOTO = {
   mark: () => GR.acts.mark(), y27: () => GR.acts.y27(), greet: () => LV.acts.greet(), year: () => S.year ? go('year') : toast($t('Итоги года откроются в декабре')),
   map: () => S.flames.length ? go('m:' + S.flames[0].id) : GOTO.invite(), story: () => { const f = S.flames.find(x => x.streak > 0); f ? go('s:' + f.id) : GOTO.invite(); }
 };
-const GR = grow({ S: () => S, call: (...a) => call(...a), run: (...a) => run(...a), sheet: h => sheet(h), esc, days, toast: (...a) => toast(...a), hap: (...a) => hap(...a), go: x => go(x), ARR, face: (...a) => face(...a), who: (...a) => who(...a), row: x => pairRowA(x), watch: () => watch(),
+const GR = grow({ isPrem, S: () => S, call: (...a) => call(...a), run: (...a) => run(...a), sheet: h => sheet(h), esc, days, toast: (...a) => toast(...a), hap: (...a) => hap(...a), go: x => go(x), ARR, face: (...a) => face(...a), who: (...a) => who(...a), row: x => pairRowA(x), watch: () => watch(),
   apply: r => { S.flames = S.flames.map(y => y.id === r.id ? { ...y, ...r } : y); closeSheet(); render(); } });
 const LV = live({ S: () => S, set: x => { S = x; }, call: (...a) => call(...a), run: (...a) => run(...a), sheet: h => sheet(h), closeSheet: () => closeSheet(), render: () => render(), esc, inits, days, item, tog, val, eimg: (...a) => eimg(...a), ARR, toast: (...a) => toast(...a), hap: (...a) => hap(...a), ask: t => ask(t), fillPhotos: () => fillPhotos(), tg, can, isPrem });
 const SH = shield({ S: () => S, badge: b => GR.shield(b), call: (...a) => call(...a), run: (...a) => run(...a), sheet: h => sheet(h), closeSheet: () => closeSheet(), esc, toast: (...a) => toast(...a), hap: (...a) => hap(...a), tg, root: () => root, isOpen: () => open === 'shield', go: x => open === x ? render() : go(x) });
