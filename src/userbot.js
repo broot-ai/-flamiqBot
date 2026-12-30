@@ -32,7 +32,8 @@ export async function getApi(env) {
   const r = await env.DB.prepare("SELECT v FROM meta WHERE k='api'").first(); if (!r) return null;
   return unlock(env, r.v);
 }
-export const ubCall = async (env, uid, op, data = {}) => (await env.USERBOT.get(env.USERBOT.idFromName(String(uid))).fetch('https://ub/', { method: 'POST', body: JSON.stringify({ uid, op, ...data }) })).json();
+/* uid и op ставим последними: данные не могут подменить, чей это аккаунт */
+export const ubCall = async (env, uid, op, data = {}) => (await env.USERBOT.get(env.USERBOT.idFromName(String(uid))).fetch('https://ub/', { method: 'POST', body: JSON.stringify({ ...data, uid, op }) })).json();
 
 export async function loadLib() {
   const [{ TelegramClient, Api }, { StringSession }, { NewMessage }, { computeCheck }, { Logger, LogLevel }] = await Promise.all([import('telegram'), import('telegram/sessions/StringSession.js'), import('telegram/events/index.js'), import('telegram/Password.js'), import('telegram/extensions/Logger.js')]);
@@ -395,7 +396,7 @@ export class Userbot {
       return { servers, versions: p.protocol.libraryVersions, p2p: !!p.p2pAllowed, custom: p.customParameters?.data || null }; }
   async opPhone(b) {
     if (b.do === 'keys' || b.do === 'call') {
-      if (!this.d.calls || !await this.mine()) return { fail: 'not soul' }; if (this.phone && Date.now() - this.phone.at < 9e4) return { fail: 'BUSY' }; const c = await this.client(), { Api } = this.lib, to = Number(b.uid);
+      if (!this.d.calls || !await this.mine()) return { fail: 'not soul' }; if (this.phone && Date.now() - this.phone.at < 9e4) return { fail: 'BUSY' }; const c = await this.client(), { Api } = this.lib, to = Number(b.to);
       if (b.do === 'keys') { this.phone = { id: '', at: Date.now() - 6e4 }; try { const dh = await c.invoke(new Api.messages.GetDhConfig({ version: 0, randomLength: 256 })), b6 = u => Buffer.from(u).toString('base64'); return { init: { g: dh.g, p: b6(dh.p), random: b6(dh.random) } }; } finally { this.phone = null; } }
       if (!await welcome(this.env, to)) return { fail: 'SHUT' }; this.dialing = to;
       try {

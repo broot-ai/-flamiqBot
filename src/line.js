@@ -57,7 +57,7 @@ export class Line {
   async on(k, m) {
     if (this.call !== k) return;
     if (m.t === 'gb') return this.ub({ do: 'accept', gb: m.gb, protocol: m.protocol }).catch(e => this.end(String(e?.message)));
-    if (m.t === 'gah') { const r = await ubCall(this.env, k.me, 'phone', { do: 'call', uid: k.uid, gah: m.gah, protocol: m.protocol }).catch(e => ({ fail: String(e?.message || e) })); if (!r?.id) { k.rang({ error: r?.fail || 'нет ответа' }); return this.end('не дозвонился: ' + (r?.fail || 'нет ответа'), false); } if (this.call !== k) { return ubCall(this.env, k.me, 'phone', { id: r.id, do: 'hang', sec: 0 }).catch(() => {}); } k.id = r.id; k.t0 = Date.now(); return k.rang({ ok: true }); }
+    if (m.t === 'gah') { const r = await ubCall(this.env, k.me, 'phone', { do: 'call', to: k.uid, gah: m.gah, protocol: m.protocol }).catch(e => ({ fail: String(e?.message || e) })); if (!r?.id) { k.rang({ error: r?.fail || 'нет ответа' }); return this.end('не дозвонился: ' + (r?.fail || 'нет ответа'), false); } if (this.call !== k) { return ubCall(this.env, k.me, 'phone', { id: r.id, do: 'hang', sec: 0 }).catch(() => {}); } k.id = r.id; k.t0 = Date.now(); return k.rang({ ok: true }); }
     if (m.t === 'ga') { const r = await ubCall(this.env, k.me, 'phone', { id: k.id, do: 'confirm', ga: m.ga, fp: m.fp, protocol: m.protocol }).catch(e => ({ fail: String(e?.message || e) })); if (this.call !== k) return; if (!r?.go) return this.end('не соединил: ' + (r?.fail || 'нет ответа')); return k.ws.send(JSON.stringify({ t: 'go', ...r.go })); }
     if (m.t === 'sig') return this.ub({ do: 'sig', d: m.d });
     if (m.t === 'err') return this.end(m.at + ': ' + m.e);

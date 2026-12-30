@@ -4400,5 +4400,7 @@
 "Не получилось дозвониться. Позвони мне сам, я сниму трубку.": ["I couldn’t get through. Call me yourself, I’ll pick up.","Ich kam nicht durch. Ruf mich an, ich gehe ran.","Je n’ai pas réussi à te joindre. Appelle-moi, je décrocherai."],
 "Серийчик перезванивает": ["Seriychik calls back","Seriychik ruft zurück","Seriychik rappelle"],
 "Напишите Серийчику «позвони мне», и он сам наберёт вас в Telegram. Пока это проба для команды": ["Write “call me” to Seriychik and he calls you on Telegram. For now it’s a trial for the team","Schreib Seriychik „ruf mich an“ und er ruft dich in Telegram an. Vorerst ein Test fürs Team","Écrivez « appelle-moi » à Seriychik et il vous appelle sur Telegram. Pour l’instant, un essai pour l’équipe"],
-"Серийчик больше не говорит, что не умеет звонить": ["Seriychik no longer says he can’t call","Seriychik sagt nicht mehr, er könne nicht anrufen","Seriychik ne dit plus qu’il ne sait pas appeler"]
+"Серийчик больше не говорит, что не умеет звонить": ["Seriychik no longer says he can’t call","Seriychik sagt nicht mehr, er könne nicht anrufen","Seriychik ne dit plus qu’il ne sait pas appeler"],
+"Серийчик дозванивается": ["Seriychik gets through","Seriychik kommt durch","Seriychik arrive à appeler"],
+"Серийчик не мог набрать того, кто просил перезвонить": ["Seriychik couldn’t dial the person who asked for a call","Seriychik konnte die Person nicht anrufen, die darum bat","Seriychik n’arrivait pas à appeler la personne qui le demandait"]
 }

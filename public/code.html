@@ -132,488 +132,489 @@
 32:   const r = await env.DB.prepare("SELECT v FROM meta WHERE k='api'").first(); if (!r) return null;
 33:   return unlock(env, r.v);
 34: }
-35: export const ubCall = async (env, uid, op, data = {}) =&gt; (await env.USERBOT.get(env.USERBOT.idFromName(String(uid))).fetch('https://ub/', { method: 'POST', body: JSON.stringify({ uid, op, ...data }) })).json();
-36: 
-37: export async function loadLib() {
-38:   const [{ TelegramClient, Api }, { StringSession }, { NewMessage }, { computeCheck }, { Logger, LogLevel }] = await Promise.all([import('telegram'), import('telegram/sessions/StringSession.js'), import('telegram/events/index.js'), import('telegram/Password.js'), import('telegram/extensions/Logger.js')]);
-39:   return { TelegramClient, Api, StringSession, NewMessage, computeCheck, logger: new Logger(LogLevel.NONE), Socket: await socketClass() };
-40: }
-41: const ERR = {
-42:   API_ID_INVALID: 'Неверный api_id или api_hash. Проверьте их на my.telegram.org.', PHONE_NUMBER_INVALID: 'Неверный номер. Введите его с кодом страны, например +7…', PHONE_NUMBER_BANNED: 'Этот номер заблокирован в Telegram.',
-43:   PHONE_NUMBER_FLOOD: 'Слишком много попыток входа. Подождите сутки.', PHONE_CODE_INVALID: 'Код не подошёл. Проверьте цифры.', PHONE_CODE_EMPTY: 'Введите код.', PHONE_CODE_EXPIRED: 'Код устарел. Начните вход заново.', PASSWORD_HASH_INVALID: 'Пароль не подошёл.', PHONE_NUMBER_UNOCCUPIED: 'На этот номер нет аккаунта Telegram.'
-44: };
-45: ERR.SEND_CODE_UNAVAILABLE = $t('Telegram больше не шлёт код на этот номер. Войдите по QR-коду или попробуйте через сутки.'); ERR.AUTH_TOKEN_EXPIRED = $t('QR-код устарел. Откройте вход заново.');
-46: /* Куда ушёл код: Telegram решает сам, выбрать способ приложение не может */
-47: const viaOf = t =&gt; { const k = String(t?.className || ''); return /App$/.test(k) ? 'app' : /SetUpEmail/.test(k) ? 'setup' : /Email/.test(k) ? 'email' : /Fragment/.test(k) ? 'fragment' : /Missed/.test(k) ? 'missed' : /Call/.test(k) ? 'call' : 'sms'; };
-48: const human = e =&gt; { const m = String(e?.errorMessage || e?.message || e); return $T(ERR[m]) || (e?.seconds ? $t`Telegram просит подождать ${Math.ceil(e.seconds / 60)} мин.` : $t('Telegram ответил ошибкой: ') + m.slice(0, 120)); };
-49: const DEAD = /AUTH_KEY|SESSION_REVOKED|SESSION_EXPIRED|USER_DEACTIVATED/;
-50: 
-51: /* Один объект на аккаунт: держит соединение с Telegram и просыпается раз в 45 секунд */
-52: export class Userbot {
-53:   constructor(state, env) { this.st = state.storage; this.env = env.BOT_TOKEN ? Object.create(env, { BOT_TOKEN: { value: env.BOT_TOKEN.trim() } }) : env; this.lib = null; this.peers = new Map(); this.seen = new Set(); this.lastSync = 0; this.load = loadLib; this.pause = 3000; }
-54: 
-55:   /* Сессия лежит только в зашифрованном виде (AES-GCM, ключ выводится из токена бота) */
-56:   async key() { return this._k ||= await boxKey(this.env); }
-57:   live() { return isOwner(this.env, this.d.uid); }
-58:   /* Аккаунт Серийчика с включёнными звонками тоже на постоянной связи: иначе звонок не увидеть */
-59:   stay() { return this.live() || !!this.d.calls; }
-60:   /* Соединение закрывается, как только им никто не пользуется */
-61:   async using(f) { this.busy = (this.busy || 0) + 1; try { return await f(); } finally { if (!--this.busy &amp;&amp; !this.qr &amp;&amp; !(this.stay() &amp;&amp; this.d.stage === 'on')) await this.drop(); } }
-62:   async save() { await this.seal('box', this.d); }
-63:   async seal(k, v) {
-64:     const iv = crypto.getRandomValues(new Uint8Array(12));
-65:     await this.st.put(k, { iv, data: new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await this.key(), new TextEncoder().encode(JSON.stringify(v)))) });
-66:   }
-67:   async unseal(k) { const b = await this.st.get(k); if (!b) return null; try { return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b.iv }, await this.key(), b.data))); } catch { return null; } }
-68:   async open() {
-69:     if (this.d) return this.d;
-70:     const b = await this.st.get('box'); this.d = { stage: 'none' };
-71:     if (b) try { this.d = JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b.iv }, await this.key(), b.data))); } catch { this.d.error = $t('Токен бота сменился, войдите заново.'); }
-72:     return this.d;
-73:   }
-74:   view() { const d = this.d; return { next: d.next || null, stage: d.stage, phone: d.phone ? d.phone.slice(0, 2) + ' ••• ' + d.phone.slice(-2) : null, via: d.via || (d.viaApp ? 'app' : 'sms'), len: d.len || 0, seen: d.seen || null, tagged: d.tagged || 0, skipped: d.skipped || [], pinned: d.pinned || null, live: this.live(), error: d.error || null }; }
-75: 
-76:   /* Всё, что программа пишет человеку, — на его языке */
-77:   own(fn) { return speakTo(this.env, this.d?.uid || 0, fn); }
-78:   async fetch(req) {
-79:     const b = await req.json();
-80:     /* Команды идут строго по очереди */
-81:     const run = () =&gt; speakTo(this.env, b.uid, async () =&gt; {
-82:       await this.open(); this.d.uid = b.uid;
-83:       try {
-84:         const r = b.op === 'status' ? null : b.op === 'shield' ? { ...(b.do === 'view' ? null : await this.using(() =&gt; Shield.op(this, b))), shield: await Shield.view(this) } : b.op === 'year' ? await this.opYear(b) : b.op === 'yearpic' ? { pic: (await this.unseal(b.k === 'c' ? 'cpics' : 'ypics'))?.[b.i] || null } : b.op === 'wake' ? await this.opWake() : b.op === 'phone' ? await this.opPhone(b) : await this.using(() =&gt; this[{ close: 'opClose', qr: 'opQr', resend: 'opResend', start: 'opStart', code: 'opCode', password: 'opPassword', sync: 'opSync', add: 'opAdd', restyle: 'opRestyle', wake: 'opWake', name: 'opName', logout: 'opLogout', pin: 'opPin', bio: 'opBio', folder: 'opFolder', greet: 'opGreet', ungreet: 'opUngreet', poke: 'opPoke', soul: 'opSoul', calls: 'opCalls' }[b.op]](b));
-85:         return Response.json({ ...this.view(), ...r });
-86:       } catch (e) { console.warn('userbot', b.op, e?.errorMessage || e?.message); return Response.json({ ...this.view(), fail: human(e) }); }
-87:     });
-88:     if (['name', 'status', 'wake', 'phone', 'year', 'yearpic'].includes(b.op) || b.op === 'shield' &amp;&amp; b.do === 'view') return run();
-89:     const p = (this.q || Promise.resolve()).then(run); this.q = p.catch(() =&gt; {}); return p;
-90:   }
-91: 
-92:   async client() {
-93:     if (this.c?.connected) return this.c;
-94:     if (this.opening) return this.opening;
-95:     return this.opening = (async () =&gt; {
-96:       const L = this.lib ||= await this.load();
-97:       try { this.c?.destroy?.().catch(() =&gt; {}); } catch {}
-98:       const c = new L.TelegramClient(new L.StringSession(this.d.session || ''), this.d.apiId, this.d.apiHash, { networkSocket: L.Socket, useWSS: false, connectionRetries: 3, requestRetries: 3, timeout: 15, autoReconnect: true, floodSleepThreshold: 20, deviceModel: 'Seriychik', systemVersion: 'Cloudflare', appVersion: '1.0', langCode: 'ru', systemLangCode: 'ru', baseLogger: L.logger });
-99:       guard(c, n =&gt; { console.warn('userbot guard', n); this.tick('guard:' + n); }, id =&gt; this.peers.has(id) || !!this.yearIds?.has(id) || !!this.closeIds?.has(id), h =&gt; h !== '0' &amp;&amp; h === this.kicking, (id, text) =&gt; !!this.poking &amp;&amp; this.poking.peer === id &amp;&amp; this.poking.text === text &amp;&amp; (this.peers.has(id) || !!this.souling &amp;&amp; this.souling === id), id =&gt; !!this.souling &amp;&amp; (!id || this.souling === id), () =&gt; !!this.d.calls &amp;&amp; !!this.phone, id =&gt; !!this.d.calls &amp;&amp; !!this.dialing &amp;&amp; this.dialing === id);
-100:       if (!await c.connect()) throw new Error($t('Нет соединения с Telegram'));
-101:       this.c = c;
-102:       if (this.d.stage === 'on' &amp;&amp; this.live()) { c.addEventHandler(e =&gt; { if (e?.className === 'UpdateNewAuthorization') this.own(() =&gt; Shield.check(this, c, true)).catch(x =&gt; console.warn('shield', x?.message)); }); c.addEventHandler(e =&gt; this.own(() =&gt; this.onMessage(e.message)).catch(x =&gt; console.warn('userbot msg', x?.message)), new L.NewMessage({})); await c.getMe(); }
-103:       else if (this.d.stage === 'on' &amp;&amp; this.d.calls) { c.addEventHandler(e =&gt; { this.pq = (this.pq || Promise.resolve()).then(() =&gt; this.onPhone(e)).catch(x =&gt; console.warn('phone', x?.errorMessage || x?.message)); }); await c.getMe(); }
-104:       return c;
-105:     })().finally(() =&gt; { this.opening = null; });
-106:   }
-107:   async drop() { const c = this.c; this.c = null; try { await c?.destroy(); } catch {} }
-108: 
-109:   /* ---- вход ---- */
-110:   /* Сколько раз в час можно начинать вход */
-111:   async gate(uid, k, max) {
-112:     if (this.live()) return null; const n = (await this.env.DB.prepare('SELECT COUNT(*) n FROM users WHERE ub_on=1').first()).n; if (n &gt;= Number(this.env.UB_LIMIT || 100)) return $t('Все места заняты. Попробуйте позже.');
-113:     const h = Math.floor(Date.now() / 36e5); for (let i = 0; i &lt; max; i++) if (await once(this.env, uid, `${k}:${h}:${i}`)) return null; return k === 'login' ? $t('Слишком много попыток. Попробуйте через час или войдите по QR-коду.') : $t('Слишком много попыток. Попробуйте через час.');
-114:   }
-115:   /* Счётчики без имён и номеров: каким путём Telegram отправил код и дошёл ли человек до конца */
-116:   async tick(k) { await this.env.DB.prepare('INSERT INTO meta(k,v) VALUES(?1,1) ON CONFLICT(k) DO UPDATE SET v=CAST(v AS INTEGER)+1').bind('ub:' + k).run().catch(() =&gt; {}); }
-117:   /* Код не пришёл: просим следующий способ, если Telegram его предложил, иначе запрашиваем заново */
-118:   async opResend(b) {
-119:     if (this.d.stage !== 'code') return { fail: $t('Начните вход заново.') }; const left = 60 - Math.floor((Date.now() - (this.d.sent || 0)) / 1000); if (left &gt; 0) return { fail: $t`Подождите ещё ${left} с. Код может прийти с задержкой.` };
-120:     const no = await this.gate(b.uid, 'resend', 4); if (no) return { fail: no }; const c = await this.client(), { Api } = this.lib; await this.tick('resend');
-121:     const r = await c.invoke(this.d.next ? new Api.auth.ResendCode({ phoneNumber: this.d.phone, phoneCodeHash: this.d.hash }) : new Api.auth.SendCode({ phoneNumber: this.d.phone, apiId: this.d.apiId, apiHash: this.d.apiHash, settings: new Api.CodeSettings({}) }));
-122:     if (!r.phoneCodeHash) return { fail: ERR.SEND_CODE_UNAVAILABLE }; await this.sent(c, r); return { again: true };
-123:   }
-124:   async sent(c, r) {
-125:     const via = viaOf(r.type), next = r.nextType ? viaOf({ className: r.nextType.className.replace('CodeType', 'SentCodeType') }) : null; await this.tick(`sent:${via}:${next || $t('нет')}`);
-126:     Object.assign(this.d, { stage: 'code', hash: r.phoneCodeHash, via, next, sent: Date.now(), len: Number(r.type?.length) || 0, session: c.session.save() }); await this.save(); await this.st.setAlarm(Date.now() + 15 * 6e4);
-127:   }
-128:   /* Вход по QR-коду: кода не нужно, человек подтверждает вход в самом Telegram. Приложение спрашивает раз в 3 секунды */
-129:   async opQr(b) {
-130:     if (this.d.stage === 'on' || (this.d.stage === 'password' &amp;&amp; !b.fresh)) return;
-131:     const pin = b.pin === true;
-132:     if (!this.qr) {
-133:       const api = await getApi(this.env); if (!api) return { fail: $t('Вход пока не открыт: владелец ещё не настроил его.') }; const no = await this.gate(b.uid, 'qr', 10); if (no) return { fail: no };
-134:       await this.drop(); this.d = { uid: b.uid, stage: 'none', apiId: api.apiId, apiHash: api.apiHash, byQr: true, pin }; const c = await this.client(), q = this.qr = { exp: 0 }; await this.tick('qr'); c.addEventHandler(u =&gt; { if (u?.className === 'UpdateLoginToken') q.hit = true; });
-135:     }
-136:     await this.st.setAlarm(Date.now() + 9e4); const q = this.qr;
-137:     if (q.hit || q.exp &lt; Date.now() + 3000) {
-138:       q.hit = false; const { Api } = this.lib; let r;
-139:       try {
-140:         const c = await this.client(); r = await c.invoke(new Api.auth.ExportLoginToken({ apiId: this.d.apiId, apiHash: this.d.apiHash, exceptIds: [] }));
-141:         if (r.className === 'auth.LoginTokenMigrateTo') { await c._switchDC(r.dcId); r = await c.invoke(new Api.auth.ImportLoginToken({ token: r.token })); }
-142:       } catch (e) {
-143:         if (e?.errorMessage === 'SESSION_PASSWORD_NEEDED') { this.qr = null; this.d.stage = 'password'; this.d.session = this.c.session.save(); await this.save(); await this.st.setAlarm(Date.now() + 15 * 6e4); return; }
-144:         this.qr = null; throw e;
-145:       }
-146:       if (r.className === 'auth.LoginTokenSuccess') { this.qr = null; return this.signedIn(); }
-147:       q.url = 'tg://login?token=' + b64(new Uint8Array(r.token)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); q.exp = r.expires * 1000;
-148:     }
-149:     return { stage: 'qr', url: q.url };
-150:   }
-151:   async opStart(b) {
-152:     if (this.d.stage === 'on') return;
-153:     const phone = '+' + String(b.phone || '').replace(/\D/g, ''), own = this.live() &amp;&amp; b.api_id;
-154:     const api = own ? { apiId: Number(b.api_id), apiHash: String(b.api_hash || '').trim() } : await getApi(this.env);
-155:     if (!api) return { fail: $t('Вход пока не открыт: владелец ещё не настроил его.') };
-156:     const { apiId, apiHash } = api;
-157:     if (!Number.isInteger(apiId) || apiId &lt;= 0 || !/^[a-f0-9]{32}$/i.test(apiHash)) return { fail: ERR.API_ID_INVALID };
-158:     if (phone.length &lt; 9) return { fail: ERR.PHONE_NUMBER_INVALID };
-159:     const no = await this.gate(b.uid, 'login', 3); if (no) return { fail: no }; this.qr = null;
-160:     await this.drop(); this.d = { uid: b.uid, stage: 'none', apiId, apiHash, phone, pin: b.pin === true };
-161:     const c = await this.client(), { Api } = this.lib, ask = () =&gt; c.invoke(new Api.auth.SendCode({ phoneNumber: phone, apiId, apiHash, settings: new Api.CodeSettings({}) }));
-162:     const r = await ask().catch(e =&gt; { if (e?.errorMessage === 'AUTH_RESTART') return ask(); throw e; });
-163:     if (!r.phoneCodeHash) return { fail: $t('Telegram не прислал код. Попробуйте позже.') };
-164:     if (own) await saveApi(this.env, { apiId, apiHash }); /* Telegram принял ключи — открываем вход всем */
-165:     if (viaOf(r.type) === 'setup') { await this.tick('sent:setup'); return { fail: $t('Telegram просит сначала добавить почту для входа и код не отправил. Войдите по QR-коду.') }; }
-166:     /* Длину кода Telegram сообщает сам: бывает 5 и 6 цифр */
-167:     await this.sent(c, r);
-168:   }
-169:   async opCode(b) {
-170:     if (this.d.stage !== 'code') return { fail: $t('Начните вход заново.') };
-171:     const c = await this.client(), { Api } = this.lib;
-172:     try {
-173:       const r = await c.invoke(new Api.auth.SignIn({ phoneNumber: this.d.phone, phoneCodeHash: this.d.hash, phoneCode: String(b.code || '').replace(/\D/g, '') }));
-174:       if (!r.user) return { fail: ERR.PHONE_NUMBER_UNOCCUPIED };
-175:     } catch (e) { if (e?.errorMessage !== 'SESSION_PASSWORD_NEEDED') throw e; this.d.stage = 'password'; this.d.session = c.session.save(); await this.save(); return; }
-176:     return this.signedIn();
-177:   }
-178:   async opPassword(b) {
-179:     if (this.d.stage !== 'password') return { fail: $t('Начните вход заново.') };
-180:     const c = await this.client(), { Api, computeCheck } = this.lib;
-181:     await c.invoke(new Api.auth.CheckPassword({ password: await computeCheck(await c.invoke(new Api.account.GetPassword()), String(b.password || '')) }));
-182:     return this.signedIn();
-183:   }
-184:   async signedIn() {
-185:     const c = this.c, { Api } = this.lib, me = await c.getMe();
-186:     if (Number(me.id) !== this.d.uid) { await c.invoke(new Api.auth.LogOut()).catch(() =&gt; {}); await this.wipe(); await this.tick($t('чужой')); const own = (await E.getUser(this.env, this.d.uid))?.first_name; return { fail: $t`Это другой аккаунт. Вход подтвердил «${String(me.firstName || $t('без имени')).slice(0, 40)}», а нужен «${own || $t('тот, из которого открыли бота')}». Ничего не подключено, лишний вход закрыт.` }; }
-187:     await this.tick('ok:' + (this.d.byQr ? 'qr' : this.d.via || $t('код'))); this.d = { uid: this.d.uid, stage: 'on', apiId: this.d.apiId, apiHash: this.d.apiHash, phone: this.d.phone, session: c.session.save(), seen: Date.now(), ...(this.d.pin &amp;&amp; { pin: true }) }; await this.save();
-188:     await this.env.DB.prepare('UPDATE users SET ub_on=1 WHERE id=?').bind(this.d.uid).run();
-189:     await this.drop(); this.lastSync = 0; await this.st.setAlarm(Date.now() + 500);
-190:   }
-191:   async wipe(error) { this.qr = null; await this.drop(); this.y = null; const uid = this.d.uid; this.d = { uid, stage: 'none', error }; await this.st.deleteAll(); await this.st.deleteAlarm(); await this.env.DB.prepare('UPDATE users SET ub_on=0 WHERE id=?').bind(uid).run(); }
-192:   async opLogout(b) {
-193:     /* force ставит только сервер, когда владелец закрывает доступ */
-194:     if (!b?.force &amp;&amp; this.d.stage === 'on' &amp;&amp; this.d.sh?.on) return { fail: $t('Сначала выключите защиту аккаунта: Профиль, «Защита аккаунта». Понадобится ваш код защиты.') };
-195:     if (this.d.stage === 'on') try { const c = await this.client(); await this.tagAll(c, true); await this.extras(c, true); const m = await E.getUser(this.env, this.d.uid); if (m?.show_name &amp;&amp; !await E.bizOf(this.env, this.d.uid)) { await this.opName({ tag: '' }); await this.env.DB.prepare('UPDATE users SET show_name=0, name_tag=NULL WHERE id=?').bind(this.d.uid).run(); } await c.invoke(new this.lib.Api.auth.LogOut()); } catch (e) { console.warn('userbot logout', e?.message); }
-196:     await this.wipe();
-197:   }
-198: 
-199:   /* ---- работа ---- */
-200:   async alarm() { await this.open(); return this.own(() =&gt; this.beat()); }
-201:   async beat() {
-202:     if (this.qr) { this.qr = null; await this.drop(); }
-203:     if (this.d.stage !== 'on') { if (this.d.stage !== 'none') await this.wipe(); return; } /* незаконченный вход стираем через 15 минут */
-204:     await this.st.setAlarm(Date.now() + (this.stay() ? BEAT : this.d.sh?.on ? Shield.CHECK : VISIT + Math.random() * 6e4));
-205:     await this.shareApi(); await this.note('старт');
-206:     let t; const stop = new Promise((_, no) =&gt; { t = setTimeout(() =&gt; no(new Error($t('Проверка зависла'))), 4 * 6e4); });
-207:     await this.using(() =&gt; Promise.race([this.work(), stop])).catch(async e =&gt; { await this.note('сбой: ' + e.message); await this.drop(); }).finally(() =&gt; clearTimeout(t));
-208:   }
-209:   /* Служебная отметка о ходе проверки: без имён, номеров и ключей */
-210:   async note(s) { if (this.live()) await this.env.DB.prepare("INSERT INTO meta(k,v) VALUES('ubnote',?1) ON CONFLICT(k) DO UPDATE SET v=?1").bind(new Date().toISOString() + ' ' + s.slice(0, 200)).run(); }
-211:   async report(s) { if (this.live()) await this.env.DB.prepare("INSERT INTO meta(k,v) VALUES('ubsync',?1) ON CONFLICT(k) DO UPDATE SET v=?1").bind(new Date().toISOString() + ' ' + s).run(); }
-212:   async shareApi() { if (this.live() &amp;&amp; this.d.apiId &amp;&amp; !await getApi(this.env)) await saveApi(this.env, { apiId: this.d.apiId, apiHash: this.d.apiHash }); }
-213:   /* Планировщик будит тех, кто давно не проверялся */
-214:   async opWake() { if (this.d.stage === 'on') { const a = await this.st.getAlarm(); if (!a || a &lt; Date.now() - 6e4) await this.st.setAlarm(Date.now() + 500); await this.shareApi(); await this.note('разбужен, будильник ' + (a ? Math.round((a - Date.now()) / 1000) + ' с' : 'не стоял')); } }
-215:   async work() {
-216:     try {
-217:       const c = await this.client(); await Shield.check(this, c);
-218:       /* При включённой защите заходим чаще, но сообщения смотрим как у всех: раз в 15 минут */
-219:       if (this.d.sh?.on &amp;&amp; !this.live() &amp;&amp; !this.full &amp;&amp; Date.now() - (this.d.seen || 0) &lt; VISIT - 3e4 &amp;&amp; !(this.y ??= await this.unseal('year') || {}).job) return; this.full = false;
-220:       await this.note('связь есть, v2'); await this.loadPeers(); if (this.d.quiet !== 'ok' &amp;&amp; (this.d.quiet | 0) &lt; 5) await this.quietSelf(c); if (this.d.pin) { delete this.d.pin; await this.save(); await this.pinBot(c); } if (await this.yearRun(c)) return;
-221:       if (!this.stay() || Date.now() - this.lastSync &gt; SYNC) { this.lastSync = Date.now(); await this.warm(c); await this.count(c); await this.totals(c); await this.note('сообщения проверены'); await this.tagAll(c); await this.extras(c); await this.env.DB.prepare('UPDATE users SET ub_seen=? WHERE id=?').bind(Date.now(), this.d.uid).run(); await this.report('имён ' + this.d.tagged + (this.miss ? ', счётчик: ' + this.miss : '')); this.miss = null; this.d.seen = Date.now(); delete this.d.error; this.d.session = c.session.save(); await this.save(); }
-222:     } catch (e) {
-223:       const m = String(e?.errorMessage || e?.message);
-224:       console.warn('userbot alarm', m); await this.note('ошибка: ' + m);
-225:       if (DEAD.test(m)) { const uid = this.d.uid, told = await Shield.died(this); await this.wipe($t('Telegram завершил сеанс. Войдите заново.')); if (!told) await say(this.env, uid, () =&gt; [$t('Огонёк у имён друзей выключился: Telegram завершил сеанс. Включить снова можно в профиле.')]); }
-226:       else { this.d.error = human(e); await this.drop(); this.lastSync = Date.now() - SYNC + 2 * 6e4; }
-227:     }
-228:   }
-229:   /* ---- итоги года: считаем порциями в фоне, место сохраняем, чтобы продолжить после перерыва ---- */
-230:   async opYear(b) {
-231:     this.y ??= await this.unseal('year') || {}; const y = Y.season(); this.asked = Date.now(); if (this.d.stage !== 'on') return { year: { state: 'none' } };
-232:     if (b.go &amp;&amp; y &amp;&amp; !this.y.job &amp;&amp; !(this.y.data?.year === y &amp;&amp; Date.now() - this.y.data.ts &lt; 36e5)) { this.y = { data: this.y.data, job: { y, tz: b.tz, i: 0, cur: 0, st: Y.blank() } }; await this.seal('year', this.y); await this.st.setAlarm(Date.now() + 100); }
-233:     const j = this.y.job, pct = !j ? 100 : !j.q ? 2 : Math.min(99, Math.round((j.i + (j.part || 0)) / j.q.length * 96) + 3);
-234:     /* Работа встала из-за перезапуска: будим */
-235:     if (j) { const a = await this.st.getAlarm(); if (!this.yearing &amp;&amp; (!a || a &gt; Date.now() + 9e4)) await this.st.setAlarm(Date.now() + 100); }
-236:     const { top, ...d } = this.y.data || {}; return { year: { state: j ? 'run' : this.y.data?.year === y ? 'done' : 'none', pct, wait: j?.wait &gt; Date.now(), error: this.y.error || null, ...(top &amp;&amp; this.y.data.year === y &amp;&amp; { data: { ...d, top: top.map(({ id, ...t }) =&gt; t) } }) } };
-237:   }
-238:   /* true — ещё не закончили, обычную проверку откладываем */
-239:   async yearRun(c) {
-240:     this.y ??= await this.unseal('year') || {}; const j = this.y.job; if (!j) return false; if (j.wait &gt; Date.now()) { await this.st.setAlarm(j.wait + 500); return true; }
-241:     const { Api } = this.lib, from = Y.start(j.y), span = Math.max(1, Date.now() / 864e5 - from); this.yearing = true; let n = 0;
-242:     try {
-243:       if (!j.q) { j.q = await Y.people(c, Api, this.d.uid, this.peers.keys()); await this.note('итоги: чатов ' + j.q.length); await this.seal('year', this.y); }
-244:       this.yearIds = new Set(j.q.map(x =&gt; x.id)); /* замок открывает эти чаты, пока идёт подсчёт */
-245:       while (j.i &lt; j.q.length &amp;&amp; n &lt; Y.STEP) {
-246:         const x = j.q[j.i]; let l; n++;
-247:         try { l = await c.getMessages(Y.peerOf(Api, x), { limit: 100, offsetId: j.cur }); } catch (e) { const m = String(e?.errorMessage || e?.message); if (DEAD.test(m) || /FLOOD|connect|timeout|соедин/i.test(m)) throw e; l = []; }
-248:         let more = l.length &gt; 0; for (const m of l) if (m.date &amp;&amp; !Y.add(j.st, x, m, j.y, j.tz)) { more = false; break; }
-249:         const last = l[l.length - 1]; if (more &amp;&amp; (!last.id || last.id === j.cur)) more = false;
-250:         if (more &amp;&amp; x.n &gt;= Y.PER_CHAT) { more = false; const e = await Y.exact(c, Api, x, j.y); if (e) x.n = e; else x.plus = true; }
-251:         if (more) { j.cur = last.id; j.part = Math.min(.95, (Date.now() / 1000 - (last.date || 0)) / 86400 / span); } else { j.i++; j.cur = 0; j.part = 0; }
-252:         if (n % 8 === 0) await this.seal('year', this.y); await sleep(this.pause / 6);
-253:       }
-254:       if (j.i &lt; j.q.length) { await this.seal('year', this.y); await this.note(`итоги: чат ${j.i + 1} из ${j.q.length}`); await this.st.setAlarm(Date.now() + 300); return true; }
-255:       const data = Y.finish(j.y, j.st, j.q); await this.yearPics(c, data.top.map(t =&gt; j.q.find(x =&gt; x.id === t.id)));
-256:       this.y = { data }; await this.seal('year', this.y); await this.note('итоги готовы, чатов ' + data.chats); await YearUse.done(this.env, this.d.uid, j.y).catch(e =&gt; console.warn('yearuse', e.message));
-257:       /* Пишем, только если человек закрыл приложение и сам не увидит */
-258:       if (data.n &amp;&amp; Date.now() - (this.asked || 0) &gt; 9e3) await say(this.env, this.d.uid, yearDone(j.y, appUrl(await botInfo(this.env), 'ry_' + await E.slugOf(this.env, await E.getUser(this.env, this.d.uid))))).catch(() =&gt; {});
-259:       return false;
-260:     } catch (e) {
-261:       const m = String(e?.errorMessage || e?.message); if (DEAD.test(m)) throw e;
-262:       await this.note('итоги, сбой: ' + m);
-263:       if ((j.fail = (j.fail || 0) + 1) &gt; 8) { this.y = { data: this.y.data, error: $t('Telegram не отдал историю. Попробуйте позже.') }; await this.seal('year', this.y); return false; }
-264:       j.wait = Date.now() + Math.min(600, Math.max(8, Number(e?.seconds) + 2 || 8)) * 1000; await this.seal('year', this.y); await this.drop(); await this.st.setAlarm(j.wait + 500); return true;
-265:     } finally { this.yearing = false; this.yearIds = null; }
-266:   }
-267:   async yearPics(c, l, key = 'ypics') {
-268:     const out = []; for (const x of l) { let t; try { const b = await Promise.race([c.downloadProfilePhoto(key === 'cpics' ? x : await c.getEntity(Y.peerOf(this.lib.Api, x)), { isBig: key !== 'cpics' }), new Promise(r =&gt; { t = setTimeout(r, 12e3); })]); out.push(b?.length &gt; 200 &amp;&amp; b.length &lt; 25e4 ? b64(b) : null); } catch { out.push(null); } finally { clearTimeout(t); } }
-269:     await this.seal(key, out);
-270:   }
-271:   /* Список близких считаем раз в полдня. Лежит зашифрованным, видит его только сам человек */
-272:   async opClose(b) {
-273:     if (this.d.stage !== 'on') return { close: null }; let r = await this.unseal('close');
-274:     if (!r || Date.now() - r.ts &gt; 432e5) { const c = await this.client(), l = await Y.close(c, this.lib.Api, this.d.uid, b.tz, this.pause / 20, ids =&gt; { this.closeIds = new Set(ids); }).finally(() =&gt; { this.closeIds = null; }); r = { ts: Date.now(), l }; await this.yearPics(c, await Promise.all(l.map(x =&gt; c.getEntity(x.id).catch(() =&gt; null))), 'cpics'); await this.seal('close', r); }
-275:     await this.loadPeers(); return { close: { ts: r.ts, l: r.l.map(({ id, ...x }, i) =&gt; ({ i, ...x, has: this.peers.has(id) })).filter(x =&gt; !x.has).slice(0, 5) } };
-276:   }
-277:   /* В «Устройствах» у нашего сеанса выключаем приём звонков и секретных чатов: Серийчику они не нужны.
-278:      hash 0 — только этот самый сеанс, другие устройства человека не трогаем. Не вышло — ещё до четырёх раз */
-279:   async quietSelf(c) {
-280:     const { Api } = this.lib;
-281:     try {
-282:       await c.invoke(new Api.account.ChangeAuthorizationSettings({ hash: 0, encryptedRequestsDisabled: true, callRequestsDisabled: !this.d.calls }));
-283:       const me = (await c.invoke(new Api.account.GetAuthorizations())).authorizations.find(a =&gt; a.current);
-284:       if (!!me?.callRequestsDisabled === !!this.d.calls || !me?.encryptedRequestsDisabled) throw new Error($t('не применилось')); this.d.quiet = 'ok';
-285:     } catch (e) { const m = String(e?.errorMessage || e?.message); if (DEAD.test(m)) throw e; console.warn('userbot quiet', m); this.d.quiet = (this.d.quiet | 0) + 1; await this.tick('quiet:' + m.slice(0, 40)); }
-286:     if (this.d.quiet === 'ok') await this.tick('quiet:ok'); await this.save();
-287:   }
-288:   /* Закрепляет чат с ботом вверху списка. Только если человек оставил переключатель при входе или сам нажал кнопку.
-289:      Чужие закрепления не трогаем: кончились места — так и говорим */
-290:   async pinBot(c) {
-291:     const { Api } = this.lib;
-292:     try {
-293:       const bot = JSON.parse((await this.env.DB.prepare("SELECT v FROM meta WHERE k='bot'").first())?.v || '{}').username; if (!bot) throw new Error($t('нет имени бота'));
-294:       await c.invoke(new Api.messages.ToggleDialogPin({ pinned: true, peer: new Api.InputDialogPeer({ peer: await c.getInputEntity(bot) }) })); this.d.pinned = 'ok';
-295:     } catch (e) { const m = String(e?.errorMessage || e?.message); if (DEAD.test(m)) throw e; console.warn('userbot pin', m); this.d.pinned = m === 'PINNED_DIALOGS_TOO_MUCH' ? 'full' : 'fail'; }
-296:     await this.tick('pin:' + this.d.pinned); await this.save();
-297:   }
-298:   /* ---- папка, описание, поздравление ---- */
-299:   async extras(c, off) {
-300:     const me = await E.getUser(this.env, this.d.uid);
-301:     for (const f of [() =&gt; this.folderSync(c, !off &amp;&amp; !!me?.folder), () =&gt; this.bioSync(c, off)]) try { await f(); } catch (e) { const m = String(e?.errorMessage || e?.message); if (DEAD.test(m)) throw e; console.warn('userbot extras', m); }
-302:     if (off) await this.env.DB.batch(['UPDATE users SET folder=0, greet_at=NULL, greet_n=0 WHERE id=?', 'DELETE FROM bios WHERE uid=?'].map(s =&gt; this.env.DB.prepare(s).bind(this.d.uid)));
-303:   }
-304:   lit() { return [...this.peers].filter(([, f]) =&gt; f.streak &gt; 0 &amp;&amp; f.last_day &gt;= E.local(Date.now(), f.tz).day - 2); }
-305:   /* Папка «Огоньки»: наши в ней только друзья с живой серией. Чаты, которые человек добавил сам, не трогаем.
-306:      Удалил папку в Telegram — не создаём заново, а выключаем */
-307:   async folderSync(c, on, fresh) {
-308:     const d = this.d, { Api } = this.lib; if (!on &amp;&amp; !d.folder) return; await this.loadPeers();
-309:     const ids = on ? this.lit().map(([id]) =&gt; id).sort((x, y) =&gt; x - y) : [], sig = ids.join(); if (on &amp;&amp; !fresh &amp;&amp; d.folder?.sig === sig) return;
-310:     const r = await c.invoke(new Api.messages.GetDialogFilters()), all = (r.filters || r || []); let cur = d.folder &amp;&amp; all.find(x =&gt; x.id === d.folder.id &amp;&amp; x.className === 'DialogFilter');
-311:     /* После повторного входа узнаём свою прежнюю папку, чтобы не завести вторую */
-312:     if (!cur &amp;&amp; !d.folder &amp;&amp; on) { cur = all.find(x =&gt; x.className === 'DialogFilter' &amp;&amp; /^(Огоньки|Flames|Flammen|Flammes) 🔥$/.test(x.title?.text ?? x.title)); if (cur) d.folder = { id: cur.id, mine: ids }; }
-313:     if (d.folder &amp;&amp; !cur) { d.folder = null; if (!fresh) { if (on) await this.env.DB.prepare('UPDATE users SET folder=0 WHERE id=?').bind(d.uid).run(); await this.save(); return; } }
-314:     const pid = p =&gt; Number(p.userId || 0), mine = new Set(d.folder?.mine || []), foreign = p =&gt; !mine.has(pid(p));
-315:     const rest = cur ? cur.includePeers.filter(foreign) : [], pins = cur ? cur.pinnedPeers.filter(p =&gt; foreign(p) || ids.includes(pid(p))) : [], have = new Set([...rest, ...pins].map(pid)), add = [], got = [];
-316:     for (const id of ids) { if (have.has(id)) { if (mine.has(id)) got.push(id); continue; } try { add.push(await c.getInputEntity(id)); got.push(id); } catch (e) { console.warn('userbot folder', e?.message); } }
-317:     const id = cur ? cur.id : [...Array(254)].map((_, i) =&gt; i + 2).find(i =&gt; !all.some(x =&gt; x.id === i));
-318:     if (!rest.length &amp;&amp; !pins.length &amp;&amp; !add.length) { if (cur) await c.invoke(new Api.messages.UpdateDialogFilter({ id })); d.folder = null; await this.save(); return { empty: true }; }
-319:     const f = cur || new Api.DialogFilter({ id, title: new Api.TextWithEntities({ text: $t('Огоньки 🔥'), entities: [] }), pinnedPeers: [], includePeers: [], excludePeers: [] }); f.includePeers = [...rest, ...add]; f.pinnedPeers = pins;
-320:     await c.invoke(new Api.messages.UpdateDialogFilter({ id, filter: f })); d.folder = on ? { id, sig, mine: got } : null; await this.save();
-321:   }
-322:   async opFolder(b) {
-323:     if (this.d.stage !== 'on') return { fail: $t('Сначала войдите.') }; const c = await this.client(), on = !!(await E.getUser(this.env, this.d.uid))?.folder; await this.warm(c);
-324:     try { return await this.folderSync(c, on, b.fresh); } catch (e) { const m = String(e?.errorMessage || e?.message); if (/TOO_MUCH|TOO_MANY/.test(m)) return { fail: $t('В Telegram закончились места для папок. Удалите одну и попробуйте ещё раз.') }; throw e; }
-325:   }
-326:   /* Огонёк в описании: меняем только свой кусок. Убрал его человек руками — считаем, что выключил */
-327:   async bioSync(c, off) {
-328:     const d = this.d, { Api } = this.lib, r = off ? null : await this.env.DB.prepare("SELECT b.label, b.ts, f.streak, f.last_day, f.tz FROM bios b JOIN flames f ON f.id=b.flame AND f.status='active' WHERE b.uid=? AND b.ok=1").bind(d.uid).first();
-329:     const line = r &amp;&amp; r.streak &gt; 0 &amp;&amp; r.last_day &gt;= E.local(Date.now(), r.tz).day - 2 ? bioLine(r.streak, r.label) : '', old = d.bio || ''; if (line === old) return;
-330:     const about = (await c.invoke(new Api.users.GetFullUser({ id: 'me' }))).fullUser?.about || '';
-331:     if (old &amp;&amp; !about.includes(old)) { d.bio = null; if (r) await this.env.DB.prepare('DELETE FROM bios WHERE uid=? AND ts=?').bind(d.uid, r.ts).run(); await this.save(); return { gone: true }; }
-332:     const base = old ? about.replace(about.includes(' · ' + old) ? ' · ' + old : old, '').trim() : about.replace(/(^|\s*·\s*)🔥 \d+ (?:(?:день|дня|дней) с|days? with|Tage? mit|jours? avec) [^·]{1,24}$/u, '').trim(), next = line ? (base ? base + ' · ' : '') + line : base, max = (await c.getMe())?.premium ? 140 : 70;
-333:     const over = line ? next.length - max : 0; if (over &gt; 0) { if (old) { await c.invoke(new Api.account.UpdateProfile({ about: base })); d.bio = null; await this.save(); } return { over }; }
-334:     await c.invoke(new Api.account.UpdateProfile({ about: next })); d.bio = line || null; await this.save();
-335:   }
-336:   async opBio() {
-337:     if (this.d.stage !== 'on') return { fail: $t('Сначала войдите.') }; const r = await this.bioSync(await this.client());
-338:     if (r?.over) { await say(this.env, this.d.uid, $t`Огонёк не поместился в описание: сократите его на ${r.over} ${form(r.over, $t('символ'), $t('символа'), $t('символов'))}. Потом он встанет сам.`); } return {};
-339:   }
-340:   /* Поздравление кладём в «Отложенные» самого Telegram: он и отправит. Текст у себя не храним, только номера сообщений */
-341:   async opGreet(b) {
-342:     if (this.d.stage !== 'on') return { fail: $t('Сначала войдите.') }; if (this.d.greet?.at &gt; Date.now()) return { fail: $t('Поздравление уже запланировано. Сначала отмените его.') };
-343:     const c = await this.client(); await this.warm(c); const l = [], missed = []; let stop = null;
-344:     for (const x of b.list) {
-345:       try { const m = await c.sendMessage(await c.getInputEntity(x.peer), { message: b.text.replace(/\{(имя|name)\}/g, () =&gt; x.name), schedule: Math.floor(b.at / 1000), parseMode: false, linkPreview: false }); l.push([x.peer, m?.id || 0]); this.d.greet = { at: b.at, l }; await this.save(); }
-346:       catch (e) { if (DEAD.test(String(e?.errorMessage))) throw e; console.warn('userbot greet', e?.errorMessage || e?.message); missed.push(x.name); if (e?.seconds || /FLOOD/.test(String(e?.errorMessage))) { stop = human(e); break; } }
-347:       await sleep(this.pause / 6);
-348:     }
-349:     return l.length ? { sent: l.length, missed: missed.slice(0, 10) } : { fail: stop || $t('Не нашли чаты с этими друзьями. Напишите им и попробуйте ещё раз.') };
-350:   }
-351:   /* Кнопки «Написать другу» и «Напомнить другу»: одна готовая фраза одному другу с огоньком. Замок закрывается сразу после неё */
-352:   async opPoke(b) {
-353:     if (this.d.stage !== 'on') return { fail: $t('Сначала войдите.') }; await this.loadPeers(); if (!this.peers.has(b.peer)) return { fail: $t('Огонёк не найден или завершён.') };
-354:     const c = await this.client(); await this.warm(c); const to = await c.getInputEntity(b.peer); let m;
-355:     this.poking = { peer: b.peer, text: b.text }; try { m = await c.sendMessage(to, { message: b.text, parseMode: false, linkPreview: false }); } finally { this.poking = null; }
-356:     await this.mark(b.peer, true, m?.date || Math.floor(Date.now() / 1000)); return { poked: true };
-357:   }
-358:   /* Аккаунт Серийчика: «в сети», реакция на сообщение и «выбирает стикер». Зовёт только soul.js, замок открыт на один чат и на время этой команды */
-359:   async opSoul(b) {
-360:     if (this.d.stage !== 'on') return { fail: 'off' }; const s = JSON.parse((await this.env.DB.prepare("SELECT v FROM meta WHERE k='soul'").first())?.v || '{}'); if (!s.uid || s.uid !== this.d.uid || !(b.peer &gt; 0)) return { fail: 'not soul' };
-361:     const c = await this.client(), { Api } = this.lib; this.souling = b.peer;
-362:     try {
-363:       await c.invoke(new Api.account.UpdateStatus({ offline: false })); if (!b.react &amp;&amp; !b.pick &amp;&amp; !b.say) return { did: true };
-364:       let to; try { to = await c.getInputEntity(b.peer); } catch { await c.getDialogs({ limit: 40 }); to = await c.getInputEntity(b.peer); }
-365:       if (b.react) await c.invoke(new Api.messages.SendReaction({ peer: to, msgId: b.mid, reaction: [new Api.ReactionEmoji({ emoticon: b.react })] })).catch(e =&gt; { if (DEAD.test(String(e?.errorMessage))) throw e; console.warn('soul react', e?.errorMessage || e?.message); });
-366:       if (b.pick) await c.invoke(new Api.messages.SetTyping({ peer: to, action: new Api.SendMessageChooseStickerAction() })); 
-367:       /* Обещанное напоминание человеку, который сам писал Серийчику больше суток назад: одно сообщение, текст пришёл из soul.js */
-368:       if (b.say) { this.poking = { peer: b.peer, text: b.say }; const m = await c.sendMessage(to, { message: b.say, parseMode: false, linkPreview: false }); return { did: true, mid: m?.id || 0 }; } return { did: true };
-369:     } finally { this.souling = this.poking = null; }
-370:   }
-371:   /* ---- звонки: только аккаунт Серийчика ---- */
-372:   async mine() { const s = JSON.parse((await this.env.DB.prepare("SELECT v FROM meta WHERE k='soul'").first())?.v || '{}'); return !!s.uid &amp;&amp; s.uid === this.d.uid; }
-373:   /* При входе мы выключили звонки у своего сеанса. Здесь включаем обратно */
-374:   async opCalls(b) {
-375:     if (this.d.stage !== 'on' || !await this.mine()) return { fail: 'not soul' }; this.d.calls = b.on === true; await this.save(); await this.drop(); const c = await this.client();
-376:     await c.invoke(new this.lib.Api.account.ChangeAuthorizationSettings({ hash: bigInt(0), encryptedRequestsDisabled: true, callRequestsDisabled: !this.d.calls })); await this.st.setAlarm(Date.now() + 1000); return { calls: this.d.calls };
-377:   }
-378:   async onPhone(e) {
-379:     const n = e?.className; if (n !== 'UpdatePhoneCall' &amp;&amp; n !== 'UpdatePhoneCallSignalingData') return; const b = u =&gt; Buffer.from(u).toString('base64');
-380:     if (n === 'UpdatePhoneCallSignalingData') { if (this.phone &amp;&amp; String(e.phoneCallId) === this.phone.id) await line(this.env, { op: 'sig', id: this.phone.id, d: b(e.data) }); return; }
-381:     const p = e.phoneCall, id = String(p.id), { Api } = this.lib, c = this.c;
-382:     if (p.className === 'PhoneCallRequested') {
-383:       const from = Number(p.adminId); if (from === this.d.uid || !await this.mine() || !await welcome(this.env, from)) return; /* остальным просто идут гудки, как раньше */
-384:       if (this.phone &amp;&amp; Date.now() - this.phone.at &lt; 9e4) return; this.phone = { id, hash: String(p.accessHash), from, at: Date.now() };
-385:       const peer = new Api.InputPhoneCall({ id: p.id, accessHash: p.accessHash }); await c.invoke(new Api.phone.ReceivedCall({ peer }));
-386:       const dh = await c.invoke(new Api.messages.GetDhConfig({ version: 0, randomLength: 256 })), r = await line(this.env, { op: 'ring', id, uid: from, me: this.d.uid, init: { gah: b(p.gAHash), g: dh.g, p: b(dh.p), random: b(dh.random) } }); if (!r.ok) this.phone = null; return;
-387:     }
-388:     if (!this.phone || this.phone.id !== id) return;
-389:     if (p.className === 'PhoneCallAccepted') return this.phone.out &amp;&amp; line(this.env, { op: 'taken', id, gb: b(p.gB) });
-390:     if (p.className === 'PhoneCall' &amp;&amp; !this.phone.out) return line(this.env, { op: 'go', id, go: { ga: b(p.gAOrB), fp: String(p.keyFingerprint), ...this.route(p) } });
-391:     if (p.className === 'PhoneCallDiscarded') { this.phone = null; return line(this.env, { op: 'end', id }); }
-392:   }
-393:   route(p) { const b = u =&gt; Buffer.from(u).toString('base64'); if (p.accessHash) this.phone.hash = String(p.accessHash);
-394:       const servers = p.connections.map(s =&gt; s.className === 'PhoneConnectionWebrtc' ? { id: String(s.id), ip: s.ip, ip6: s.ipv6, port: s.port, user: s.username, pass: s.password, turn: !!s.turn, stun: !!s.stun } : { id: String(s.id), ip: s.ip, ip6: s.ipv6, port: s.port, turn: true, stun: false, tcp: !!s.tcp, tag: b(s.peerTag) });
-395:       return { servers, versions: p.protocol.libraryVersions, p2p: !!p.p2pAllowed, custom: p.customParameters?.data || null }; }
-396:   async opPhone(b) {
-397:     if (b.do === 'keys' || b.do === 'call') {
-398:       if (!this.d.calls || !await this.mine()) return { fail: 'not soul' }; if (this.phone &amp;&amp; Date.now() - this.phone.at &lt; 9e4) return { fail: 'BUSY' }; const c = await this.client(), { Api } = this.lib, to = Number(b.uid);
-399:       if (b.do === 'keys') { this.phone = { id: '', at: Date.now() - 6e4 }; try { const dh = await c.invoke(new Api.messages.GetDhConfig({ version: 0, randomLength: 256 })), b6 = u =&gt; Buffer.from(u).toString('base64'); return { init: { g: dh.g, p: b6(dh.p), random: b6(dh.random) } }; } finally { this.phone = null; } }
-400:       if (!await welcome(this.env, to)) return { fail: 'SHUT' }; this.dialing = to;
-401:       try {
-402:         let p; try { p = await c.getInputEntity(to); } catch { await this.warm(c); p = await c.getInputEntity(to); }
-403:         const r = await c.invoke(new Api.phone.RequestCall({ userId: new Api.InputUser({ userId: p.userId, accessHash: p.accessHash }), randomId: Math.floor(Math.random() * 2 ** 31), gAHash: Buffer.from(b.gah, 'base64'), protocol: this.proto(b.protocol) })), q = r.phoneCall;
-404:         this.phone = { id: String(q.id), hash: String(q.accessHash), from: to, out: true, at: Date.now(), protocol: b.protocol }; return { id: this.phone.id };
-405:       } catch (e) { return { fail: String(e?.errorMessage || e?.message || e).slice(0, 120) }; } finally { this.dialing = null; }
-406:     }
-407:     const h = this.phone; if (!this.d.calls || !h || h.id !== b.id) return { fail: 'нет звонка' }; const c = await this.client(), { Api } = this.lib, peer = new Api.InputPhoneCall({ id: bigInt(h.id), accessHash: bigInt(h.hash) }), u = x =&gt; Buffer.from(x, 'base64');
-408:     if (b.do === 'sig') await c.invoke(new Api.phone.SendSignalingData({ peer, data: u(b.d) }));
-409:     if (b.do === 'accept') await c.invoke(new Api.phone.AcceptCall({ peer, gB: u(b.gb), protocol: this.proto(b.protocol) }));
-410:     if (b.do === 'confirm') { if (!h.out) return { fail: 'нет звонка' }; const r = await c.invoke(new Api.phone.ConfirmCall({ peer, gA: u(b.ga), keyFingerprint: bigInt(b.fp), protocol: this.proto(h.protocol) })); if (r.phoneCall?.className !== 'PhoneCall') return { fail: 'звонок уже закончился' }; return { go: this.route(r.phoneCall) }; }
-411:     if (b.do === 'hang') { try { await c.invoke(new Api.phone.DiscardCall({ peer, duration: b.sec | 0, reason: b.sec ? new Api.PhoneCallDiscardReasonHangup() : h.out ? new Api.PhoneCallDiscardReasonMissed() : new Api.PhoneCallDiscardReasonBusy(), connectionId: bigInt(0) })); } finally { this.phone = null; } }
-412:     return { did: true };
-413:   }
-414:   proto(q) { return new this.lib.Api.PhoneCallProtocol({ udpP2p: q.p2p, udpReflector: q.reflector, minLayer: q.min, maxLayer: q.max, libraryVersions: q.versions }); }
-415:   async opUngreet() {
-416:     if (this.d.stage !== 'on') return { fail: $t('Сначала войдите.') }; const g = this.d.greet; if (!g) return {}; const c = await this.client(), { Api } = this.lib, left = []; await this.warm(c);
-417:     if (g.at &gt; Date.now()) for (const [peer, id] of g.l) { try { if (!id) throw new Error($t('нет номера')); await c.invoke(new Api.messages.DeleteScheduledMessages({ peer: await c.getInputEntity(peer), id: [id] })); } catch (e) { const m = String(e?.errorMessage || e?.message); if (DEAD.test(m)) throw e; if (!/MESSAGE_ID_INVALID/.test(m)) left.push([peer, id]); } await sleep(this.pause / 10); }
-418:     this.d.greet = left.length ? { at: g.at, l: left } : null; await this.save(); if (left.length) return { fail: $t`Не удалось отменить: ${left.length}. Удалите их в Telegram: чат с другом, «Отложенные сообщения».` };
-419:   }
-420:   async opPin() {
-421:     if (this.d.stage !== 'on') return { fail: $t('Сначала войдите.') }; await this.pinBot(await this.client());
-422:     if (this.d.pinned !== 'ok') return { fail: this.d.pinned === 'full' ? $t('В Telegram закончились места для закреплённых чатов. Открепите один и попробуйте ещё раз.') : $t('Закрепить не получилось. Попробуйте позже.') };
-423:   }
-424:   async opSync() { if (this.d.stage !== 'on') return { fail: $t('Сначала войдите.') }; const c = await this.client(); await this.loadPeers(); await this.warm(c); await this.count(c); await this.totals(c); await this.tagAll(c); this.lastSync = this.d.seen = Date.now(); await this.save(); }
-425:   /* После входа библиотека ещё не знает чатов: без этого друзья не из контактов не находятся */
-426:   async warm(c) { if (this.warmed === c) return; try { await c.getDialogs({ limit: 200 }); this.warmed = c; } catch (e) { if (DEAD.test(String(e?.errorMessage))) throw e; } }
-427:   /* Друзей с огоньком добавляем в контакты только по просьбе человека: иначе Telegram не даёт подписать имя */
-428:   /* Новый вид огонька разойдётся по контактам сразу, не дожидаясь очередной проверки */
-429:   async opRestyle() { if (this.d.stage === 'on') { this.lastSync = 0; this.full = true; await this.st.setAlarm(Date.now() + 300); } }
-430:   async opAdd() {
-431:     if (this.d.stage !== 'on') return { fail: $t('Сначала войдите.') };
-432:     const c = await this.client(); await this.loadPeers(); await this.warm(c); const { Api } = this.lib, r = await c.invoke(new Api.contacts.GetContacts({ hash: bigInt.zero })), have = new Set((r.users || []).map(u =&gt; Number(u.id))); let n = 0;
-433:     for (const peer of this.peers.keys()) if (!have.has(peer) &amp;&amp; n &lt; 10) try { const u = await c.getEntity(peer); await c.invoke(new Api.contacts.AddContact({ id: u, firstName: u.firstName || $t('Друг'), lastName: u.lastName || '', phone: '', addPhonePrivacyException: false })); n++; await sleep(this.pause / 3); } catch (e) { console.warn('userbot add', e?.errorMessage || e?.message); }
-434:     await this.tagAll(c); await this.save(); if (!n) return { fail: $t('Не нашли чат с другом. Напишите ему и попробуйте ещё раз.') };
-435:   }
-436:   async loadPeers() {
-437:     const l = (await this.env.DB.prepare("SELECT * FROM flames WHERE (a=?1 OR b=?1) AND status='active'").bind(this.d.uid).all()).results;
-438:     this.peers = new Map(l.map(f =&gt; [E.other(f, this.d.uid), f])); if (this.seen.size &gt; 500) this.seen.clear();
-439:   }
-440:   /* Засчитывает только факт: кто и когда. Текст никуда не пишется */
-441:   async mark(peer, out, date) {
-442:     const f = this.peers.get(peer); if (!f) return;
-443:     const k = peer + (out ? '&gt;' : '&lt;') + E.local(date * 1000, f.tz).day; if (this.seen.has(k)) return;
-444:     const r = await E.mark(this.env, f, out ? this.d.uid : peer, date * 1000, 'userbot'); this.seen.add(k);
-445:     if (r.completed) { await this.loadPeers(); this.lastSync = Math.min(this.lastSync, Date.now() - SYNC + 5000); }
-446:   }
-447:   async onMessage(m) {
-448:     const peer = m.peerId?.userId &amp;&amp; Number(m.peerId.userId);
-449:     if (m.out &amp;&amp; peer &amp;&amp; parse(m.message)) await this.command(m, peer);
-450:     if (peer &amp;&amp; !m.offline &amp;&amp; !m.viaBusinessBotId) await this.mark(peer, !!m.out, m.date);
-451:   }
-452:   async command(m, peer) {
-453:     /* Если подключён и Business Mode, отвечает он: у него есть кнопки */
-454:     const b = await E.bizOf(this.env, this.d.uid); if (b &amp;&amp; JSON.parse(b.rights || '{}').can_reply) return;
-455:     if (!await claim(this.env, this.d.uid, peer, m.date, m.message)) return;
-456:     const r = await run(this.env, this.d.uid, peer, m.message, m.date);
-457:     if (r) await this.c.editMessage(m.peerId, { message: m.id, text: `${r.text}
-458: 
-459: ${r.label}: ${r.url}`, linkPreview: false, parseMode: false }); /* без разметки: имя друга не должно превратиться в ссылку */
-460:   }
-461:   /* Задания: считаем только вид сообщения. Помним последний номер, чтобы не посчитать дважды */
-462:   async tally(peer, f, l) {
-463:     const cur = this.d.cur ||= {}, last = cur[peer] || 0, today = E.local(Date.now(), f.tz).day, sum = { me: {}, peer: {} }, at = {};
-464:     for (const m of l) {
-465:       if (!m.date || m.id &lt;= last || m.offline || m.viaBusinessBotId || E.local(m.date * 1000, f.tz).day !== today) continue;
-466:       const w = m.out ? 'me' : 'peer', d = m.media?.document, a = d?.attributes || [], has = (n, t) =&gt; a.some(x =&gt; x.className === n &amp;&amp; (!t || t(x)));
-467:       const k = m.fwdFrom ? null : has('DocumentAttributeVideo', x =&gt; x.roundMessage) ? 'circle' : has('DocumentAttributeAudio') ? (has('DocumentAttributeAudio', x =&gt; x.voice) ? 'voice' : 'song') : m.media?.className === 'MessageMediaPhoto' ? 'photo' : null;
-468:       sum[w].msg = (sum[w].msg || 0) + 1; if (k) sum[w][k] = (sum[w][k] || 0) + 1;
-469:       const min = E.local(m.date * 1000, f.tz).min; if (min &gt;= 300 &amp;&amp; min &lt; 600) at[w] = m.date; /* для «Доброго утра» */
-470:     }
-471:     const top = Math.max(last, ...l.map(m =&gt; m.id || 0)); if (top &gt; last) { cur[peer] = top; await this.save(); }
-472:     for (const w of ['me', 'peer']) if (sum[w].msg) await act(this.env, f, w === 'me' ? this.d.uid : peer, sum[w], at[w] ? at[w] * 1000 : Date.now(), 'u' + this.d.uid);
-473:   }
-474:   /* Сколько всего сообщений в чате и когда было первое: Telegram отдаёт это сам, тексты не читаем */
-475:   async totals(c) {
-476:     for (const [peer, f] of this.peers) {
-477:       try {
-478:         const e = await c.getInputEntity(peer), l = await c.getMessages(e, { limit: 100 }); await this.tally(peer, f, l); let since = f.tg_since;
-479:         if (!since) since = ((await c.getMessages(e, { limit: 1, reverse: true }))[0]?.date || 0) * 1000 || null;
-480:         if (l.total &amp;&amp; (l.total !== f.tg_total || since !== f.tg_since)) await this.env.DB.prepare('UPDATE flames SET tg_total=?, tg_since=? WHERE id=?').bind(l.total, since, f.id).run();
-481:       } catch (x) { if (DEAD.test(String(x?.errorMessage))) throw x; this.miss = String(x?.errorMessage || x?.message).slice(0, 80); }
-482:       await sleep(this.pause / 6);
-483:     }
-484:   }
-485:   /* Подстраховка: добираем сегодняшние сообщения, если соединение прерывалось */
-486:   async count(c) {
-487:     for (const [peer, f] of this.peers) {
-488:       const today = E.local(Date.now(), f.tz).day; if (f.last_day &gt;= today) continue;
-489:       try { for (const m of [...await c.getMessages(await c.getInputEntity(peer), { limit: 100 })].reverse()) if (m.date &amp;&amp; !m.offline &amp;&amp; !m.viaBusinessBotId &amp;&amp; E.local(m.date * 1000, f.tz).day &gt;= today - 1 &amp;&amp; E.local(m.date * 1000, f.tz).day &gt; f.last_day) await this.mark(peer, !!m.out, m.date); } catch (e) { if (DEAD.test(String(e?.errorMessage))) throw e; }
-490:       await sleep(this.pause / 6);
-491:     }
-492:   }
-493:   /* «Аня» -&gt; «Аня 🔥¹²» у контактов. Видит только владелец аккаунта */
-494:   async tagAll(c, clear) {
-495:     await this.loadPeers(); const { Api } = this.lib, r = await c.invoke(new Api.contacts.GetContacts({ hash: bigInt.zero })), have = new Set(), me = await E.getUser(this.env, this.d.uid), mine = this.d.mine ||= {}; let tagged = 0;
-496:     for (const u of r.users || []) {
-497:       const id = Number(u.id), f = this.peers.get(id); if (f) have.add(id);
-498:       /* Чужие подписи не трогаем: снимаем огонёк только там, где ставили его сами */
-499:       if (id === this.d.uid || (!f &amp;&amp; !mine[id])) continue;
-500:       const n = clear || !f ? 0 : f.last_day &gt;= E.local(Date.now(), f.tz).day - 1 ? f.streak : 0; if (n) tagged++;
-501:       const first = u.firstName || '', last = u.lastName || '', [nf, nl] = E.compose(first, last, n ? E.tagOf(n, me?.tag_num) : '', me?.tag_pos);
-502:       if (n) mine[id] = 1; else delete mine[id];
-503:       if (first === nf &amp;&amp; last === nl) continue;
-504:       await c.invoke(new Api.contacts.AddContact({ id: u, firstName: nf, lastName: nl, phone: u.phone || '', addPhonePrivacyException: false })); await sleep(this.pause);
-505:     }
-506:     const names = []; for (const id of this.peers.keys()) if (!have.has(id)) names.push((await E.getUser(this.env, id))?.first_name || $t('Без имени'));
-507:     this.d.tagged = tagged; this.d.skipped = names.slice(0, 10);
-508:   }
-509:   /* Огонёк рядом с собственным именем, если Business Mode не подключён */
-510:   async opName(b) {
-511:     if (this.d.stage !== 'on') return { fail: $t('Сначала войдите.') };
-512:     const c = await this.client(), me = await c.getMe(), [nf, nl] = E.compose(me.firstName, me.lastName, b.tag || '', b.pos, 'Seriychik');
-513:     if (me.firstName !== nf || (me.lastName || '') !== nl) await c.invoke(new this.lib.Api.account.UpdateProfile({ firstName: nf, lastName: nl }));
-514:     return { done: true };
-515:   }
-516: }</pre>
+35: /* uid и op ставим последними: данные не могут подменить, чей это аккаунт */
+36: export const ubCall = async (env, uid, op, data = {}) =&gt; (await env.USERBOT.get(env.USERBOT.idFromName(String(uid))).fetch('https://ub/', { method: 'POST', body: JSON.stringify({ ...data, uid, op }) })).json();
+37: 
+38: export async function loadLib() {
+39:   const [{ TelegramClient, Api }, { StringSession }, { NewMessage }, { computeCheck }, { Logger, LogLevel }] = await Promise.all([import('telegram'), import('telegram/sessions/StringSession.js'), import('telegram/events/index.js'), import('telegram/Password.js'), import('telegram/extensions/Logger.js')]);
+40:   return { TelegramClient, Api, StringSession, NewMessage, computeCheck, logger: new Logger(LogLevel.NONE), Socket: await socketClass() };
+41: }
+42: const ERR = {
+43:   API_ID_INVALID: 'Неверный api_id или api_hash. Проверьте их на my.telegram.org.', PHONE_NUMBER_INVALID: 'Неверный номер. Введите его с кодом страны, например +7…', PHONE_NUMBER_BANNED: 'Этот номер заблокирован в Telegram.',
+44:   PHONE_NUMBER_FLOOD: 'Слишком много попыток входа. Подождите сутки.', PHONE_CODE_INVALID: 'Код не подошёл. Проверьте цифры.', PHONE_CODE_EMPTY: 'Введите код.', PHONE_CODE_EXPIRED: 'Код устарел. Начните вход заново.', PASSWORD_HASH_INVALID: 'Пароль не подошёл.', PHONE_NUMBER_UNOCCUPIED: 'На этот номер нет аккаунта Telegram.'
+45: };
+46: ERR.SEND_CODE_UNAVAILABLE = $t('Telegram больше не шлёт код на этот номер. Войдите по QR-коду или попробуйте через сутки.'); ERR.AUTH_TOKEN_EXPIRED = $t('QR-код устарел. Откройте вход заново.');
+47: /* Куда ушёл код: Telegram решает сам, выбрать способ приложение не может */
+48: const viaOf = t =&gt; { const k = String(t?.className || ''); return /App$/.test(k) ? 'app' : /SetUpEmail/.test(k) ? 'setup' : /Email/.test(k) ? 'email' : /Fragment/.test(k) ? 'fragment' : /Missed/.test(k) ? 'missed' : /Call/.test(k) ? 'call' : 'sms'; };
+49: const human = e =&gt; { const m = String(e?.errorMessage || e?.message || e); return $T(ERR[m]) || (e?.seconds ? $t`Telegram просит подождать ${Math.ceil(e.seconds / 60)} мин.` : $t('Telegram ответил ошибкой: ') + m.slice(0, 120)); };
+50: const DEAD = /AUTH_KEY|SESSION_REVOKED|SESSION_EXPIRED|USER_DEACTIVATED/;
+51: 
+52: /* Один объект на аккаунт: держит соединение с Telegram и просыпается раз в 45 секунд */
+53: export class Userbot {
+54:   constructor(state, env) { this.st = state.storage; this.env = env.BOT_TOKEN ? Object.create(env, { BOT_TOKEN: { value: env.BOT_TOKEN.trim() } }) : env; this.lib = null; this.peers = new Map(); this.seen = new Set(); this.lastSync = 0; this.load = loadLib; this.pause = 3000; }
+55: 
+56:   /* Сессия лежит только в зашифрованном виде (AES-GCM, ключ выводится из токена бота) */
+57:   async key() { return this._k ||= await boxKey(this.env); }
+58:   live() { return isOwner(this.env, this.d.uid); }
+59:   /* Аккаунт Серийчика с включёнными звонками тоже на постоянной связи: иначе звонок не увидеть */
+60:   stay() { return this.live() || !!this.d.calls; }
+61:   /* Соединение закрывается, как только им никто не пользуется */
+62:   async using(f) { this.busy = (this.busy || 0) + 1; try { return await f(); } finally { if (!--this.busy &amp;&amp; !this.qr &amp;&amp; !(this.stay() &amp;&amp; this.d.stage === 'on')) await this.drop(); } }
+63:   async save() { await this.seal('box', this.d); }
+64:   async seal(k, v) {
+65:     const iv = crypto.getRandomValues(new Uint8Array(12));
+66:     await this.st.put(k, { iv, data: new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await this.key(), new TextEncoder().encode(JSON.stringify(v)))) });
+67:   }
+68:   async unseal(k) { const b = await this.st.get(k); if (!b) return null; try { return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b.iv }, await this.key(), b.data))); } catch { return null; } }
+69:   async open() {
+70:     if (this.d) return this.d;
+71:     const b = await this.st.get('box'); this.d = { stage: 'none' };
+72:     if (b) try { this.d = JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b.iv }, await this.key(), b.data))); } catch { this.d.error = $t('Токен бота сменился, войдите заново.'); }
+73:     return this.d;
+74:   }
+75:   view() { const d = this.d; return { next: d.next || null, stage: d.stage, phone: d.phone ? d.phone.slice(0, 2) + ' ••• ' + d.phone.slice(-2) : null, via: d.via || (d.viaApp ? 'app' : 'sms'), len: d.len || 0, seen: d.seen || null, tagged: d.tagged || 0, skipped: d.skipped || [], pinned: d.pinned || null, live: this.live(), error: d.error || null }; }
+76: 
+77:   /* Всё, что программа пишет человеку, — на его языке */
+78:   own(fn) { return speakTo(this.env, this.d?.uid || 0, fn); }
+79:   async fetch(req) {
+80:     const b = await req.json();
+81:     /* Команды идут строго по очереди */
+82:     const run = () =&gt; speakTo(this.env, b.uid, async () =&gt; {
+83:       await this.open(); this.d.uid = b.uid;
+84:       try {
+85:         const r = b.op === 'status' ? null : b.op === 'shield' ? { ...(b.do === 'view' ? null : await this.using(() =&gt; Shield.op(this, b))), shield: await Shield.view(this) } : b.op === 'year' ? await this.opYear(b) : b.op === 'yearpic' ? { pic: (await this.unseal(b.k === 'c' ? 'cpics' : 'ypics'))?.[b.i] || null } : b.op === 'wake' ? await this.opWake() : b.op === 'phone' ? await this.opPhone(b) : await this.using(() =&gt; this[{ close: 'opClose', qr: 'opQr', resend: 'opResend', start: 'opStart', code: 'opCode', password: 'opPassword', sync: 'opSync', add: 'opAdd', restyle: 'opRestyle', wake: 'opWake', name: 'opName', logout: 'opLogout', pin: 'opPin', bio: 'opBio', folder: 'opFolder', greet: 'opGreet', ungreet: 'opUngreet', poke: 'opPoke', soul: 'opSoul', calls: 'opCalls' }[b.op]](b));
+86:         return Response.json({ ...this.view(), ...r });
+87:       } catch (e) { console.warn('userbot', b.op, e?.errorMessage || e?.message); return Response.json({ ...this.view(), fail: human(e) }); }
+88:     });
+89:     if (['name', 'status', 'wake', 'phone', 'year', 'yearpic'].includes(b.op) || b.op === 'shield' &amp;&amp; b.do === 'view') return run();
+90:     const p = (this.q || Promise.resolve()).then(run); this.q = p.catch(() =&gt; {}); return p;
+91:   }
+92: 
+93:   async client() {
+94:     if (this.c?.connected) return this.c;
+95:     if (this.opening) return this.opening;
+96:     return this.opening = (async () =&gt; {
+97:       const L = this.lib ||= await this.load();
+98:       try { this.c?.destroy?.().catch(() =&gt; {}); } catch {}
+99:       const c = new L.TelegramClient(new L.StringSession(this.d.session || ''), this.d.apiId, this.d.apiHash, { networkSocket: L.Socket, useWSS: false, connectionRetries: 3, requestRetries: 3, timeout: 15, autoReconnect: true, floodSleepThreshold: 20, deviceModel: 'Seriychik', systemVersion: 'Cloudflare', appVersion: '1.0', langCode: 'ru', systemLangCode: 'ru', baseLogger: L.logger });
+100:       guard(c, n =&gt; { console.warn('userbot guard', n); this.tick('guard:' + n); }, id =&gt; this.peers.has(id) || !!this.yearIds?.has(id) || !!this.closeIds?.has(id), h =&gt; h !== '0' &amp;&amp; h === this.kicking, (id, text) =&gt; !!this.poking &amp;&amp; this.poking.peer === id &amp;&amp; this.poking.text === text &amp;&amp; (this.peers.has(id) || !!this.souling &amp;&amp; this.souling === id), id =&gt; !!this.souling &amp;&amp; (!id || this.souling === id), () =&gt; !!this.d.calls &amp;&amp; !!this.phone, id =&gt; !!this.d.calls &amp;&amp; !!this.dialing &amp;&amp; this.dialing === id);
+101:       if (!await c.connect()) throw new Error($t('Нет соединения с Telegram'));
+102:       this.c = c;
+103:       if (this.d.stage === 'on' &amp;&amp; this.live()) { c.addEventHandler(e =&gt; { if (e?.className === 'UpdateNewAuthorization') this.own(() =&gt; Shield.check(this, c, true)).catch(x =&gt; console.warn('shield', x?.message)); }); c.addEventHandler(e =&gt; this.own(() =&gt; this.onMessage(e.message)).catch(x =&gt; console.warn('userbot msg', x?.message)), new L.NewMessage({})); await c.getMe(); }
+104:       else if (this.d.stage === 'on' &amp;&amp; this.d.calls) { c.addEventHandler(e =&gt; { this.pq = (this.pq || Promise.resolve()).then(() =&gt; this.onPhone(e)).catch(x =&gt; console.warn('phone', x?.errorMessage || x?.message)); }); await c.getMe(); }
+105:       return c;
+106:     })().finally(() =&gt; { this.opening = null; });
+107:   }
+108:   async drop() { const c = this.c; this.c = null; try { await c?.destroy(); } catch {} }
+109: 
+110:   /* ---- вход ---- */
+111:   /* Сколько раз в час можно начинать вход */
+112:   async gate(uid, k, max) {
+113:     if (this.live()) return null; const n = (await this.env.DB.prepare('SELECT COUNT(*) n FROM users WHERE ub_on=1').first()).n; if (n &gt;= Number(this.env.UB_LIMIT || 100)) return $t('Все места заняты. Попробуйте позже.');
+114:     const h = Math.floor(Date.now() / 36e5); for (let i = 0; i &lt; max; i++) if (await once(this.env, uid, `${k}:${h}:${i}`)) return null; return k === 'login' ? $t('Слишком много попыток. Попробуйте через час или войдите по QR-коду.') : $t('Слишком много попыток. Попробуйте через час.');
+115:   }
+116:   /* Счётчики без имён и номеров: каким путём Telegram отправил код и дошёл ли человек до конца */
+117:   async tick(k) { await this.env.DB.prepare('INSERT INTO meta(k,v) VALUES(?1,1) ON CONFLICT(k) DO UPDATE SET v=CAST(v AS INTEGER)+1').bind('ub:' + k).run().catch(() =&gt; {}); }
+118:   /* Код не пришёл: просим следующий способ, если Telegram его предложил, иначе запрашиваем заново */
+119:   async opResend(b) {
+120:     if (this.d.stage !== 'code') return { fail: $t('Начните вход заново.') }; const left = 60 - Math.floor((Date.now() - (this.d.sent || 0)) / 1000); if (left &gt; 0) return { fail: $t`Подождите ещё ${left} с. Код может прийти с задержкой.` };
+121:     const no = await this.gate(b.uid, 'resend', 4); if (no) return { fail: no }; const c = await this.client(), { Api } = this.lib; await this.tick('resend');
+122:     const r = await c.invoke(this.d.next ? new Api.auth.ResendCode({ phoneNumber: this.d.phone, phoneCodeHash: this.d.hash }) : new Api.auth.SendCode({ phoneNumber: this.d.phone, apiId: this.d.apiId, apiHash: this.d.apiHash, settings: new Api.CodeSettings({}) }));
+123:     if (!r.phoneCodeHash) return { fail: ERR.SEND_CODE_UNAVAILABLE }; await this.sent(c, r); return { again: true };
+124:   }
+125:   async sent(c, r) {
+126:     const via = viaOf(r.type), next = r.nextType ? viaOf({ className: r.nextType.className.replace('CodeType', 'SentCodeType') }) : null; await this.tick(`sent:${via}:${next || $t('нет')}`);
+127:     Object.assign(this.d, { stage: 'code', hash: r.phoneCodeHash, via, next, sent: Date.now(), len: Number(r.type?.length) || 0, session: c.session.save() }); await this.save(); await this.st.setAlarm(Date.now() + 15 * 6e4);
+128:   }
+129:   /* Вход по QR-коду: кода не нужно, человек подтверждает вход в самом Telegram. Приложение спрашивает раз в 3 секунды */
+130:   async opQr(b) {
+131:     if (this.d.stage === 'on' || (this.d.stage === 'password' &amp;&amp; !b.fresh)) return;
+132:     const pin = b.pin === true;
+133:     if (!this.qr) {
+134:       const api = await getApi(this.env); if (!api) return { fail: $t('Вход пока не открыт: владелец ещё не настроил его.') }; const no = await this.gate(b.uid, 'qr', 10); if (no) return { fail: no };
+135:       await this.drop(); this.d = { uid: b.uid, stage: 'none', apiId: api.apiId, apiHash: api.apiHash, byQr: true, pin }; const c = await this.client(), q = this.qr = { exp: 0 }; await this.tick('qr'); c.addEventHandler(u =&gt; { if (u?.className === 'UpdateLoginToken') q.hit = true; });
+136:     }
+137:     await this.st.setAlarm(Date.now() + 9e4); const q = this.qr;
+138:     if (q.hit || q.exp &lt; Date.now() + 3000) {
+139:       q.hit = false; const { Api } = this.lib; let r;
+140:       try {
+141:         const c = await this.client(); r = await c.invoke(new Api.auth.ExportLoginToken({ apiId: this.d.apiId, apiHash: this.d.apiHash, exceptIds: [] }));
+142:         if (r.className === 'auth.LoginTokenMigrateTo') { await c._switchDC(r.dcId); r = await c.invoke(new Api.auth.ImportLoginToken({ token: r.token })); }
+143:       } catch (e) {
+144:         if (e?.errorMessage === 'SESSION_PASSWORD_NEEDED') { this.qr = null; this.d.stage = 'password'; this.d.session = this.c.session.save(); await this.save(); await this.st.setAlarm(Date.now() + 15 * 6e4); return; }
+145:         this.qr = null; throw e;
+146:       }
+147:       if (r.className === 'auth.LoginTokenSuccess') { this.qr = null; return this.signedIn(); }
+148:       q.url = 'tg://login?token=' + b64(new Uint8Array(r.token)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); q.exp = r.expires * 1000;
+149:     }
+150:     return { stage: 'qr', url: q.url };
+151:   }
+152:   async opStart(b) {
+153:     if (this.d.stage === 'on') return;
+154:     const phone = '+' + String(b.phone || '').replace(/\D/g, ''), own = this.live() &amp;&amp; b.api_id;
+155:     const api = own ? { apiId: Number(b.api_id), apiHash: String(b.api_hash || '').trim() } : await getApi(this.env);
+156:     if (!api) return { fail: $t('Вход пока не открыт: владелец ещё не настроил его.') };
+157:     const { apiId, apiHash } = api;
+158:     if (!Number.isInteger(apiId) || apiId &lt;= 0 || !/^[a-f0-9]{32}$/i.test(apiHash)) return { fail: ERR.API_ID_INVALID };
+159:     if (phone.length &lt; 9) return { fail: ERR.PHONE_NUMBER_INVALID };
+160:     const no = await this.gate(b.uid, 'login', 3); if (no) return { fail: no }; this.qr = null;
+161:     await this.drop(); this.d = { uid: b.uid, stage: 'none', apiId, apiHash, phone, pin: b.pin === true };
+162:     const c = await this.client(), { Api } = this.lib, ask = () =&gt; c.invoke(new Api.auth.SendCode({ phoneNumber: phone, apiId, apiHash, settings: new Api.CodeSettings({}) }));
+163:     const r = await ask().catch(e =&gt; { if (e?.errorMessage === 'AUTH_RESTART') return ask(); throw e; });
+164:     if (!r.phoneCodeHash) return { fail: $t('Telegram не прислал код. Попробуйте позже.') };
+165:     if (own) await saveApi(this.env, { apiId, apiHash }); /* Telegram принял ключи — открываем вход всем */
+166:     if (viaOf(r.type) === 'setup') { await this.tick('sent:setup'); return { fail: $t('Telegram просит сначала добавить почту для входа и код не отправил. Войдите по QR-коду.') }; }
+167:     /* Длину кода Telegram сообщает сам: бывает 5 и 6 цифр */
+168:     await this.sent(c, r);
+169:   }
+170:   async opCode(b) {
+171:     if (this.d.stage !== 'code') return { fail: $t('Начните вход заново.') };
+172:     const c = await this.client(), { Api } = this.lib;
+173:     try {
+174:       const r = await c.invoke(new Api.auth.SignIn({ phoneNumber: this.d.phone, phoneCodeHash: this.d.hash, phoneCode: String(b.code || '').replace(/\D/g, '') }));
+175:       if (!r.user) return { fail: ERR.PHONE_NUMBER_UNOCCUPIED };
+176:     } catch (e) { if (e?.errorMessage !== 'SESSION_PASSWORD_NEEDED') throw e; this.d.stage = 'password'; this.d.session = c.session.save(); await this.save(); return; }
+177:     return this.signedIn();
+178:   }
+179:   async opPassword(b) {
+180:     if (this.d.stage !== 'password') return { fail: $t('Начните вход заново.') };
+181:     const c = await this.client(), { Api, computeCheck } = this.lib;
+182:     await c.invoke(new Api.auth.CheckPassword({ password: await computeCheck(await c.invoke(new Api.account.GetPassword()), String(b.password || '')) }));
+183:     return this.signedIn();
+184:   }
+185:   async signedIn() {
+186:     const c = this.c, { Api } = this.lib, me = await c.getMe();
+187:     if (Number(me.id) !== this.d.uid) { await c.invoke(new Api.auth.LogOut()).catch(() =&gt; {}); await this.wipe(); await this.tick($t('чужой')); const own = (await E.getUser(this.env, this.d.uid))?.first_name; return { fail: $t`Это другой аккаунт. Вход подтвердил «${String(me.firstName || $t('без имени')).slice(0, 40)}», а нужен «${own || $t('тот, из которого открыли бота')}». Ничего не подключено, лишний вход закрыт.` }; }
+188:     await this.tick('ok:' + (this.d.byQr ? 'qr' : this.d.via || $t('код'))); this.d = { uid: this.d.uid, stage: 'on', apiId: this.d.apiId, apiHash: this.d.apiHash, phone: this.d.phone, session: c.session.save(), seen: Date.now(), ...(this.d.pin &amp;&amp; { pin: true }) }; await this.save();
+189:     await this.env.DB.prepare('UPDATE users SET ub_on=1 WHERE id=?').bind(this.d.uid).run();
+190:     await this.drop(); this.lastSync = 0; await this.st.setAlarm(Date.now() + 500);
+191:   }
+192:   async wipe(error) { this.qr = null; await this.drop(); this.y = null; const uid = this.d.uid; this.d = { uid, stage: 'none', error }; await this.st.deleteAll(); await this.st.deleteAlarm(); await this.env.DB.prepare('UPDATE users SET ub_on=0 WHERE id=?').bind(uid).run(); }
+193:   async opLogout(b) {
+194:     /* force ставит только сервер, когда владелец закрывает доступ */
+195:     if (!b?.force &amp;&amp; this.d.stage === 'on' &amp;&amp; this.d.sh?.on) return { fail: $t('Сначала выключите защиту аккаунта: Профиль, «Защита аккаунта». Понадобится ваш код защиты.') };
+196:     if (this.d.stage === 'on') try { const c = await this.client(); await this.tagAll(c, true); await this.extras(c, true); const m = await E.getUser(this.env, this.d.uid); if (m?.show_name &amp;&amp; !await E.bizOf(this.env, this.d.uid)) { await this.opName({ tag: '' }); await this.env.DB.prepare('UPDATE users SET show_name=0, name_tag=NULL WHERE id=?').bind(this.d.uid).run(); } await c.invoke(new this.lib.Api.auth.LogOut()); } catch (e) { console.warn('userbot logout', e?.message); }
+197:     await this.wipe();
+198:   }
+199: 
+200:   /* ---- работа ---- */
+201:   async alarm() { await this.open(); return this.own(() =&gt; this.beat()); }
+202:   async beat() {
+203:     if (this.qr) { this.qr = null; await this.drop(); }
+204:     if (this.d.stage !== 'on') { if (this.d.stage !== 'none') await this.wipe(); return; } /* незаконченный вход стираем через 15 минут */
+205:     await this.st.setAlarm(Date.now() + (this.stay() ? BEAT : this.d.sh?.on ? Shield.CHECK : VISIT + Math.random() * 6e4));
+206:     await this.shareApi(); await this.note('старт');
+207:     let t; const stop = new Promise((_, no) =&gt; { t = setTimeout(() =&gt; no(new Error($t('Проверка зависла'))), 4 * 6e4); });
+208:     await this.using(() =&gt; Promise.race([this.work(), stop])).catch(async e =&gt; { await this.note('сбой: ' + e.message); await this.drop(); }).finally(() =&gt; clearTimeout(t));
+209:   }
+210:   /* Служебная отметка о ходе проверки: без имён, номеров и ключей */
+211:   async note(s) { if (this.live()) await this.env.DB.prepare("INSERT INTO meta(k,v) VALUES('ubnote',?1) ON CONFLICT(k) DO UPDATE SET v=?1").bind(new Date().toISOString() + ' ' + s.slice(0, 200)).run(); }
+212:   async report(s) { if (this.live()) await this.env.DB.prepare("INSERT INTO meta(k,v) VALUES('ubsync',?1) ON CONFLICT(k) DO UPDATE SET v=?1").bind(new Date().toISOString() + ' ' + s).run(); }
+213:   async shareApi() { if (this.live() &amp;&amp; this.d.apiId &amp;&amp; !await getApi(this.env)) await saveApi(this.env, { apiId: this.d.apiId, apiHash: this.d.apiHash }); }
+214:   /* Планировщик будит тех, кто давно не проверялся */
+215:   async opWake() { if (this.d.stage === 'on') { const a = await this.st.getAlarm(); if (!a || a &lt; Date.now() - 6e4) await this.st.setAlarm(Date.now() + 500); await this.shareApi(); await this.note('разбужен, будильник ' + (a ? Math.round((a - Date.now()) / 1000) + ' с' : 'не стоял')); } }
+216:   async work() {
+217:     try {
+218:       const c = await this.client(); await Shield.check(this, c);
+219:       /* При включённой защите заходим чаще, но сообщения смотрим как у всех: раз в 15 минут */
+220:       if (this.d.sh?.on &amp;&amp; !this.live() &amp;&amp; !this.full &amp;&amp; Date.now() - (this.d.seen || 0) &lt; VISIT - 3e4 &amp;&amp; !(this.y ??= await this.unseal('year') || {}).job) return; this.full = false;
+221:       await this.note('связь есть, v2'); await this.loadPeers(); if (this.d.quiet !== 'ok' &amp;&amp; (this.d.quiet | 0) &lt; 5) await this.quietSelf(c); if (this.d.pin) { delete this.d.pin; await this.save(); await this.pinBot(c); } if (await this.yearRun(c)) return;
+222:       if (!this.stay() || Date.now() - this.lastSync &gt; SYNC) { this.lastSync = Date.now(); await this.warm(c); await this.count(c); await this.totals(c); await this.note('сообщения проверены'); await this.tagAll(c); await this.extras(c); await this.env.DB.prepare('UPDATE users SET ub_seen=? WHERE id=?').bind(Date.now(), this.d.uid).run(); await this.report('имён ' + this.d.tagged + (this.miss ? ', счётчик: ' + this.miss : '')); this.miss = null; this.d.seen = Date.now(); delete this.d.error; this.d.session = c.session.save(); await this.save(); }
+223:     } catch (e) {
+224:       const m = String(e?.errorMessage || e?.message);
+225:       console.warn('userbot alarm', m); await this.note('ошибка: ' + m);
+226:       if (DEAD.test(m)) { const uid = this.d.uid, told = await Shield.died(this); await this.wipe($t('Telegram завершил сеанс. Войдите заново.')); if (!told) await say(this.env, uid, () =&gt; [$t('Огонёк у имён друзей выключился: Telegram завершил сеанс. Включить снова можно в профиле.')]); }
+227:       else { this.d.error = human(e); await this.drop(); this.lastSync = Date.now() - SYNC + 2 * 6e4; }
+228:     }
+229:   }
+230:   /* ---- итоги года: считаем порциями в фоне, место сохраняем, чтобы продолжить после перерыва ---- */
+231:   async opYear(b) {
+232:     this.y ??= await this.unseal('year') || {}; const y = Y.season(); this.asked = Date.now(); if (this.d.stage !== 'on') return { year: { state: 'none' } };
+233:     if (b.go &amp;&amp; y &amp;&amp; !this.y.job &amp;&amp; !(this.y.data?.year === y &amp;&amp; Date.now() - this.y.data.ts &lt; 36e5)) { this.y = { data: this.y.data, job: { y, tz: b.tz, i: 0, cur: 0, st: Y.blank() } }; await this.seal('year', this.y); await this.st.setAlarm(Date.now() + 100); }
+234:     const j = this.y.job, pct = !j ? 100 : !j.q ? 2 : Math.min(99, Math.round((j.i + (j.part || 0)) / j.q.length * 96) + 3);
+235:     /* Работа встала из-за перезапуска: будим */
+236:     if (j) { const a = await this.st.getAlarm(); if (!this.yearing &amp;&amp; (!a || a &gt; Date.now() + 9e4)) await this.st.setAlarm(Date.now() + 100); }
+237:     const { top, ...d } = this.y.data || {}; return { year: { state: j ? 'run' : this.y.data?.year === y ? 'done' : 'none', pct, wait: j?.wait &gt; Date.now(), error: this.y.error || null, ...(top &amp;&amp; this.y.data.year === y &amp;&amp; { data: { ...d, top: top.map(({ id, ...t }) =&gt; t) } }) } };
+238:   }
+239:   /* true — ещё не закончили, обычную проверку откладываем */
+240:   async yearRun(c) {
+241:     this.y ??= await this.unseal('year') || {}; const j = this.y.job; if (!j) return false; if (j.wait &gt; Date.now()) { await this.st.setAlarm(j.wait + 500); return true; }
+242:     const { Api } = this.lib, from = Y.start(j.y), span = Math.max(1, Date.now() / 864e5 - from); this.yearing = true; let n = 0;
+243:     try {
+244:       if (!j.q) { j.q = await Y.people(c, Api, this.d.uid, this.peers.keys()); await this.note('итоги: чатов ' + j.q.length); await this.seal('year', this.y); }
+245:       this.yearIds = new Set(j.q.map(x =&gt; x.id)); /* замок открывает эти чаты, пока идёт подсчёт */
+246:       while (j.i &lt; j.q.length &amp;&amp; n &lt; Y.STEP) {
+247:         const x = j.q[j.i]; let l; n++;
+248:         try { l = await c.getMessages(Y.peerOf(Api, x), { limit: 100, offsetId: j.cur }); } catch (e) { const m = String(e?.errorMessage || e?.message); if (DEAD.test(m) || /FLOOD|connect|timeout|соедин/i.test(m)) throw e; l = []; }
+249:         let more = l.length &gt; 0; for (const m of l) if (m.date &amp;&amp; !Y.add(j.st, x, m, j.y, j.tz)) { more = false; break; }
+250:         const last = l[l.length - 1]; if (more &amp;&amp; (!last.id || last.id === j.cur)) more = false;
+251:         if (more &amp;&amp; x.n &gt;= Y.PER_CHAT) { more = false; const e = await Y.exact(c, Api, x, j.y); if (e) x.n = e; else x.plus = true; }
+252:         if (more) { j.cur = last.id; j.part = Math.min(.95, (Date.now() / 1000 - (last.date || 0)) / 86400 / span); } else { j.i++; j.cur = 0; j.part = 0; }
+253:         if (n % 8 === 0) await this.seal('year', this.y); await sleep(this.pause / 6);
+254:       }
+255:       if (j.i &lt; j.q.length) { await this.seal('year', this.y); await this.note(`итоги: чат ${j.i + 1} из ${j.q.length}`); await this.st.setAlarm(Date.now() + 300); return true; }
+256:       const data = Y.finish(j.y, j.st, j.q); await this.yearPics(c, data.top.map(t =&gt; j.q.find(x =&gt; x.id === t.id)));
+257:       this.y = { data }; await this.seal('year', this.y); await this.note('итоги готовы, чатов ' + data.chats); await YearUse.done(this.env, this.d.uid, j.y).catch(e =&gt; console.warn('yearuse', e.message));
+258:       /* Пишем, только если человек закрыл приложение и сам не увидит */
+259:       if (data.n &amp;&amp; Date.now() - (this.asked || 0) &gt; 9e3) await say(this.env, this.d.uid, yearDone(j.y, appUrl(await botInfo(this.env), 'ry_' + await E.slugOf(this.env, await E.getUser(this.env, this.d.uid))))).catch(() =&gt; {});
+260:       return false;
+261:     } catch (e) {
+262:       const m = String(e?.errorMessage || e?.message); if (DEAD.test(m)) throw e;
+263:       await this.note('итоги, сбой: ' + m);
+264:       if ((j.fail = (j.fail || 0) + 1) &gt; 8) { this.y = { data: this.y.data, error: $t('Telegram не отдал историю. Попробуйте позже.') }; await this.seal('year', this.y); return false; }
+265:       j.wait = Date.now() + Math.min(600, Math.max(8, Number(e?.seconds) + 2 || 8)) * 1000; await this.seal('year', this.y); await this.drop(); await this.st.setAlarm(j.wait + 500); return true;
+266:     } finally { this.yearing = false; this.yearIds = null; }
+267:   }
+268:   async yearPics(c, l, key = 'ypics') {
+269:     const out = []; for (const x of l) { let t; try { const b = await Promise.race([c.downloadProfilePhoto(key === 'cpics' ? x : await c.getEntity(Y.peerOf(this.lib.Api, x)), { isBig: key !== 'cpics' }), new Promise(r =&gt; { t = setTimeout(r, 12e3); })]); out.push(b?.length &gt; 200 &amp;&amp; b.length &lt; 25e4 ? b64(b) : null); } catch { out.push(null); } finally { clearTimeout(t); } }
+270:     await this.seal(key, out);
+271:   }
+272:   /* Список близких считаем раз в полдня. Лежит зашифрованным, видит его только сам человек */
+273:   async opClose(b) {
+274:     if (this.d.stage !== 'on') return { close: null }; let r = await this.unseal('close');
+275:     if (!r || Date.now() - r.ts &gt; 432e5) { const c = await this.client(), l = await Y.close(c, this.lib.Api, this.d.uid, b.tz, this.pause / 20, ids =&gt; { this.closeIds = new Set(ids); }).finally(() =&gt; { this.closeIds = null; }); r = { ts: Date.now(), l }; await this.yearPics(c, await Promise.all(l.map(x =&gt; c.getEntity(x.id).catch(() =&gt; null))), 'cpics'); await this.seal('close', r); }
+276:     await this.loadPeers(); return { close: { ts: r.ts, l: r.l.map(({ id, ...x }, i) =&gt; ({ i, ...x, has: this.peers.has(id) })).filter(x =&gt; !x.has).slice(0, 5) } };
+277:   }
+278:   /* В «Устройствах» у нашего сеанса выключаем приём звонков и секретных чатов: Серийчику они не нужны.
+279:      hash 0 — только этот самый сеанс, другие устройства человека не трогаем. Не вышло — ещё до четырёх раз */
+280:   async quietSelf(c) {
+281:     const { Api } = this.lib;
+282:     try {
+283:       await c.invoke(new Api.account.ChangeAuthorizationSettings({ hash: 0, encryptedRequestsDisabled: true, callRequestsDisabled: !this.d.calls }));
+284:       const me = (await c.invoke(new Api.account.GetAuthorizations())).authorizations.find(a =&gt; a.current);
+285:       if (!!me?.callRequestsDisabled === !!this.d.calls || !me?.encryptedRequestsDisabled) throw new Error($t('не применилось')); this.d.quiet = 'ok';
+286:     } catch (e) { const m = String(e?.errorMessage || e?.message); if (DEAD.test(m)) throw e; console.warn('userbot quiet', m); this.d.quiet = (this.d.quiet | 0) + 1; await this.tick('quiet:' + m.slice(0, 40)); }
+287:     if (this.d.quiet === 'ok') await this.tick('quiet:ok'); await this.save();
+288:   }
+289:   /* Закрепляет чат с ботом вверху списка. Только если человек оставил переключатель при входе или сам нажал кнопку.
+290:      Чужие закрепления не трогаем: кончились места — так и говорим */
+291:   async pinBot(c) {
+292:     const { Api } = this.lib;
+293:     try {
+294:       const bot = JSON.parse((await this.env.DB.prepare("SELECT v FROM meta WHERE k='bot'").first())?.v || '{}').username; if (!bot) throw new Error($t('нет имени бота'));
+295:       await c.invoke(new Api.messages.ToggleDialogPin({ pinned: true, peer: new Api.InputDialogPeer({ peer: await c.getInputEntity(bot) }) })); this.d.pinned = 'ok';
+296:     } catch (e) { const m = String(e?.errorMessage || e?.message); if (DEAD.test(m)) throw e; console.warn('userbot pin', m); this.d.pinned = m === 'PINNED_DIALOGS_TOO_MUCH' ? 'full' : 'fail'; }
+297:     await this.tick('pin:' + this.d.pinned); await this.save();
+298:   }
+299:   /* ---- папка, описание, поздравление ---- */
+300:   async extras(c, off) {
+301:     const me = await E.getUser(this.env, this.d.uid);
+302:     for (const f of [() =&gt; this.folderSync(c, !off &amp;&amp; !!me?.folder), () =&gt; this.bioSync(c, off)]) try { await f(); } catch (e) { const m = String(e?.errorMessage || e?.message); if (DEAD.test(m)) throw e; console.warn('userbot extras', m); }
+303:     if (off) await this.env.DB.batch(['UPDATE users SET folder=0, greet_at=NULL, greet_n=0 WHERE id=?', 'DELETE FROM bios WHERE uid=?'].map(s =&gt; this.env.DB.prepare(s).bind(this.d.uid)));
+304:   }
+305:   lit() { return [...this.peers].filter(([, f]) =&gt; f.streak &gt; 0 &amp;&amp; f.last_day &gt;= E.local(Date.now(), f.tz).day - 2); }
+306:   /* Папка «Огоньки»: наши в ней только друзья с живой серией. Чаты, которые человек добавил сам, не трогаем.
+307:      Удалил папку в Telegram — не создаём заново, а выключаем */
+308:   async folderSync(c, on, fresh) {
+309:     const d = this.d, { Api } = this.lib; if (!on &amp;&amp; !d.folder) return; await this.loadPeers();
+310:     const ids = on ? this.lit().map(([id]) =&gt; id).sort((x, y) =&gt; x - y) : [], sig = ids.join(); if (on &amp;&amp; !fresh &amp;&amp; d.folder?.sig === sig) return;
+311:     const r = await c.invoke(new Api.messages.GetDialogFilters()), all = (r.filters || r || []); let cur = d.folder &amp;&amp; all.find(x =&gt; x.id === d.folder.id &amp;&amp; x.className === 'DialogFilter');
+312:     /* После повторного входа узнаём свою прежнюю папку, чтобы не завести вторую */
+313:     if (!cur &amp;&amp; !d.folder &amp;&amp; on) { cur = all.find(x =&gt; x.className === 'DialogFilter' &amp;&amp; /^(Огоньки|Flames|Flammen|Flammes) 🔥$/.test(x.title?.text ?? x.title)); if (cur) d.folder = { id: cur.id, mine: ids }; }
+314:     if (d.folder &amp;&amp; !cur) { d.folder = null; if (!fresh) { if (on) await this.env.DB.prepare('UPDATE users SET folder=0 WHERE id=?').bind(d.uid).run(); await this.save(); return; } }
+315:     const pid = p =&gt; Number(p.userId || 0), mine = new Set(d.folder?.mine || []), foreign = p =&gt; !mine.has(pid(p));
+316:     const rest = cur ? cur.includePeers.filter(foreign) : [], pins = cur ? cur.pinnedPeers.filter(p =&gt; foreign(p) || ids.includes(pid(p))) : [], have = new Set([...rest, ...pins].map(pid)), add = [], got = [];
+317:     for (const id of ids) { if (have.has(id)) { if (mine.has(id)) got.push(id); continue; } try { add.push(await c.getInputEntity(id)); got.push(id); } catch (e) { console.warn('userbot folder', e?.message); } }
+318:     const id = cur ? cur.id : [...Array(254)].map((_, i) =&gt; i + 2).find(i =&gt; !all.some(x =&gt; x.id === i));
+319:     if (!rest.length &amp;&amp; !pins.length &amp;&amp; !add.length) { if (cur) await c.invoke(new Api.messages.UpdateDialogFilter({ id })); d.folder = null; await this.save(); return { empty: true }; }
+320:     const f = cur || new Api.DialogFilter({ id, title: new Api.TextWithEntities({ text: $t('Огоньки 🔥'), entities: [] }), pinnedPeers: [], includePeers: [], excludePeers: [] }); f.includePeers = [...rest, ...add]; f.pinnedPeers = pins;
+321:     await c.invoke(new Api.messages.UpdateDialogFilter({ id, filter: f })); d.folder = on ? { id, sig, mine: got } : null; await this.save();
+322:   }
+323:   async opFolder(b) {
+324:     if (this.d.stage !== 'on') return { fail: $t('Сначала войдите.') }; const c = await this.client(), on = !!(await E.getUser(this.env, this.d.uid))?.folder; await this.warm(c);
+325:     try { return await this.folderSync(c, on, b.fresh); } catch (e) { const m = String(e?.errorMessage || e?.message); if (/TOO_MUCH|TOO_MANY/.test(m)) return { fail: $t('В Telegram закончились места для папок. Удалите одну и попробуйте ещё раз.') }; throw e; }
+326:   }
+327:   /* Огонёк в описании: меняем только свой кусок. Убрал его человек руками — считаем, что выключил */
+328:   async bioSync(c, off) {
+329:     const d = this.d, { Api } = this.lib, r = off ? null : await this.env.DB.prepare("SELECT b.label, b.ts, f.streak, f.last_day, f.tz FROM bios b JOIN flames f ON f.id=b.flame AND f.status='active' WHERE b.uid=? AND b.ok=1").bind(d.uid).first();
+330:     const line = r &amp;&amp; r.streak &gt; 0 &amp;&amp; r.last_day &gt;= E.local(Date.now(), r.tz).day - 2 ? bioLine(r.streak, r.label) : '', old = d.bio || ''; if (line === old) return;
+331:     const about = (await c.invoke(new Api.users.GetFullUser({ id: 'me' }))).fullUser?.about || '';
+332:     if (old &amp;&amp; !about.includes(old)) { d.bio = null; if (r) await this.env.DB.prepare('DELETE FROM bios WHERE uid=? AND ts=?').bind(d.uid, r.ts).run(); await this.save(); return { gone: true }; }
+333:     const base = old ? about.replace(about.includes(' · ' + old) ? ' · ' + old : old, '').trim() : about.replace(/(^|\s*·\s*)🔥 \d+ (?:(?:день|дня|дней) с|days? with|Tage? mit|jours? avec) [^·]{1,24}$/u, '').trim(), next = line ? (base ? base + ' · ' : '') + line : base, max = (await c.getMe())?.premium ? 140 : 70;
+334:     const over = line ? next.length - max : 0; if (over &gt; 0) { if (old) { await c.invoke(new Api.account.UpdateProfile({ about: base })); d.bio = null; await this.save(); } return { over }; }
+335:     await c.invoke(new Api.account.UpdateProfile({ about: next })); d.bio = line || null; await this.save();
+336:   }
+337:   async opBio() {
+338:     if (this.d.stage !== 'on') return { fail: $t('Сначала войдите.') }; const r = await this.bioSync(await this.client());
+339:     if (r?.over) { await say(this.env, this.d.uid, $t`Огонёк не поместился в описание: сократите его на ${r.over} ${form(r.over, $t('символ'), $t('символа'), $t('символов'))}. Потом он встанет сам.`); } return {};
+340:   }
+341:   /* Поздравление кладём в «Отложенные» самого Telegram: он и отправит. Текст у себя не храним, только номера сообщений */
+342:   async opGreet(b) {
+343:     if (this.d.stage !== 'on') return { fail: $t('Сначала войдите.') }; if (this.d.greet?.at &gt; Date.now()) return { fail: $t('Поздравление уже запланировано. Сначала отмените его.') };
+344:     const c = await this.client(); await this.warm(c); const l = [], missed = []; let stop = null;
+345:     for (const x of b.list) {
+346:       try { const m = await c.sendMessage(await c.getInputEntity(x.peer), { message: b.text.replace(/\{(имя|name)\}/g, () =&gt; x.name), schedule: Math.floor(b.at / 1000), parseMode: false, linkPreview: false }); l.push([x.peer, m?.id || 0]); this.d.greet = { at: b.at, l }; await this.save(); }
+347:       catch (e) { if (DEAD.test(String(e?.errorMessage))) throw e; console.warn('userbot greet', e?.errorMessage || e?.message); missed.push(x.name); if (e?.seconds || /FLOOD/.test(String(e?.errorMessage))) { stop = human(e); break; } }
+348:       await sleep(this.pause / 6);
+349:     }
+350:     return l.length ? { sent: l.length, missed: missed.slice(0, 10) } : { fail: stop || $t('Не нашли чаты с этими друзьями. Напишите им и попробуйте ещё раз.') };
+351:   }
+352:   /* Кнопки «Написать другу» и «Напомнить другу»: одна готовая фраза одному другу с огоньком. Замок закрывается сразу после неё */
+353:   async opPoke(b) {
+354:     if (this.d.stage !== 'on') return { fail: $t('Сначала войдите.') }; await this.loadPeers(); if (!this.peers.has(b.peer)) return { fail: $t('Огонёк не найден или завершён.') };
+355:     const c = await this.client(); await this.warm(c); const to = await c.getInputEntity(b.peer); let m;
+356:     this.poking = { peer: b.peer, text: b.text }; try { m = await c.sendMessage(to, { message: b.text, parseMode: false, linkPreview: false }); } finally { this.poking = null; }
+357:     await this.mark(b.peer, true, m?.date || Math.floor(Date.now() / 1000)); return { poked: true };
+358:   }
+359:   /* Аккаунт Серийчика: «в сети», реакция на сообщение и «выбирает стикер». Зовёт только soul.js, замок открыт на один чат и на время этой команды */
+360:   async opSoul(b) {
+361:     if (this.d.stage !== 'on') return { fail: 'off' }; const s = JSON.parse((await this.env.DB.prepare("SELECT v FROM meta WHERE k='soul'").first())?.v || '{}'); if (!s.uid || s.uid !== this.d.uid || !(b.peer &gt; 0)) return { fail: 'not soul' };
+362:     const c = await this.client(), { Api } = this.lib; this.souling = b.peer;
+363:     try {
+364:       await c.invoke(new Api.account.UpdateStatus({ offline: false })); if (!b.react &amp;&amp; !b.pick &amp;&amp; !b.say) return { did: true };
+365:       let to; try { to = await c.getInputEntity(b.peer); } catch { await c.getDialogs({ limit: 40 }); to = await c.getInputEntity(b.peer); }
+366:       if (b.react) await c.invoke(new Api.messages.SendReaction({ peer: to, msgId: b.mid, reaction: [new Api.ReactionEmoji({ emoticon: b.react })] })).catch(e =&gt; { if (DEAD.test(String(e?.errorMessage))) throw e; console.warn('soul react', e?.errorMessage || e?.message); });
+367:       if (b.pick) await c.invoke(new Api.messages.SetTyping({ peer: to, action: new Api.SendMessageChooseStickerAction() })); 
+368:       /* Обещанное напоминание человеку, который сам писал Серийчику больше суток назад: одно сообщение, текст пришёл из soul.js */
+369:       if (b.say) { this.poking = { peer: b.peer, text: b.say }; const m = await c.sendMessage(to, { message: b.say, parseMode: false, linkPreview: false }); return { did: true, mid: m?.id || 0 }; } return { did: true };
+370:     } finally { this.souling = this.poking = null; }
+371:   }
+372:   /* ---- звонки: только аккаунт Серийчика ---- */
+373:   async mine() { const s = JSON.parse((await this.env.DB.prepare("SELECT v FROM meta WHERE k='soul'").first())?.v || '{}'); return !!s.uid &amp;&amp; s.uid === this.d.uid; }
+374:   /* При входе мы выключили звонки у своего сеанса. Здесь включаем обратно */
+375:   async opCalls(b) {
+376:     if (this.d.stage !== 'on' || !await this.mine()) return { fail: 'not soul' }; this.d.calls = b.on === true; await this.save(); await this.drop(); const c = await this.client();
+377:     await c.invoke(new this.lib.Api.account.ChangeAuthorizationSettings({ hash: bigInt(0), encryptedRequestsDisabled: true, callRequestsDisabled: !this.d.calls })); await this.st.setAlarm(Date.now() + 1000); return { calls: this.d.calls };
+378:   }
+379:   async onPhone(e) {
+380:     const n = e?.className; if (n !== 'UpdatePhoneCall' &amp;&amp; n !== 'UpdatePhoneCallSignalingData') return; const b = u =&gt; Buffer.from(u).toString('base64');
+381:     if (n === 'UpdatePhoneCallSignalingData') { if (this.phone &amp;&amp; String(e.phoneCallId) === this.phone.id) await line(this.env, { op: 'sig', id: this.phone.id, d: b(e.data) }); return; }
+382:     const p = e.phoneCall, id = String(p.id), { Api } = this.lib, c = this.c;
+383:     if (p.className === 'PhoneCallRequested') {
+384:       const from = Number(p.adminId); if (from === this.d.uid || !await this.mine() || !await welcome(this.env, from)) return; /* остальным просто идут гудки, как раньше */
+385:       if (this.phone &amp;&amp; Date.now() - this.phone.at &lt; 9e4) return; this.phone = { id, hash: String(p.accessHash), from, at: Date.now() };
+386:       const peer = new Api.InputPhoneCall({ id: p.id, accessHash: p.accessHash }); await c.invoke(new Api.phone.ReceivedCall({ peer }));
+387:       const dh = await c.invoke(new Api.messages.GetDhConfig({ version: 0, randomLength: 256 })), r = await line(this.env, { op: 'ring', id, uid: from, me: this.d.uid, init: { gah: b(p.gAHash), g: dh.g, p: b(dh.p), random: b(dh.random) } }); if (!r.ok) this.phone = null; return;
+388:     }
+389:     if (!this.phone || this.phone.id !== id) return;
+390:     if (p.className === 'PhoneCallAccepted') return this.phone.out &amp;&amp; line(this.env, { op: 'taken', id, gb: b(p.gB) });
+391:     if (p.className === 'PhoneCall' &amp;&amp; !this.phone.out) return line(this.env, { op: 'go', id, go: { ga: b(p.gAOrB), fp: String(p.keyFingerprint), ...this.route(p) } });
+392:     if (p.className === 'PhoneCallDiscarded') { this.phone = null; return line(this.env, { op: 'end', id }); }
+393:   }
+394:   route(p) { const b = u =&gt; Buffer.from(u).toString('base64'); if (p.accessHash) this.phone.hash = String(p.accessHash);
+395:       const servers = p.connections.map(s =&gt; s.className === 'PhoneConnectionWebrtc' ? { id: String(s.id), ip: s.ip, ip6: s.ipv6, port: s.port, user: s.username, pass: s.password, turn: !!s.turn, stun: !!s.stun } : { id: String(s.id), ip: s.ip, ip6: s.ipv6, port: s.port, turn: true, stun: false, tcp: !!s.tcp, tag: b(s.peerTag) });
+396:       return { servers, versions: p.protocol.libraryVersions, p2p: !!p.p2pAllowed, custom: p.customParameters?.data || null }; }
+397:   async opPhone(b) {
+398:     if (b.do === 'keys' || b.do === 'call') {
+399:       if (!this.d.calls || !await this.mine()) return { fail: 'not soul' }; if (this.phone &amp;&amp; Date.now() - this.phone.at &lt; 9e4) return { fail: 'BUSY' }; const c = await this.client(), { Api } = this.lib, to = Number(b.to);
+400:       if (b.do === 'keys') { this.phone = { id: '', at: Date.now() - 6e4 }; try { const dh = await c.invoke(new Api.messages.GetDhConfig({ version: 0, randomLength: 256 })), b6 = u =&gt; Buffer.from(u).toString('base64'); return { init: { g: dh.g, p: b6(dh.p), random: b6(dh.random) } }; } finally { this.phone = null; } }
+401:       if (!await welcome(this.env, to)) return { fail: 'SHUT' }; this.dialing = to;
+402:       try {
+403:         let p; try { p = await c.getInputEntity(to); } catch { await this.warm(c); p = await c.getInputEntity(to); }
+404:         const r = await c.invoke(new Api.phone.RequestCall({ userId: new Api.InputUser({ userId: p.userId, accessHash: p.accessHash }), randomId: Math.floor(Math.random() * 2 ** 31), gAHash: Buffer.from(b.gah, 'base64'), protocol: this.proto(b.protocol) })), q = r.phoneCall;
+405:         this.phone = { id: String(q.id), hash: String(q.accessHash), from: to, out: true, at: Date.now(), protocol: b.protocol }; return { id: this.phone.id };
+406:       } catch (e) { return { fail: String(e?.errorMessage || e?.message || e).slice(0, 120) }; } finally { this.dialing = null; }
+407:     }
+408:     const h = this.phone; if (!this.d.calls || !h || h.id !== b.id) return { fail: 'нет звонка' }; const c = await this.client(), { Api } = this.lib, peer = new Api.InputPhoneCall({ id: bigInt(h.id), accessHash: bigInt(h.hash) }), u = x =&gt; Buffer.from(x, 'base64');
+409:     if (b.do === 'sig') await c.invoke(new Api.phone.SendSignalingData({ peer, data: u(b.d) }));
+410:     if (b.do === 'accept') await c.invoke(new Api.phone.AcceptCall({ peer, gB: u(b.gb), protocol: this.proto(b.protocol) }));
+411:     if (b.do === 'confirm') { if (!h.out) return { fail: 'нет звонка' }; const r = await c.invoke(new Api.phone.ConfirmCall({ peer, gA: u(b.ga), keyFingerprint: bigInt(b.fp), protocol: this.proto(h.protocol) })); if (r.phoneCall?.className !== 'PhoneCall') return { fail: 'звонок уже закончился' }; return { go: this.route(r.phoneCall) }; }
+412:     if (b.do === 'hang') { try { await c.invoke(new Api.phone.DiscardCall({ peer, duration: b.sec | 0, reason: b.sec ? new Api.PhoneCallDiscardReasonHangup() : h.out ? new Api.PhoneCallDiscardReasonMissed() : new Api.PhoneCallDiscardReasonBusy(), connectionId: bigInt(0) })); } finally { this.phone = null; } }
+413:     return { did: true };
+414:   }
+415:   proto(q) { return new this.lib.Api.PhoneCallProtocol({ udpP2p: q.p2p, udpReflector: q.reflector, minLayer: q.min, maxLayer: q.max, libraryVersions: q.versions }); }
+416:   async opUngreet() {
+417:     if (this.d.stage !== 'on') return { fail: $t('Сначала войдите.') }; const g = this.d.greet; if (!g) return {}; const c = await this.client(), { Api } = this.lib, left = []; await this.warm(c);
+418:     if (g.at &gt; Date.now()) for (const [peer, id] of g.l) { try { if (!id) throw new Error($t('нет номера')); await c.invoke(new Api.messages.DeleteScheduledMessages({ peer: await c.getInputEntity(peer), id: [id] })); } catch (e) { const m = String(e?.errorMessage || e?.message); if (DEAD.test(m)) throw e; if (!/MESSAGE_ID_INVALID/.test(m)) left.push([peer, id]); } await sleep(this.pause / 10); }
+419:     this.d.greet = left.length ? { at: g.at, l: left } : null; await this.save(); if (left.length) return { fail: $t`Не удалось отменить: ${left.length}. Удалите их в Telegram: чат с другом, «Отложенные сообщения».` };
+420:   }
+421:   async opPin() {
+422:     if (this.d.stage !== 'on') return { fail: $t('Сначала войдите.') }; await this.pinBot(await this.client());
+423:     if (this.d.pinned !== 'ok') return { fail: this.d.pinned === 'full' ? $t('В Telegram закончились места для закреплённых чатов. Открепите один и попробуйте ещё раз.') : $t('Закрепить не получилось. Попробуйте позже.') };
+424:   }
+425:   async opSync() { if (this.d.stage !== 'on') return { fail: $t('Сначала войдите.') }; const c = await this.client(); await this.loadPeers(); await this.warm(c); await this.count(c); await this.totals(c); await this.tagAll(c); this.lastSync = this.d.seen = Date.now(); await this.save(); }
+426:   /* После входа библиотека ещё не знает чатов: без этого друзья не из контактов не находятся */
+427:   async warm(c) { if (this.warmed === c) return; try { await c.getDialogs({ limit: 200 }); this.warmed = c; } catch (e) { if (DEAD.test(String(e?.errorMessage))) throw e; } }
+428:   /* Друзей с огоньком добавляем в контакты только по просьбе человека: иначе Telegram не даёт подписать имя */
+429:   /* Новый вид огонька разойдётся по контактам сразу, не дожидаясь очередной проверки */
+430:   async opRestyle() { if (this.d.stage === 'on') { this.lastSync = 0; this.full = true; await this.st.setAlarm(Date.now() + 300); } }
+431:   async opAdd() {
+432:     if (this.d.stage !== 'on') return { fail: $t('Сначала войдите.') };
+433:     const c = await this.client(); await this.loadPeers(); await this.warm(c); const { Api } = this.lib, r = await c.invoke(new Api.contacts.GetContacts({ hash: bigInt.zero })), have = new Set((r.users || []).map(u =&gt; Number(u.id))); let n = 0;
+434:     for (const peer of this.peers.keys()) if (!have.has(peer) &amp;&amp; n &lt; 10) try { const u = await c.getEntity(peer); await c.invoke(new Api.contacts.AddContact({ id: u, firstName: u.firstName || $t('Друг'), lastName: u.lastName || '', phone: '', addPhonePrivacyException: false })); n++; await sleep(this.pause / 3); } catch (e) { console.warn('userbot add', e?.errorMessage || e?.message); }
+435:     await this.tagAll(c); await this.save(); if (!n) return { fail: $t('Не нашли чат с другом. Напишите ему и попробуйте ещё раз.') };
+436:   }
+437:   async loadPeers() {
+438:     const l = (await this.env.DB.prepare("SELECT * FROM flames WHERE (a=?1 OR b=?1) AND status='active'").bind(this.d.uid).all()).results;
+439:     this.peers = new Map(l.map(f =&gt; [E.other(f, this.d.uid), f])); if (this.seen.size &gt; 500) this.seen.clear();
+440:   }
+441:   /* Засчитывает только факт: кто и когда. Текст никуда не пишется */
+442:   async mark(peer, out, date) {
+443:     const f = this.peers.get(peer); if (!f) return;
+444:     const k = peer + (out ? '&gt;' : '&lt;') + E.local(date * 1000, f.tz).day; if (this.seen.has(k)) return;
+445:     const r = await E.mark(this.env, f, out ? this.d.uid : peer, date * 1000, 'userbot'); this.seen.add(k);
+446:     if (r.completed) { await this.loadPeers(); this.lastSync = Math.min(this.lastSync, Date.now() - SYNC + 5000); }
+447:   }
+448:   async onMessage(m) {
+449:     const peer = m.peerId?.userId &amp;&amp; Number(m.peerId.userId);
+450:     if (m.out &amp;&amp; peer &amp;&amp; parse(m.message)) await this.command(m, peer);
+451:     if (peer &amp;&amp; !m.offline &amp;&amp; !m.viaBusinessBotId) await this.mark(peer, !!m.out, m.date);
+452:   }
+453:   async command(m, peer) {
+454:     /* Если подключён и Business Mode, отвечает он: у него есть кнопки */
+455:     const b = await E.bizOf(this.env, this.d.uid); if (b &amp;&amp; JSON.parse(b.rights || '{}').can_reply) return;
+456:     if (!await claim(this.env, this.d.uid, peer, m.date, m.message)) return;
+457:     const r = await run(this.env, this.d.uid, peer, m.message, m.date);
+458:     if (r) await this.c.editMessage(m.peerId, { message: m.id, text: `${r.text}
+459: 
+460: ${r.label}: ${r.url}`, linkPreview: false, parseMode: false }); /* без разметки: имя друга не должно превратиться в ссылку */
+461:   }
+462:   /* Задания: считаем только вид сообщения. Помним последний номер, чтобы не посчитать дважды */
+463:   async tally(peer, f, l) {
+464:     const cur = this.d.cur ||= {}, last = cur[peer] || 0, today = E.local(Date.now(), f.tz).day, sum = { me: {}, peer: {} }, at = {};
+465:     for (const m of l) {
+466:       if (!m.date || m.id &lt;= last || m.offline || m.viaBusinessBotId || E.local(m.date * 1000, f.tz).day !== today) continue;
+467:       const w = m.out ? 'me' : 'peer', d = m.media?.document, a = d?.attributes || [], has = (n, t) =&gt; a.some(x =&gt; x.className === n &amp;&amp; (!t || t(x)));
+468:       const k = m.fwdFrom ? null : has('DocumentAttributeVideo', x =&gt; x.roundMessage) ? 'circle' : has('DocumentAttributeAudio') ? (has('DocumentAttributeAudio', x =&gt; x.voice) ? 'voice' : 'song') : m.media?.className === 'MessageMediaPhoto' ? 'photo' : null;
+469:       sum[w].msg = (sum[w].msg || 0) + 1; if (k) sum[w][k] = (sum[w][k] || 0) + 1;
+470:       const min = E.local(m.date * 1000, f.tz).min; if (min &gt;= 300 &amp;&amp; min &lt; 600) at[w] = m.date; /* для «Доброго утра» */
+471:     }
+472:     const top = Math.max(last, ...l.map(m =&gt; m.id || 0)); if (top &gt; last) { cur[peer] = top; await this.save(); }
+473:     for (const w of ['me', 'peer']) if (sum[w].msg) await act(this.env, f, w === 'me' ? this.d.uid : peer, sum[w], at[w] ? at[w] * 1000 : Date.now(), 'u' + this.d.uid);
+474:   }
+475:   /* Сколько всего сообщений в чате и когда было первое: Telegram отдаёт это сам, тексты не читаем */
+476:   async totals(c) {
+477:     for (const [peer, f] of this.peers) {
+478:       try {
+479:         const e = await c.getInputEntity(peer), l = await c.getMessages(e, { limit: 100 }); await this.tally(peer, f, l); let since = f.tg_since;
+480:         if (!since) since = ((await c.getMessages(e, { limit: 1, reverse: true }))[0]?.date || 0) * 1000 || null;
+481:         if (l.total &amp;&amp; (l.total !== f.tg_total || since !== f.tg_since)) await this.env.DB.prepare('UPDATE flames SET tg_total=?, tg_since=? WHERE id=?').bind(l.total, since, f.id).run();
+482:       } catch (x) { if (DEAD.test(String(x?.errorMessage))) throw x; this.miss = String(x?.errorMessage || x?.message).slice(0, 80); }
+483:       await sleep(this.pause / 6);
+484:     }
+485:   }
+486:   /* Подстраховка: добираем сегодняшние сообщения, если соединение прерывалось */
+487:   async count(c) {
+488:     for (const [peer, f] of this.peers) {
+489:       const today = E.local(Date.now(), f.tz).day; if (f.last_day &gt;= today) continue;
+490:       try { for (const m of [...await c.getMessages(await c.getInputEntity(peer), { limit: 100 })].reverse()) if (m.date &amp;&amp; !m.offline &amp;&amp; !m.viaBusinessBotId &amp;&amp; E.local(m.date * 1000, f.tz).day &gt;= today - 1 &amp;&amp; E.local(m.date * 1000, f.tz).day &gt; f.last_day) await this.mark(peer, !!m.out, m.date); } catch (e) { if (DEAD.test(String(e?.errorMessage))) throw e; }
+491:       await sleep(this.pause / 6);
+492:     }
+493:   }
+494:   /* «Аня» -&gt; «Аня 🔥¹²» у контактов. Видит только владелец аккаунта */
+495:   async tagAll(c, clear) {
+496:     await this.loadPeers(); const { Api } = this.lib, r = await c.invoke(new Api.contacts.GetContacts({ hash: bigInt.zero })), have = new Set(), me = await E.getUser(this.env, this.d.uid), mine = this.d.mine ||= {}; let tagged = 0;
+497:     for (const u of r.users || []) {
+498:       const id = Number(u.id), f = this.peers.get(id); if (f) have.add(id);
+499:       /* Чужие подписи не трогаем: снимаем огонёк только там, где ставили его сами */
+500:       if (id === this.d.uid || (!f &amp;&amp; !mine[id])) continue;
+501:       const n = clear || !f ? 0 : f.last_day &gt;= E.local(Date.now(), f.tz).day - 1 ? f.streak : 0; if (n) tagged++;
+502:       const first = u.firstName || '', last = u.lastName || '', [nf, nl] = E.compose(first, last, n ? E.tagOf(n, me?.tag_num) : '', me?.tag_pos);
+503:       if (n) mine[id] = 1; else delete mine[id];
+504:       if (first === nf &amp;&amp; last === nl) continue;
+505:       await c.invoke(new Api.contacts.AddContact({ id: u, firstName: nf, lastName: nl, phone: u.phone || '', addPhonePrivacyException: false })); await sleep(this.pause);
+506:     }
+507:     const names = []; for (const id of this.peers.keys()) if (!have.has(id)) names.push((await E.getUser(this.env, id))?.first_name || $t('Без имени'));
+508:     this.d.tagged = tagged; this.d.skipped = names.slice(0, 10);
+509:   }
+510:   /* Огонёк рядом с собственным именем, если Business Mode не подключён */
+511:   async opName(b) {
+512:     if (this.d.stage !== 'on') return { fail: $t('Сначала войдите.') };
+513:     const c = await this.client(), me = await c.getMe(), [nf, nl] = E.compose(me.firstName, me.lastName, b.tag || '', b.pos, 'Seriychik');
+514:     if (me.firstName !== nf || (me.lastName || '') !== nl) await c.invoke(new this.lib.Api.account.UpdateProfile({ firstName: nf, lastName: nl }));
+515:     return { done: true };
+516:   }
+517: }</pre>
 <h2 id="src/year.js">src/year.js</h2>
 <p>«Итоги года» и список близких. <a href="https://raw.githubusercontent.com/broot-ai/-flamiqBot/main/src/year.js">Этот же файл на GitHub</a></p>
 <pre>1: import { L as $t } from './lang.js';
