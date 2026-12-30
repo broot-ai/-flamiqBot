@@ -1271,3 +1271,9 @@ test('«напиши @имя»: настоящий путь через акка�
   assert.equal((await go({ find: 'Masha' })).found, 900); for (const n of ['chan_x', 'none_x', 'some_bot']) assert.equal((await go({ find: n })).fail, 'NOBODY'); known.clear(); sent.length = 0; const r = await go({ peer: 900, name: 'Masha', say: 'Привет' }); assert.equal(r.did, true); assert.equal(r.mid, 77); assert.equal(sent.filter(x => x === 'messages.SendMessage').length, 1);
   await assert.rejects(c.sendMessage(await c.getInputEntity(900), { message: 'Привет' }), /запрещено/); sent.length = 0; assert.equal((await go({ find: 'Masha' }, 1)).fail, 'not soul'); assert.equal((await go({ peer: 900, say: 'x' }, 1)).fail, 'not soul'); assert.equal(sent.length, 0);
 });
+
+test('у кнопок приложения имена не повторяются: страница не может перехватить чужую кнопку', async () => {
+  const { readFileSync } = await import('node:fs'), src = f => readFileSync(new URL('../public/' + f + '.js', import.meta.url), 'utf8'), names = s => new Set([...s.matchAll(/(?:^ +|[,;}] )([a-z][a-z0-9]*): (?:async )?(?:\(\)|b|\(\w[^)]*\)) =>/gm)].map(m => m[1])), app = names(src('app').split('const acts = {').pop());
+  assert.ok(app.has('open') && app.has('tab')); for (const f of ['prpage', 'grow', 'live', 'shield']) { const t = src(f), own = names(t.slice(t.indexOf('const acts = {'))); assert.ok(own.size > 2, f); assert.deepEqual([...own].filter(k => app.has(k)), [], f); }
+  assert.deepEqual([...src('app').matchAll(/(?:PR|GR|LV|SH)\.acts\.(\w+) = /g)].map(m => m[1]).filter(k => app.has(k)), []);
+});

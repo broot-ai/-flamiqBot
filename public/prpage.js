@@ -40,7 +40,7 @@ export function make({ root, S, call, esc, sheet, closeSheet, run, copy, toast, 
     const v = $('#prb'); if (v) video(v, `/prkit/${n}.mp4`);
   }
   const acts = {
-    prpage: b => { hap(); tab = b.dataset.k || 'pic'; acts.open(); }, prtab: b => { hap(); tab = b.dataset.k; draw(); scrollTo(0, 0); }, pritem: b => { hap(); item(find(b.dataset.k)); },
+    prpage: b => { hap(); tab = b.dataset.k || 'pic'; acts.prgo(); }, prtab: b => { hap(); tab = b.dataset.k; draw(); scrollTo(0, 0); }, pritem: b => { hap(); item(find(b.dataset.k)); },
     prsend: b => run(b, async () => { if (!can('8.0') || !tg.shareMessage) throw new Error($t('Обновите Telegram, чтобы отправлять посты с кнопкой.')); const r = await call('pr', { k: b.dataset.k }); tg.shareMessage(r.id, ok => { if (ok) { hap('ok'); closeSheet(); toast($t('Отправлено')); } }); }),
     prstory: b => run(b, async () => { if (!can('7.8') || !tg.shareToStory) throw new Error($t('Обновите Telegram, чтобы выкладывать сторис. Пока нажмите «Скачать».')); const x = find(b.dataset.k), p = isPrem(); tg.shareToStory(`${location.origin}/prkit/${x.k}.jpg`, { text: x.c + (p ? '' : ' ' + D.link), ...(p && { widget_link: { url: D.link, name: $t('Зажечь огонёк') } }) }); }),
     prsave: b => { hap(); const f = b.dataset.k, url = `${location.origin}/s/pr/${f}`; if (can('8.0') && tg.downloadFile) tg.downloadFile({ url, file_name: 'seriychik-' + f }); else if (tg?.openLink) tg.openLink(url); else window.open(url); },

@@ -791,7 +791,7 @@ function slotSheet(k) {
   sheet($t`<h2 class="mid">${x.t}</h2><div class="egrid">${EA.pack ? Object.keys(EA.ids).map(c => `<button data-a="eput" data-k="${k}" data-v="${c}" aria-pressed="${x.id === EA.ids[c]}">${eimg(c)}</button>`).join('') : ''}</div><button class="btn alt" data-a="eput" data-k="${k}" data-v="plain">Обычный ${x.g}</button>${x.own ? $t`<button class="btn alt" data-a="eput" data-k="${k}" data-v="brand">Как было сначала</button>` : ''}<p class="dim small mid" style="margin-top:12px">Свой премиум-эмодзи пришлите боту в чат, он спросит, куда его поставить.</p>`);
 }
 
-const PR = prMake({ root, S: () => S, call, esc, sheet, closeSheet, run, copy, toast, hap, can, isPrem, tg, inp, tile, ARR, isOpen: () => open === 'tell', watch }); PR.acts.open = () => go('tell');
+const PR = prMake({ root, S: () => S, call, esc, sheet, closeSheet, run, copy, toast, hap, can, isPrem, tg, inp, tile, ARR, isOpen: () => open === 'tell', watch }); PR.acts.prgo = () => go('tell');
 const acts = {
   pmore: () => { hap(); go('pmore'); }, pbell: () => { hap(); go('pbell'); }, nextaw: b => { const c = $(`.aw .cell[data-n="${b.dataset.k}"]`); if (c) awardSheet(c); }, tall: () => { hap(); TALL = true; render(); },
   channel: b => { hap(); const u = b.dataset.k || S.channel; tg?.openTelegramLink ? tg.openTelegramLink(u) : window.open(u); },
