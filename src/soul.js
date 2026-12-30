@@ -94,10 +94,13 @@ export async function handle(env, uid, cid, ms, commit = null) {
       await commit?.(); await S0.text($t('Сейчас наберу, бери трубку!')); const r = await callBack(env, uid, s.uid); await log(env, 'ring', { ok: r.ok ? 1 : 0, info: r.error || '' }); if (r.ok) return;
       return S0.text(/PRIVACY|PARTICIPANT_VERSION/.test(r.error) ? $t('Telegram не дал мне дозвониться: у тебя закрыты звонки. Открой Настройки, «Конфиденциальность», «Звонки» и добавь меня в исключения. Или позвони мне сам, я отвечу.') : /BUSY/.test(r.error) ? $t('Я сейчас говорю по другому звонку. Напиши «позвони мне» через пару минут.') : $t('Не получилось дозвониться. Позвони мне сам, я сниму трубку.'));
     }
+    if (Pass.COMPLAIN.test(q) && await Pass.complain(env, uid)) { await commit?.(); return S0.text($t('Спасибо, что сказал. Команда разберётся, а через меня тебе больше никто не напишет.')); }
     /* Просит больше не писать */ if (Pass.STOP.test(q) && await env.DB.prepare('SELECT 1 x FROM passes WHERE peer=? AND uid>0').bind(uid).first()) { await commit?.(); await Pass.stop(env, uid); return S0.text($t('Понял, больше никто через меня тебе не напишет.')); }
     /* «Напиши @имя …»: пишет сам, а если нельзя — готовит ссылку */
-    const er = Pass.errand(q); if (er) {
-      await S0.typing(); await commit?.(); const r = await Pass.pass(env, s, uid, er); await log(env, 'pass', { info: r.sent ? (r.cold ? 'написал незнакомому' : 'передал') : r.link ? 'дал ссылку: ' + r.why : 'не стал' }); if (!r.link) return S0.text(r.text);
+    const er = Pass.errand(q), said = er ? null : Pass.choice(q) && await env.DB.prepare('SELECT 1 x FROM passask WHERE uid=?').bind(uid).first(); let r = null;
+    if (er) { await S0.typing(); await commit?.(); r = await Pass.pass(env, s, uid, er); } else if (said) { r = await Pass.answer(env, s, uid, q); if (r) await commit?.(); }
+    if (r) {
+      await log(env, 'pass', { info: r.ask ? 'спросил' : r.sent ? (r.cold ? 'написал незнакомому' : r.anon ? 'передал анонимно' : 'передал') : r.link ? 'дал ссылку: ' + r.why : 'не стал' }); if (!r.link) return S0.text(r.text);
       const o = await tg(env, 'sendMessage', { ...S0.B, text: `${esc(r.text)}\n\n<a href="${esc(r.link)}">${$t`Открыть чат с @${esc(r.to)}`}</a>`, parse_mode: 'HTML', link_preview_options: { is_disabled: true } }); if (o.ok) await keep(env, uid, o.result?.message_id || -Date.now(), 1, r.text); return o;
     }
     const C = await context(env, s, uid, q, code, one), { x, F, acts, want } = C, S = sender(env, c, uid, F.names), { h, own } = await history(env, uid); if (/\?|^\[голос/.test(q) || q.length > 25) await S.typing();
@@ -173,7 +176,7 @@ export async function bind(env, me, code, bot) {
   await say(env, me.id, $t`<b>Аккаунт Серийчика привязан</b> 🔥\n\nОстался один шаг, здесь, в этом аккаунте:\n1. Telegram → «Настройки» → «Автоматизация чатов»\n2. Вставьте <code>@${esc(bot)}</code>\n3. Доступ: все личные чаты\n4. Разрешите отвечать на сообщения и отмечать их прочитанными\n\nПосле этого Серийчик начнёт отвечать сам.`);
   return say(env, Number(env.ADMIN_ID), $t`Аккаунт Серийчика привязан: <b>${esc(me.first_name)}</b>${me.username ? ' @' + esc(me.username) : ''}`);
 }
-export const forget = env => env.DB.batch([['DELETE FROM soulmsg WHERE ts<?', Mem.KEEP], ['DELETE FROM soullog WHERE ts<?', 14 * 864e5], ['DELETE FROM soultask WHERE done=1 AND at<?', 14 * 864e5], ['DELETE FROM passes WHERE uid>0 AND ts<?', 90 * 864e5]].map(([q, t]) => env.DB.prepare(q).bind(Date.now() - t)));
+export const forget = env => env.DB.batch([['DELETE FROM soulmsg WHERE ts<?', Mem.KEEP], ['DELETE FROM soullog WHERE ts<?', 14 * 864e5], ['DELETE FROM soultask WHERE done=1 AND at<?', 14 * 864e5], ['DELETE FROM passes WHERE uid>0 AND ts<?', 90 * 864e5], ['DELETE FROM passask WHERE ts<?', 30 * 6e4]].map(([q, t]) => env.DB.prepare(q).bind(Date.now() - t)));
 /* Человек удаляет аккаунт в приложении: память Серийчика о нём уходит тоже */
 export const TABLES = ['soulmsg', 'soulone', 'soulmem', 'soultask'];
 /* Админка, только владелец. Ключ обратно не показываем, переписку и память людей тоже */
