@@ -128,7 +128,8 @@ export async function slugOf(env, u) {
 }
 export const bySlug = (env, s) => /^[A-Za-z0-9]{10}$/.test(s || '') ? env.DB.prepare('SELECT * FROM users WHERE slug=? AND id NOT IN (SELECT uid FROM bans)').bind(s).first() : null;
 
-export async function accept(env, me, owner) {
+/* lit — сразу после того, как огонёк появился в базе: человек видит ответ, пока считается первый день и меняются имена */
+export async function accept(env, me, owner, lit) {
   if (owner.id === me.id) return { error: $t('Это ваша собственная ссылка. Отправьте её другу.') };
   const old = await pairFlame(env, me.id, owner.id);
   if (old) return { flame: old, dup: true };
@@ -145,6 +146,7 @@ export async function accept(env, me, owner) {
     .bind(id, Math.min(me.id, owner.id), Math.max(me.id, owner.id), owner.tz, today - 1, now, owner.id, fresh ? 1 : 0).run();
   let f = await pairFlame(env, me.id, owner.id);
   if (!r.meta.changes) return { flame: f, dup: true };
+  if (lit) try { await lit(f); } catch (e) { console.warn('lit', e.message); }
   /* Приглашение и согласие — взаимное действие, это первый день серии */
   await mark(env, f, owner.id, now, 'start');
   f = (await mark(env, f, me.id, now, 'start')).flame;

@@ -113,6 +113,9 @@ export async function say(env, uid, m, rows) {
   if (j.error_code === 403) await env.DB.prepare('UPDATE users SET blocked=1 WHERE id=?').bind(uid).run();
   return j;
 }
+/* Сообщение с огнём на весь экран: эффект Telegram, работает в личном чате. Не принял эффект — шлём без него */
+const FIRE = '5104841245755180586';
+export async function sayFire(env, uid, text, rows) { const { plain } = await forms(env, text, rows); for (const x of plain) { const r = await tg(env, 'sendMessage', { chat_id: uid, ...x, message_effect_id: FIRE }); if (r.ok) return r; if (r.error_code !== 400) break; } return say(env, uid, text, rows); }
 /* Меняем сообщение на месте. Не вышло (например, это была карточка) — шлём новое и убираем старое */
 export async function edit(env, msg, m, rows) {
   if (!msg) return;

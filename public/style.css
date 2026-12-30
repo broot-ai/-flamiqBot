@@ -482,9 +482,11 @@ html:root:has(.rt){--soot:#1c1c1e}html.lite:root:has(.rt){--soot:#fff}
 .rtall{display:block;margin:12px auto 0;min-height:44px;color:var(--b);font-size:15px}.rt .btn.rtg{display:block;width:calc(100% - 24px);margin:14px auto 0;min-height:50px;border-radius:25px;background:var(--b)!important;color:#fff;font-size:17px;font-weight:600;box-shadow:0 4px 18px rgba(0,0,0,.1)!important}
 .rt h2:not(.rth){margin:36px 0 14px!important;text-align:center;color:var(--bone)!important;font-size:16px!important;font-weight:600!important;letter-spacing:-.01em;text-transform:none!important}.rt .spc>*,.rt .aw.aw4{background:none!important;padding-left:0;padding-right:0;box-shadow:none}.rt .cap2{text-align:center;color:var(--g)}.rt .aw4 .own{color:var(--b)}
 
-/* Премиальный значок */
-.vpnc{display:block;width:100%;text-align:center;color:inherit;font:inherit}.vpnc>b,.vpnc>.small{display:block}.vpnc>b{font-size:17px;font-weight:650;margin-top:2px}.vpnc>.small{color:var(--g,#8e8e93);margin-top:2px}.vpnc .own{color:var(--b)}
-.vpnb{display:block;position:relative;width:min(72vw,290px);aspect-ratio:20/23;margin:0 auto}.vpnb.big{width:min(80vw,330px,46vh)}.vpnb>*{position:absolute;inset:0;width:100%;height:100%}.vpnb img{object-fit:contain}.vpncv{cursor:grab;outline:none;-webkit-user-select:none;user-select:none}
+/* Премиальные значки: спокойная подложка с тонкой металлической кромкой */
+.vpns{position:relative;display:grid;grid-template-columns:1fr 1fr;gap:2px;padding:14px 8px 16px;border-radius:28px;background:linear-gradient(165deg,#fbfcfe,#eff1f6 58%,#f6f7fa)}.vpns::before{content:"";position:absolute;inset:0;border-radius:inherit;padding:1px;background:linear-gradient(135deg,#d3d7df,#f4f5f8 28%,#c3c8d2 52%,#f1f2f6 76%,#cfd3dc);-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask:linear-gradient(#000 0 0) content-box exclude,linear-gradient(#000 0 0);pointer-events:none}
+html:not(.lite) .vpns{background:linear-gradient(165deg,#2b2c31,#202125 58%,#26272b)}html:not(.lite) .vpns::before{background:linear-gradient(135deg,#55585f,#2f3136 28%,#64676f 52%,#303237 76%,#505359)}
+.vpnc{display:block;min-width:0;text-align:center;color:inherit;font:inherit}.vpnc>b,.vpnc>.small{display:block}.vpnc>b{font-size:15px;line-height:19px;font-weight:650;margin-top:8px}.vpnc>.small{color:var(--g,#8e8e93);margin-top:2px}.vpnc .own{color:var(--b)}
+.vpnb{display:block;position:relative;width:min(100%,136px);aspect-ratio:20/23;margin:0 auto}.vpnb.big{width:min(70vw,280px,42vh)}.vpnb>*{position:absolute;inset:0;width:100%;height:100%}.vpnb img{object-fit:contain}.vpncv{cursor:grab;outline:none;-webkit-user-select:none;user-select:none}
 .vpnc.off .vpnb{opacity:.45;filter:grayscale(1)}
 
 /* Пустое место для общей игрушки: силуэт пунктиром */

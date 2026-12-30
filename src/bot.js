@@ -4,7 +4,7 @@ import { refused, banned } from './ban.js';
 import { answerBio } from './live.js';
 import { quit } from './mail.js';
 import { isNew, openedOne } from './grow.js';
-import { tg, say, edit as editMsg, once, esc, days, app, sha, hookSecret, emojis, paint, SLOTS, tell } from './tg.js';
+import { tg, say, sayFire, edit as editMsg, once, esc, days, app, sha, hookSecret, emojis, paint, SLOTS, tell } from './tg.js';
 import * as E from './engine.js';
 import * as AI from './ai.js';
 import * as M from './msgs.js';
@@ -140,6 +140,8 @@ async function showInvite(env, me, token) {
   await openedOne(env, o.id, me.id); return say(env, me.id, M.invite(o.first_name, token, await isNew(env, me)));
 }
 
+/* Нажали «Зажечь»: отвечаем сразу, всё остальное потом */
+const fired = (env, me, peer, f, answer) => Promise.all([answer($t('Огонёк зажжён 🔥')), sayFire(env, me.id, $t`<b>Огонёк зажжён</b> 🔥\n\nТеперь вы держите его вместе: вы и ${esc(peer.first_name)}. Первый день уже засчитан.`, [[app(env, $t('🔥 Открыть огонёк'), '?f=' + f.id)]])]);
 async function onCallback(env, q, later) {
   const me = await E.touchUser(env, q.from, true), d = q.data || '', msg = q.message;
   const answer = (text, alert) => tg(env, 'answerCallbackQuery', { callback_query_id: q.id, text, show_alert: !!alert });
@@ -189,19 +191,19 @@ async function onCallback(env, q, later) {
   if (d.startsWith('ac:')) {
     const o = await E.byLink(env, d.slice(3));
     if (!o) return answer($t('Эта ссылка больше не действует.'), true);
-    const r = await E.accept(env, me, o);
+    const r = await E.accept(env, me, o, f => fired(env, me, o, f, answer));
     if (r.error) return answer(r.error, true);
-    if (!r.dup) later(both(env, r.flame));
+    if (r.dup) await answer($t('Этот огонёк уже горит 🔥')); else later(both(env, r.flame));
     await edit(M.lit(A, o.first_name, r.flame, false, r.gift));
-    return answer();
+    return;
   }
   if (d.startsWith('rq:')) {
     const from = Number(d.slice(3)), asked = await env.DB.prepare('SELECT 1 x FROM sent WHERE uid=? AND k=?').bind(me.id, 'rq:' + from).first(), u = asked && await E.getUser(env, from);
     if (!u) return answer($t('Этот запрос уже не действует.'), true);
-    const r = await E.accept(env, me, u); if (r.error) return answer(r.error, true);
-    if (!r.dup) later(both(env, r.flame));
+    const r = await E.accept(env, me, u, f => fired(env, me, u, f, answer)); if (r.error) return answer(r.error, true);
+    if (r.dup) await answer($t('Этот огонёк уже горит 🔥')); else later(both(env, r.flame));
     await edit(M.lit(A, u.first_name, r.flame, false, r.gift));
-    return answer();
+    return;
   }
   if (d.startsWith('ck:') || d.startsWith('cl:')) {
     const f = await E.myFlame(env, d.slice(3), me.id);

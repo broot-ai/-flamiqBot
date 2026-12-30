@@ -91,6 +91,9 @@ test('команды, кнопки, inline, повтор события', async 
   const tok = (await t.api(1, 'me')).link.split('i_')[1]; await t.hook(msg(2, '/start i_' + tok), 900); const n = t.calls.length; await t.hook(msg(2, '/start i_' + tok), 900); assert.equal(t.calls.length, n);
   assert.equal(t.calls.at(-1)[1].reply_markup.inline_keyboard[0][0].callback_data, 'ac:' + tok);
   await t.hook({ callback_query: { id: 'q', from: { id: 2, first_name: 'Б' }, data: 'ac:' + tok, message: { message_id: 5, chat: { id: 2 } } } }); assert.ok(await E.pairFlame(t.env, 1, 2));
+  /* ответ на нажатие и сообщение с огнём уходят раньше всего остального; повторное нажатие тоже отвечает */
+  const af = t.calls.slice(t.calls.findIndex(c => c[0] === 'answerCallbackQuery')); assert.match(af[0][1].text, /Огонёк зажжён/); const fx = af.findIndex(c => c[1]?.message_effect_id); assert.equal(af[fx][0], 'sendMessage'); assert.equal(af[fx][1].chat_id, 2); assert.ok(fx < af.findIndex(c => c[0] === 'editMessageText')); assert.equal(af.filter(c => c[0] === 'answerCallbackQuery').length, 1);
+  t.calls.length = 0; await t.hook({ callback_query: { id: 'q2', from: { id: 2, first_name: 'Б' }, data: 'ac:' + tok, message: { message_id: 5, chat: { id: 2 } } } }); assert.match(t.calls.find(c => c[0] === 'answerCallbackQuery')[1].text, /уже горит/); assert.ok(!t.calls.some(c => c[1]?.message_effect_id));
   await t.hook({ inline_query: { id: 'i', from: { id: 1, first_name: 'А' }, query: '' } }); assert.equal(t.calls.at(-1)[1].results.length, 2);
 });
 function ubMk(t, o = {}) {
