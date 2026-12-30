@@ -49,7 +49,7 @@ export async function presentPage({ root, code, call, esc, isOpen, hap, run, toa
   root.innerHTML = '<canvas class="pgs" aria-hidden="true"></canvas><div class="pgb"></div><div class="pgt"></div>'; const box = root.querySelector('.pgb'), txt = root.querySelector('.pgt'), boom = sparks(root.querySelector('.pgs')); let st = null;
   const wish = w => w ? `<blockquote>${esc(w)}</blockquote>` : '', on = (k, f) => txt.querySelector(`[data-pg=${k}]`)?.addEventListener('click', e => { hap(); f(e.currentTarget); });
   const say = (h, p, b, w) => { txt.innerHTML = `<h1>${h}</h1>${wish(w)}${p ? `<p>${p}</p>` : ''}${b}`; txt.classList.remove('in'); void txt.offsetWidth; txt.classList.add('in'); on('home', home); on('shop', () => go('tshop')); };
-  const has = (k, w) => { say(esc(TOY[k].n), `${esc(TOY[k].t)} ${$t('Теперь игрушка ваша навсегда и живёт рядом с Серийчиком в худи.')}`, $t`<button class="btn" data-pg="home">Отлично</button><button class="btn alt" data-pg="shop">Мои игрушки</button>`, w); };
+  const has = (k, w) => { say(esc(TOY[k].n), `${esc(TOY[k].t)} ${$t('Игрушка ваша и ждёт на полке. Выберите друга, рядом с чьим огоньком она сядет: увидите её только вы двое.')}`, $t`<button class="btn" data-pg="shop">Выбрать друга</button><button class="btn alt" data-pg="home">Позже</button>`, w); };
   const still = k => { box.innerHTML = k ? `<img src="/toy/${k}.webp" alt="">` : '<img src="/toy/gift.webp" alt="">'; };
   try { st = new Box(Math.min(1200, Math.round(box.clientWidth * 1.5 * Math.min(2.5, devicePixelRatio)))); box.append(st.el); st.onLost = () => { const k = st?.toy?.k; st = null; still(k); }; } catch { still(d.k); }
   if (d.state === 'mine') { st?.ready(d.k); st?.run(); return has(d.k, d.wish); }

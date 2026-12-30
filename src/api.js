@@ -48,7 +48,7 @@ async function view(env, f, uid, p) {
   const st = await E.stats(env, f);
   /* Считает ли сообщения кто-то из двоих: тогда отмечаться руками не нужно */
   const auto = !!(await env.DB.prepare('SELECT EXISTS(SELECT 1 FROM users WHERE id IN (?1,?2) AND ub_on=1) OR EXISTS(SELECT 1 FROM biz WHERE uid IN (?1,?2) AND enabled=1) x').bind(f.a, f.b).first()).x;
-  const v = { id: f.id, wear: f.wear || null, bg: f.bg || null, y26: !!f.y26, y27: !!f.y27, skin: f.skin, hue: f.hue, title: f.title || '', auto, lost, msgs: st.msgs, talk: st.days, name: p?.first_name || $t('Друг'), username: p?.username, streak: f.streak, best: f.best, freezes: f.freezes, me: act.includes(uid), peer: act.includes(p?.id), left: 1440 - t.min, today: t.day, tz: f.tz, created: f.created };
+  const v = { id: f.id, wear: f.wear || null, bg: f.bg || null, y26: !!f.y26, y27: !!f.y27, toy: f.toy || null, ghost: !f.notoy, skin: f.skin, hue: f.hue, title: f.title || '', auto, lost, msgs: st.msgs, talk: st.days, name: p?.first_name || $t('Друг'), username: p?.username, streak: f.streak, best: f.best, freezes: f.freezes, me: act.includes(uid), peer: act.includes(p?.id), left: 1440 - t.min, today: t.day, tz: f.tz, created: f.created };
   if (auto && !(v.me && v.peer)) v.say = speak(pickOf(p), () => phrase(v)); /* на языке друга: читать будет он */ return v;
 }
 async function state(env, me) {
@@ -169,7 +169,7 @@ export async function api(env, req, url, later = p => p) {
     if (path === 'goodstatus') { const s = await Goods.status(env, me.id, url.searchParams.get('o') || ''); return s ? json({ status: s }) : bad($t('Заказ не найден.'), 404); }
     if (path === 'stat') return await Stats.mayGuest(env, url.searchParams.get('k')) ? json(await Stats.view(env, false, url.searchParams.get('o'))) : bad($t('Ссылка на статистику больше не действует.'), 404);
     if (path === 'toygift') return json(await Give.peek(env, me.id, url.searchParams.get('c')));
-    if (path === 'toyshop') return json(await Toys.state(env, me.id));
+    if (path === 'toyshop') { const id = url.searchParams.get('id'); if (!id) return json(await Toys.state(env, me.id)); const s = await Toys.shared(env, me.id, id); return s ? json(s) : bad($t('Огонёк не найден или завершён.'), 404); }
     if (path === 'toystatus') { const s = await Toys.status(env, me.id, url.searchParams.get('o') || ''); return s ? json({ status: s }) : bad($t('Заказ не найден.'), 404); }
     if (path === 'gifts') return json({ list: (await G.catalog(env)).map(({ file, ...g }) => g) });
     if (path === 'giftstatus') { const o = await G.getGift(env, url.searchParams.get('o') || ''); return o?.uid === me.id ? json({ status: o.status }) : bad($t('Заказ не найден.'), 404); }
@@ -237,11 +237,13 @@ export async function api(env, req, url, later = p => p) {
     }
     case 'gooduse': return Goods.isEat(body.k) && await Goods.take(env, me.id, body.k) ? json({ own: await Goods.own(env, me.id) }) : bad($t('Этого у вас сейчас нет.'));
     case 'toybuy': {
-      const o = await Toys.order(env, me, body.k, Number(body.stars) || 0, !!body.chat); if (o.error) return bad(o.error);
+      const f = body.id === undefined ? null : await flame(); if (f === undefined || (body.id !== undefined && !f)) return bad($t('Огонёк не найден или завершён.'), 404);
+      const o = await Toys.order(env, me, body.k, Number(body.stars) || 0, !!body.chat, f?.id || null); if (o.error) return bad(o.error);
       const r = body.chat ? await tg(env, 'sendInvoice', { chat_id: me.id, ...o.bill }) : await tg(env, 'createInvoiceLink', o.bill);
       return r.ok ? json({ id: o.id, ...(!body.chat && { link: r.result }) }) : bad($t('Telegram не создал счёт. Попробуйте ещё раз.'));
     }
     case 'toytake': return json(await Give.take(env, me.id, body.c));
+    case 'toyput': case 'toyback': case 'toyghost': { const id = String(body.id || ''), r = path === 'toyput' ? await Toys.place(env, me.id, id, body.k ?? null) : path === 'toyback' ? await Toys.takeBack(env, me.id, id, body.k) : await Toys.ghost(env, me.id, id, body.on === true); return !r ? bad($t('Огонёк не найден или завершён.'), 404) : r.error ? bad(r.error) : json(r); }
     case 'toyon': { const r = await Toys.wear(env, me.id, body.k ?? null); return r.error ? bad(r.error) : json(r); }
     case 'hang': {
       const peer = await E.bySlug(env, body.p); if (!peer) return bad($t('Ёлка не найдена. Возможно, хозяин сменил ссылку.'), 404);
@@ -358,9 +360,9 @@ export async function api(env, req, url, later = p => p) {
       const fs = (await env.DB.prepare('SELECT * FROM flames WHERE a=?1 OR b=?1').bind(me.id).all()).results;
       for (const f of fs) {
         if (f.status === 'active') await E.endFlame(env, f, me.id);
-        await env.DB.batch(['DELETE FROM activity WHERE flame=?', 'DELETE FROM counts WHERE flame=?', 'DELETE FROM events WHERE flame=?', 'DELETE FROM flames WHERE id=?'].map(s => env.DB.prepare(s).bind(f.id)));
+        await env.DB.batch(['DELETE FROM activity WHERE flame=?', 'DELETE FROM counts WHERE flame=?', 'DELETE FROM events WHERE flame=?', 'DELETE FROM flametoys WHERE flame=?', 'DELETE FROM flames WHERE id=?'].map(s => env.DB.prepare(s).bind(f.id)));
       }
-      await env.DB.batch(['DELETE FROM soulmsg WHERE uid=?', 'DELETE FROM soulone WHERE uid=?', 'DELETE FROM soulmem WHERE uid=?', 'DELETE FROM soultask WHERE uid=?', 'DELETE FROM awards WHERE uid=?', 'DELETE FROM yearuse WHERE uid=?', 'DELETE FROM city_pass WHERE uid=?', 'DELETE FROM village WHERE uid=?', 'DELETE FROM srcs WHERE uid=?', 'DELETE FROM passes WHERE uid=?1 OR peer=?1', 'DELETE FROM passask WHERE uid=?', "UPDATE clips SET uid=0, url='', why='' WHERE uid=?", 'DELETE FROM village_pass WHERE uid=?', 'DELETE FROM city_goods WHERE uid=?', 'DELETE FROM city_gifts WHERE uid=?', 'DELETE FROM unlocks WHERE uid=?', 'DELETE FROM invsent WHERE uid=?', 'DELETE FROM invopen WHERE uid=?1 OR peer=?1', 'DELETE FROM bios WHERE uid=?1 OR peer=?1', 'DELETE FROM refs WHERE uid=?1 OR by=?1', 'DELETE FROM points WHERE uid=?', 'DELETE FROM acts WHERE uid=?', "UPDATE gifts SET text='' WHERE uid=?", 'DELETE FROM cards WHERE uid=?', 'DELETE FROM city WHERE uid=?', 'DELETE FROM toys WHERE uid=?', 'DELETE FROM aiday WHERE uid=?', 'DELETE FROM asks WHERE uid=?', 'DELETE FROM toygifts WHERE uid=?1 OR fo=?1', 'DELETE FROM biz WHERE uid=?', "DELETE FROM sent WHERE uid=? AND k NOT LIKE 'login:%' AND k NOT LIKE 'resend:%' AND k NOT LIKE 'qr:%' AND k NOT LIKE 'pair:%'", 'DELETE FROM users WHERE id=?'].map(s => env.DB.prepare(s).bind(me.id)));
+      await env.DB.batch(['DELETE FROM soulmsg WHERE uid=?', 'DELETE FROM soulone WHERE uid=?', 'DELETE FROM soulmem WHERE uid=?', 'DELETE FROM soultask WHERE uid=?', 'DELETE FROM awards WHERE uid=?', 'DELETE FROM yearuse WHERE uid=?', 'DELETE FROM city_pass WHERE uid=?', 'DELETE FROM village WHERE uid=?', 'DELETE FROM srcs WHERE uid=?', 'DELETE FROM passes WHERE uid=?1 OR peer=?1', 'DELETE FROM passask WHERE uid=?', "UPDATE clips SET uid=0, url='', why='' WHERE uid=?", 'DELETE FROM village_pass WHERE uid=?', 'DELETE FROM city_goods WHERE uid=?', 'DELETE FROM city_gifts WHERE uid=?', 'DELETE FROM unlocks WHERE uid=?', 'DELETE FROM invsent WHERE uid=?', 'DELETE FROM invopen WHERE uid=?1 OR peer=?1', 'DELETE FROM bios WHERE uid=?1 OR peer=?1', 'DELETE FROM refs WHERE uid=?1 OR by=?1', 'DELETE FROM points WHERE uid=?', 'DELETE FROM acts WHERE uid=?', "UPDATE gifts SET text='' WHERE uid=?", 'DELETE FROM cards WHERE uid=?', 'DELETE FROM city WHERE uid=?', 'DELETE FROM toys WHERE uid=?', 'DELETE FROM flametoys WHERE uid=?', 'DELETE FROM aiday WHERE uid=?', 'DELETE FROM asks WHERE uid=?', 'DELETE FROM toygifts WHERE uid=?1 OR fo=?1', 'DELETE FROM biz WHERE uid=?', "DELETE FROM sent WHERE uid=? AND k NOT LIKE 'login:%' AND k NOT LIKE 'resend:%' AND k NOT LIKE 'qr:%' AND k NOT LIKE 'pair:%'", 'DELETE FROM users WHERE id=?'].map(s => env.DB.prepare(s).bind(me.id)));
       return json({ ok: true });
     }
   }

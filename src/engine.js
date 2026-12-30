@@ -155,6 +155,8 @@ export async function accept(env, me, owner) {
 export async function endFlame(env, f, uid) {
   const r = await env.DB.prepare("UPDATE flames SET status='ended', ended=? WHERE id=? AND status='active'").bind(Date.now(), f.id).run();
   if (!r.meta.changes) return;
+  /* Огонёк завершён: каждая общая игрушка возвращается на полку к тому, кто её поставил */
+  await env.DB.batch([env.DB.prepare('INSERT OR IGNORE INTO toys(uid,k,ts,worn) SELECT uid, k, ts, 0 FROM flametoys WHERE flame=?').bind(f.id), env.DB.prepare('DELETE FROM flametoys WHERE flame=?').bind(f.id), env.DB.prepare('UPDATE flames SET toy=NULL WHERE id=?').bind(f.id)]);
   await env.DB.prepare('DELETE FROM bios WHERE flame=?').bind(f.id).run();
   const me = await getUser(env, uid), p = await getUser(env, other(f, uid));
   if (p && !p.blocked) await say(env, p.id, () => [M.ended((...x) => app(env, ...x), me?.first_name, f)]);

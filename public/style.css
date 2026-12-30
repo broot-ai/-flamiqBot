@@ -486,3 +486,7 @@ html:root:has(.rt){--soot:#1c1c1e}html.lite:root:has(.rt){--soot:#fff}
 .vpnc{display:block;width:100%;text-align:center;color:inherit;font:inherit}.vpnc>b,.vpnc>.small{display:block}.vpnc>b{font-size:17px;font-weight:650;margin-top:2px}.vpnc>.small{color:var(--g,#8e8e93);margin-top:2px}.vpnc .own{color:var(--b)}
 .vpnb{display:block;position:relative;width:min(72vw,290px);aspect-ratio:20/23;margin:0 auto}.vpnb.big{width:min(80vw,330px,46vh)}.vpnb>*{position:absolute;inset:0;width:100%;height:100%}.vpnb img{object-fit:contain}.vpncv{cursor:grab;outline:none;-webkit-user-select:none;user-select:none}
 .vpnc.off .vpnb{opacity:.45;filter:grayscale(1)}
+
+/* Пустое место для общей игрушки: силуэт пунктиром */
+.tgh svg,.tygi svg{display:block;width:100%;height:100%;fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round}.tgh{color:#8b93a3;opacity:.95}html:not(.lite) .tgh{color:#aab2c2}.tgh svg{stroke-width:2.600;stroke-dasharray:7 6.500}.tgh svg path:first-child{fill:rgba(236,239,246,.8)}html:not(.lite) .tgh svg path:first-child{fill:rgba(34,38,48,.8)}.tgh .in,.tygi .in{stroke-width:2.200;opacity:.75}.tgh .ey{stroke-width:11;stroke-dasharray:none}.tgh .no{stroke-width:7;stroke-dasharray:none}.tygi .ey{stroke-width:15;stroke-dasharray:none}.tygi .no,.tygi .in{stroke-width:0}.tgh .pl{stroke-dasharray:none;stroke-width:4}
+.tygi{flex:none;width:44px;height:44px;margin:0 -3px 0 -5px;color:var(--sky)}.tygi svg{stroke-width:8;stroke-dasharray:15 14}.tyw{margin:0 0 4px}#tyg{margin:14px 0 0}#tyf .hsel{margin-bottom:6px}
