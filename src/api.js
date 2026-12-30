@@ -62,7 +62,7 @@ async function state(env, me) {
   return {
     pack: pack.ids ? { name: pack.name, kids: pack.kids || null, list: Object.entries({ ...COLORS, ...KIDS }).filter(([k]) => pack.ids[k]).map(([k, [t]]) => ({ k, t: $T(t), id: pack.ids[k] })) } : null,
     year: Year.season(), stickers: await stickers(env), points: await board(env, me), channel: (await channel(env)).link, bot: b.username, app: appUrl(b), profile: await profileUrl(env, me), web: `${env.PUBLIC_URL}/u/${await E.slugOf(env, me)}`, flames, awards, link: inviteUrl(b.username, me), share: shareUrl(b.username, me),
-    city: await City.cityMini(env, me.id), village: await Vil.mini(env, me.id), toys: await Toys.mine(env, me.id), gift: await Give.waiting(env, me.id), x: await L.extras(env, me), gifts: await Grow.unlocks(env, me.id), y27: Grow.Y27 * 864e5,
+    city: await City.cityMini(env, me.id), village: await Vil.mini(env, me.id), toys: await Toys.mine(env, me.id), gift: await Give.waiting(env, me.id), x: await L.extras(env, me), gifts: await Grow.unlocks(env, me.id), top: await Grow.longest(env, me.id), y27: Grow.Y27 * 864e5,
     me: { lang: isLang(me.lang) ? me.lang : null, name: me.first_name, tz: me.tz, tz_set: !!me.tz_set, remind: !!me.remind, remind_hour: me.remind_hour, notify: !!me.notify, show_name: !!me.show_name, name_tag: me.name_tag, tag_pos: me.tag_pos, tag_num: me.tag_num, ui: me.ui_set && me.ui === 'own' ? 'own' : 'tg', /* тема Telegram у всех, прежнюю человек включает сам в профиле */ ub_on: !!me.ub_on, ub_skip: !!me.ub_skip, ub_ready: !!await getApi(env), owner: isOwner(env, me.id), admin: isAdmin(env, me.id) },
     biz: { available: !!b.biz, on: !!c, can_name: !!rights.can_edit_name, can_reply: !!rights.can_reply, seen: c?.seen || null }
   };

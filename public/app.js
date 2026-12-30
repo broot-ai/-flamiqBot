@@ -441,7 +441,7 @@ const GOTO = {
   mark: () => GR.acts.mark(), y27: () => GR.acts.y27(), greet: () => LV.acts.greet(), year: () => S.year ? go('year') : toast($t('Итоги года откроются в декабре')),
   map: () => S.flames.length ? go('m:' + S.flames[0].id) : GOTO.invite(), story: () => { const f = S.flames.find(x => x.streak > 0); f ? go('s:' + f.id) : GOTO.invite(); }
 };
-const GR = grow({ isPrem, S: () => S, call: (...a) => call(...a), run: (...a) => run(...a), sheet: h => sheet(h), esc, days, toast: (...a) => toast(...a), hap: (...a) => hap(...a), go: x => go(x), ARR, face: (...a) => face(...a), who: (...a) => who(...a), row: x => pairRowA(x), watch: () => watch(),
+const GR = grow({ S: () => S, call: (...a) => call(...a), run: (...a) => run(...a), sheet: h => sheet(h), esc, days, toast: (...a) => toast(...a), hap: (...a) => hap(...a), go: x => go(x), ARR, face: (...a) => face(...a), who: (...a) => who(...a), row: x => pairRowA(x), watch: () => watch(),
   apply: r => { S.flames = S.flames.map(y => y.id === r.id ? { ...y, ...r } : y); closeSheet(); render(); } });
 const LV = live({ S: () => S, set: x => { S = x; }, call: (...a) => call(...a), run: (...a) => run(...a), sheet: h => sheet(h), closeSheet: () => closeSheet(), render: () => render(), esc, inits, days, item, tog, val, eimg: (...a) => eimg(...a), ARR, toast: (...a) => toast(...a), hap: (...a) => hap(...a), ask: t => ask(t), fillPhotos: () => fillPhotos(), tg, can, isPrem });
 const SH = shield({ S: () => S, badge: b => GR.shield(b), call: (...a) => call(...a), run: (...a) => run(...a), sheet: h => sheet(h), closeSheet: () => closeSheet(), esc, toast: (...a) => toast(...a), hap: (...a) => hap(...a), tg, root: () => root, isOpen: () => open === 'shield', go: x => open === x ? render() : go(x) });

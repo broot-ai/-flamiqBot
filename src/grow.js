@@ -26,3 +26,5 @@ export async function report(env) {
     marks: await all('SELECT f.id, f.streak, f.best, f.status, f.created, a.id aid, a.first_name aname, a.username auser, b.id bid, b.first_name bname, b.username buser FROM flames f LEFT JOIN users a ON a.id=f.a LEFT JOIN users b ON b.id=f.b WHERE f.y26=1 ORDER BY f.created DESC LIMIT 8'),
     alones: await all("SELECT id, first_name name, username, created FROM users u WHERE blocked=0 AND NOT EXISTS(SELECT 1 FROM flames WHERE (a=u.id OR b=u.id) AND status='active') ORDER BY created DESC LIMIT 30") };
 }
+/* Самая длинная серия человека за всё время: по ней дают премиальный значок */
+export const longest = async (env, uid) => (await env.DB.prepare('SELECT MAX(best) m FROM flames WHERE a=?1 OR b=?1').bind(uid).first())?.m || 0;
