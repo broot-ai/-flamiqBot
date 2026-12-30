@@ -59,8 +59,15 @@ async function keys(env, me, p) {
   for (const r of p.b) { const l = r.map(([text, to]) => { text = $T(text); if (to === 'chan') return ch && { text, url: ch }; if (to === 'share') return { text, url: 'https://t.me/share/url?url=' + encodeURIComponent(p.g === 'ny' && p.k === 'tree' ? tree : main) + '&text=' + encodeURIComponent($T(p.t).split('\n')[0].replace(/<[^>]+>/g, '')) }; return { text, url: to === 'tree' ? tree : main + (to ? '-' + to : '') }; }).filter(Boolean); if (l.length) out.push(l); } return out;
 }
 const link = async (env, me, a) => { const n = await nick(env, me.id), t = a && isTree(a); return appUrl(await botInfo(env), n ? (t ? 'rt_' : '') + n : (t ? 'rt_' : 'r_') + await E.slugOf(env, me)); };
+/* Ссылки для соцсетей: ?startapp=tiktok и так далее, можно и сразу в раздел: tiktok-tree */
+export const SOURCES = [['tiktok', 'TikTok'], ['threads', 'Threads'], ['instagram', 'Instagram'], ['telegram', 'Telegram']];
+async function fromNet(env, me, start) {
+  const k = /^([a-z]{3,20})(?:-[a-z0-9]{1,12})?$/.exec(String(start || '').toLowerCase())?.[1]; if (!SOURCES.some(s => s[0] === k)) return false;
+  await env.DB.prepare('INSERT OR IGNORE INTO srcs(k,uid,fresh,ts) SELECT ?1,?2,CASE WHEN ?3=1 AND NOT EXISTS(SELECT 1 FROM srcs WHERE uid=?2) THEN 1 ELSE 0 END,?4').bind(k, me.id, Date.now() - me.created <= 12e4 ? 1 : 0, Date.now()).run(); return true;
+}
 /* Новый человек пришёл по чьей-то рекламной ссылке: start_param подписан Telegram, подделать его нельзя */
 export async function came(env, me, start) {
+  if (await fromNet(env, me, start)) return;
   const m = /^(?:(r[ty]?)_)?([A-Za-z0-9]{3,20})(?:-[a-z0-9]{1,12})?$/.exec(start || ''); if (!m || Date.now() - me.created > 12e4) return;
   const id = await meta(env, 'ref:' + m[2].toLowerCase()), by = id ? await E.getUser(env, Number(id)) : m[1] && await E.bySlug(env, m[2]); if (by && by.id !== me.id) await env.DB.prepare('INSERT OR IGNORE INTO refs(uid,by,k,ts) VALUES(?,?,?,?)').bind(me.id, by.id, m[1] === 'rt' ? 'tree' : m[1] === 'ry' ? 'year' : 'fire', Date.now()).run();
 }
@@ -86,5 +93,6 @@ export async function prepare(env, me, { key, k, post }) {
 }
 export async function adsAdmin(env, fresh) {
   const t = await token(env, fresh), all = async s => (await env.DB.prepare(s).all()).results;
-  return { link: appUrl(await botInfo(env), 'pr_' + t), total: (await all('SELECT COUNT(*) n FROM refs'))[0].n, top: await all('SELECT u.id, u.first_name name, u.username, COUNT(*) n FROM refs r JOIN users u ON u.id=r.by GROUP BY r.by ORDER BY n DESC, u.id LIMIT 20') };
+  const bot = await botInfo(env), S = Object.fromEntries((await all('SELECT k, COUNT(*) n, SUM(fresh) f FROM srcs GROUP BY k')).map(r => [r.k, r]));
+  return { nets: SOURCES.map(([k, n]) => ({ k, name: n, link: appUrl(bot, k), n: S[k]?.n || 0, f: S[k]?.f || 0 })), link: appUrl(bot, 'pr_' + t), total: (await all('SELECT COUNT(*) n FROM refs'))[0].n, top: await all('SELECT u.id, u.first_name name, u.username, COUNT(*) n FROM refs r JOIN users u ON u.id=r.by GROUP BY r.by ORDER BY n DESC, u.id LIMIT 20') };
 }

@@ -4205,5 +4205,9 @@
 "Новая карта: деревня": ["New map: the village","Neue Karte: das Dorf","Nouvelle carte : le village"],
 "Отдельная деревня среди гор: река, водопад, озеро с островом": ["A separate village in the mountains: a river, a waterfall, a lake with an island","Ein eigenes Dorf in den Bergen: Fluss, Wasserfall, See mit Insel","Un village à part dans les montagnes : rivière, cascade, lac avec une île"],
 "32 дома: можно купить свой, выбрать стены и пол, звать гостей": ["32 houses: buy your own, choose walls and floor, invite guests","32 Häuser: eigenes kaufen, Wände und Boden wählen, Gäste einladen","32 maisons : achetez la vôtre, choisissez murs et sol, invitez"],
-"Пока вход только для администраторов и по ссылке": ["For now, admins and link holders only","Vorerst nur für Admins und per Link","Pour l’instant, réservé aux administrateurs et par lien"]
+"Пока вход только для администраторов и по ссылке": ["For now, admins and link holders only","Vorerst nur für Admins und per Link","Pour l’instant, réservé aux administrateurs et par lien"],
+"Ссылки для соцсетей": ["Social media links","Links für soziale Netzwerke","Liens pour les réseaux sociaux"],
+"Открыли: {0}, новых: {1}": ["Opened: {0}, new: {1}","Geöffnet: {0}, neu: {1}","Ouvert : {0}, nouveaux : {1}"],
+"Нажмите, чтобы скопировать. Каждый человек считается один раз.": ["Tap to copy. Each person is counted once.","Zum Kopieren tippen. Jede Person wird einmal gezählt.","Touchez pour copier. Chaque personne est comptée une fois."],
+"В рекламной панели видно, сколько людей пришло из TikTok, Threads, Instagram и Telegram": ["The ad panel shows how many people came from TikTok, Threads, Instagram and Telegram","Das Werbepanel zeigt, wie viele Leute von TikTok, Threads, Instagram und Telegram kamen","Le panneau pub montre combien de personnes viennent de TikTok, Threads, Instagram et Telegram"]
 }
