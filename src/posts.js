@@ -5,8 +5,8 @@ export const GROUPS = [['name', 'Огонёк у имени'], ['new', 'Знак
 /* Размеры для Telegram: [ширина, высота, секунды] */
 const P = [1280, 960], G = d => [720, 960, d];
 export const MEDIA = {
-  'gif/hname': G(6), 'gif/hbig': G(5), 'gif/hgrow': G(6), 'gif/hcold': G(6), 'gif/family': G(3), 'gif/talk': G(6), 'gif/days': G(4), 'gif/first': G(7), 'gif/sad': G(5), 'gif/save': G(7), 'gif/colors': G(4), 'gif/wear': G(6), 'gif/worlds': G(4), 'gif/walk': G(9), 'gif/tree': G(4), 'gif/toys': [720, 720, 6], 'gif/year': [1280, 960, 6], 'prem/share': [720, 720, 6],
-  invite: P, half: P, 'msg/trust': [1280, 720], 'msg/raffle': [720, 720], ...Object.fromEntries('again auto brag chat first horns ice lonely map3d mark y27 missed more name night theme wait year toys hood hname hbig hwas hgrow hcold hteam'.split(' ').map(k => ['msg/' + k, P]))
+  'gif/hname': G(6), 'gif/reel': [640, 360, 8], 'gif/hbig': G(5), 'gif/hgrow': G(6), 'gif/hcold': G(6), 'gif/family': G(3), 'gif/talk': G(6), 'gif/days': G(4), 'gif/first': G(7), 'gif/sad': G(5), 'gif/save': G(7), 'gif/colors': G(4), 'gif/wear': G(6), 'gif/worlds': G(4), 'gif/walk': G(9), 'gif/tree': G(4), 'gif/toys': [720, 720, 6], 'gif/year': [1280, 960, 6], 'prem/share': [720, 720, 6],
+  invite: P, half: P, 'msg/trust': [1280, 720], 'msg/reel': [1280, 720], 'msg/raffle': [720, 720], ...Object.fromEntries('again auto brag chat first horns ice lonely map3d mark y27 missed more name night theme wait year toys hood hname hbig hwas hgrow hcold hteam'.split(' ').map(k => ['msg/' + k, P]))
 };
 export const isGif = m => m.startsWith('gif/') || m === 'prem/share';
 /* Кнопка: [текст, раздел]. '' — главная, 'tree' — ёлка, 'chan' — канал, 'share' — переслать дальше, остальное — разделы из places.js */
@@ -47,6 +47,7 @@ export const POSTS = [
   { k: 'ice', g: 'fun', m: 'msg/ice', n: 'Во льду', t: '<b>Так выглядит дружба, в которой никто не пишет первым</b> 🧊\n\nОдно сообщение, и лёд растает.', b: [[['🔥 Растопить', '']], [SH]] },
   { k: 'where', g: 'fun', m: 'msg/missed', n: 'Ты где?', t: '<b>«Ты где?» от человека, с которым серия 40 дней</b>\n\nВежливый вариант: «Как дела?». Честный: «Напиши хоть точку, серия сгорит» 🔥', b: [[FIRE]] },
 
+  { k: 'reel', g: 'new', m: 'gif/reel', n: 'Снимай в TikTok', t: '<b>Снимай про Серийчика и получай деньги</b> 🎬\n\nОт 100 до 400 ₽ за каждые 10 000 просмотров в TikTok. За накрутку не платим: каждый ролик проверяем.\n\nУсловия и заявка внутри приложения.', b: [[['🎬 Условия и заявка', 'tiktok']], [SH]] },
   { k: 'name', g: 'can', m: 'msg/name', n: 'Огонёк у имени', t: '<b>Огонёк рядом с именем друга</b> 🔥\n\nПрямо в списке чатов видно, сколько дней вы на связи. Число растёт само. Видите это только вы.', b: [[['🔥 Включить', 'ub']], [['Это безопасно?', 'trust']]] },
   { k: 'auto', g: 'can', m: 'msg/auto', n: 'Растёт сама', t: '<b>Серия растёт сама</b>\n\nНе нужно каждый день заходить и отмечаться. Просто переписывайтесь, а дни считаются сами.', b: [[['🔥 Включить', 'ub']], [['Это безопасно?', 'trust'], HOW]] },
   { k: 'colors', g: 'can', m: 'gif/colors', n: 'Перекрась', t: '<b>Какого цвета ваша дружба?</b>\n\nВосемь цветов на выбор: огненный, золотой, розовый, синий и другие. Перекрасили, и друг сразу это увидит.', b: [[['🎨 Выбрать цвет', 'look']], [CH]] },

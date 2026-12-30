@@ -53,7 +53,7 @@ async function photo(env, uid, body, bytes) {
   return fetch(`${env.TG_API || 'https://api.telegram.org'}/bot${env.BOT_TOKEN}/sendPhoto`, { method: 'POST', body: d }).then(r => r.json()).catch(() => ({ ok: false, error_code: 0, description: 'network' }));
 }
 /* Готовая картинка или гифка с надписью на языке получателя */
-const pictures = (env, l, x, gif) => gif ? { animation: `${env.PUBLIC_URL}/${art(x.gif === 'year' ? 'gif/year' : 'prem/share', l)}.mp4` } : Object.hasOwn(MEDIA, 'msg/' + x.p) ? { photo: `${env.PUBLIC_URL}/${art('msg/' + x.p, l)}.jpg${ver('msg/' + x.p)}` } : {};
+const pictures = (env, l, x, gif) => gif ? { animation: `${env.PUBLIC_URL}/${art(x.gif === 'year' || x.gif === 'reel' ? 'gif/' + x.gif : 'prem/share', l)}.mp4` } : Object.hasOwn(MEDIA, 'msg/' + x.p) ? { photo: `${env.PUBLIC_URL}/${art('msg/' + x.p, l)}.jpg${ver('msg/' + x.p)}` } : {};
 /* Проба: письмо приходит владельцу и запоминается ровно в том виде, в каком дошло */
 export async function draft(env, uid, x) {
   /* Гифка только из своего набора, по названию */

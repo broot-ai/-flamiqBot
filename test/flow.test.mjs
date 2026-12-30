@@ -1218,3 +1218,12 @@ test('ролики из TikTok: один ролик один раз, решае�
     await t.api(2, 'delete', {}); assert.equal((await t.api(1, 'admin/clips')).list.length, 0); await t.api(1, 'admin/clips', { op: 'rules', on: true, lo: 100, hi: 400, cap: 0 }); assert.equal((await t.api(4, 'clips', { url })).s, 400);
   } finally { globalThis.fetch = old; }
 });
+
+test('рассказать о Серийчике: файлы на месте, отправка с личной ссылкой, скачивание, чужих шаблонов нет', async () => {
+  const { KIT, REEL, TEXTS } = await import('../public/prdata.js'), { existsSync } = await import('node:fs'), pub = f => existsSync(new URL('../public/' + f, import.meta.url)); assert.equal(new Set(KIT.map(x => x.k)).size, KIT.length);
+  for (const x of KIT) { for (const f of [...x.f.map(f => '.' + f), '-s.webp', ...(x.send ? ['.jpg'] : [])]) assert.ok(pub('prkit/' + x.k + f), x.k + f); if (x.send) assert.ok(x.c.length < 900); } for (const l of ['ru', 'en', 'de', 'fr']) assert.ok(pub(`prkit/reel-${l}.gif`) && pub(`prkit/reel-${l}-s.webp`)); assert.ok(pub('gif/reel.mp4')); assert.ok(TEXTS.every(([, l]) => l.length > 2));
+  at('2026-12-30T10:00:00Z'); let last; const t = mk({ tg: { savePreparedInlineMessage: b => { last = b.result; return { ok: true, result: { id: 'PM' } }; } } }); t.env.PUBLIC_URL = 'https://x.test'; await t.api(2, 'me'); const s = await t.api(2, 'pr'); assert.match(s.link, /start(app)?=r_/); assert.equal(s.came, 0); assert.equal(s.clips.on, true);
+  assert.equal((await t.api(2, 'pr', { k: 'sq1' })).id, 'PM'); assert.equal(last.type, 'photo'); assert.equal(last.reply_markup.inline_keyboard[0][0].url, s.link); assert.equal((await t.api(2, 'pr', { k: 'reel' })).id, 'PM'); assert.deepEqual([last.type, last.mpeg4_width, last.mpeg4_height, last.reply_markup.inline_keyboard[0][0].url], ['mpeg4_gif', 640, 360, s.link + '-tiktok']);
+  for (const k of ['bar', 'soon', 'zzz', '', null, '__proto__']) assert.equal((await t.api(2, 'pr', { k })).s, 400, String(k)); const start = s.link.split('=')[1] + '-tiktok'; at('2026-12-30T11:00:00Z'); await t.api(7, 'me', undefined, 'Новый', start); assert.equal((await t.api(2, 'pr')).came, 1);
+  const old = await worker.fetch(new Request('https://x.test/tiktok/'), t.env); assert.equal(old.status, 302); assert.match(old.headers.get('location'), /startapp=go_tiktok$/);
+});

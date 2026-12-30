@@ -12,6 +12,7 @@ import * as Mail from './mail.js';
 import * as Shop from './shop.js';
 import * as Ads from './ads.js';
 import * as Clips from './clips.js';
+import * as Pr from './pr.js';
 import { sendPromo, userPhoto } from './promo.js';
 import { admin } from './admin.js';
 import * as Ban from './ban.js';
@@ -70,8 +71,6 @@ async function state(env, me) {
 /* Картинку рисуем после ответа, чтобы человек не ждал */
 export const both = async (env, f) => { for (const u of [f.a, f.b]) await sendPromo(env, u, f).catch(e => console.warn('promo', e.message)); };
 export async function api(env, req, url, later = p => p) {
-  /* Условия для авторов роликов видны и в обычном браузере */
-  if (url.pathname === '/api/clips/rules' && req.method === 'GET') return json(await Clips.rules(env));
   const u = await checkInit(env, req.headers.get('x-init-data'));
   if (u) turn(await langOf(env, u.id) || guess(u.language_code));
   if (!u) return bad($t('Откройте приложение заново из бота.'), 401);
@@ -123,6 +122,7 @@ export async function api(env, req, url, later = p => p) {
   }
   if (path === 'admin/city' && isAdmin(env, me.id)) { if (post && !isOwner(env, me.id)) return bad($t('Сменить или закрыть ссылку может только владелец.'), 403); return json(await City.cityLink(env, post ? (await read()).op : undefined)); }
   if (path === 'admin/village' && isAdmin(env, me.id)) { if (post && !isOwner(env, me.id)) return bad($t('Сменить или закрыть ссылку может только владелец.'), 403); return json(await Vil.link(env, post ? (await read()).op : undefined)); }
+  if (path === 'pr') { if (!post) return json(await Pr.state(env, me)); const r = await Pr.card(env, me, (await read(256)).k); return r.error ? bad(r.error) : json(r); }
   if (path === 'clips') { if (!post) return json(await Clips.mine(env, me.id)); const r = await Clips.add(env, me, (await read(2048)).url); return r.error ? bad(r.error) : json(r); }
   if (path === 'admin/clips' && isAdmin(env, me.id)) { if (!post) return json(await Clips.admin(env)); if (!isOwner(env, me.id)) return bad($t('Решать по выплатам может только владелец.'), 403); const r = await Clips.decide(env, await read(4096)); return r.error ? bad(r.error) : json(r); }
   if (path === 'admin/ads' && isAdmin(env, me.id)) { if (post && !isOwner(env, me.id)) return bad($t('Сменить ссылку может только владелец.'), 403); return json(await Ads.adsAdmin(env, post)); }

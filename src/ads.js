@@ -58,7 +58,7 @@ async function keys(env, me, p) {
   const main = await link(env, me), tree = await link(env, me, { g: 'tree' }), ch = (await channel(env)).link, out = [];
   for (const r of p.b) { const l = r.map(([text, to]) => { text = $T(text); if (to === 'chan') return ch && { text, url: ch }; if (to === 'share') return { text, url: 'https://t.me/share/url?url=' + encodeURIComponent(p.g === 'ny' && p.k === 'tree' ? tree : main) + '&text=' + encodeURIComponent($T(p.t).split('\n')[0].replace(/<[^>]+>/g, '')) }; return { text, url: to === 'tree' ? tree : main + (to ? '-' + to : '') }; }).filter(Boolean); if (l.length) out.push(l); } return out;
 }
-const link = async (env, me, a) => { const n = await nick(env, me.id), t = a && isTree(a); return appUrl(await botInfo(env), n ? (t ? 'rt_' : '') + n : (t ? 'rt_' : 'r_') + await E.slugOf(env, me)); };
+export const link = async (env, me, a) => { const n = await nick(env, me.id), t = a && isTree(a); return appUrl(await botInfo(env), n ? (t ? 'rt_' : '') + n : (t ? 'rt_' : 'r_') + await E.slugOf(env, me)); };
 /* Ссылки для соцсетей: ?startapp=tiktok и так далее, можно и сразу в раздел: tiktok-tree */
 export const SOURCES = [['tiktok', 'TikTok'], ['threads', 'Threads'], ['instagram', 'Instagram'], ['telegram', 'Telegram']];
 async function fromNet(env, me, start) {
